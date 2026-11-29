@@ -10,7 +10,10 @@ import {
   VIDEO_IDEAS_AI_ROLE,
   VIDEO_IDEAS_LESSONS,
 } from '../server/videoIdeasCurriculum.ts';
-import { buildTikTokSeoPostCopyText } from '../src/components/TikTokSeoPackSection.tsx';
+import {
+  buildTikTokSeoFullCopyText,
+  buildTikTokSeoPostCopyText,
+} from '../src/components/TikTokSeoPackSection.tsx';
 import { VideoStudioView } from '../src/components/VideoStudioView.tsx';
 import { TRANSLATIONS } from '../src/i18n.ts';
 import { buildExternalAiChatPrompt } from '../src/lib/aiChatPromptBuilder.ts';
@@ -703,6 +706,7 @@ test('storage merges Idea 1/2/3 plans onto one history entry and round-trips ide
 test('TikTok SEO tab renders multi-language selector, auto-grow hint box, and complete 5-section SEO pack without filler tags', () => {
   const sysInstruction = buildTikTokSeoSystemInstruction();
   assert.ok(sysInstruction.includes('4-SIGNAL TIKTOK SEARCH INDEXING'));
+  assert.ok(sysInstruction.includes('AFFILIATE YELLOW BASKET PRODUCT NAME'));
   assert.ok(sysInstruction.includes('ANY LANGUAGE ALLOWED'));
   assert.ok(sysInstruction.includes('ZERO FILLER SPAM'));
 
@@ -717,6 +721,15 @@ test('TikTok SEO tab renders multi-language selector, auto-grow hint box, and co
     strategyRationale: {
       my: 'ထိုင်း TikTok Shop မှာ เตารีดไอน้ำพกพา ရှာဖွေမှုအများဆုံးဖြစ်လို့ ထိုင်း+အင်္ဂလိပ် Search Keywords ကို အဓိကထားထားပါတယ်။',
       en: 'Prioritizes Thai + English buyer search terms where TikTok Shop discovery volume is highest.',
+    },
+    basketProductNames: [
+      'เตารีดไอน้ำพกพา ร้อนไว 15 วิ',
+      'Mini Steamer รีดเรียบไม่หยด',
+      'เตารีดไอน้ำมินิ พกพาสะดวก',
+    ],
+    basketProductNamesMeaning: {
+      my: 'TikTok ခြင်းဝါချတဲ့အခါ စာလုံး ၃၀ အောက်နဲ့ ဝယ်သူချက်ချင်းနားလည်မယ့် ကုန်ပစ္စည်းနာမည် ၃ မျိုး။',
+      en: 'Three concise under-30-char product link titles ready for TikTok Shop yellow basket anchors.',
     },
     titles: [
       'เตารีดไอน้ำพกพา 15 วิ รีดเรียบไม่ง้อโต๊ะรีด',
@@ -802,13 +815,20 @@ test('TikTok SEO tab renders multi-language selector, auto-grow hint box, and co
     })
   );
 
+  const fullCopyText = buildTikTokSeoFullCopyText(sampleSeoPack, productWithSeo.thaiTitle, 'my', tMy);
+  assert.ok(fullCopyText.includes(tMy.studio.seoTab.secBasketNames));
+  assert.ok(fullCopyText.includes('เตารีดไอน้ำพกพา ร้อนไว 15 วิ'));
+
   assert.ok(seoHtml.includes(tMy.studio.subpages.seo));
   assert.ok(seoHtml.includes('data-testid="tiktok-seo-hint-input"'));
   assert.ok(seoHtml.includes('data-testid="generate-seo-pack-btn"'));
   assert.ok(seoHtml.includes('data-testid="tiktok-seo-pack-blueprint"'));
+  assert.ok(seoHtml.includes('data-testid="tiktok-seo-basket-names"'));
+  assert.ok(seoHtml.includes('เตารีดไอน้ำพกพา ร้อนไว 15 วิ'));
   assert.ok(seoHtml.includes('data-testid="tiktok-seo-caption-box"'));
   assert.ok(seoHtml.includes('data-testid="copy-seo-post-btn"'));
   assert.ok(seoHtml.includes(tMy.studio.seoTab.languageOptions.auto));
+  assert.ok(seoHtml.includes(tMy.studio.seoTab.secBasketNames));
   assert.ok(seoHtml.includes(tMy.studio.seoTab.secTitles));
   assert.ok(seoHtml.includes(tMy.studio.seoTab.secCaption));
   assert.ok(seoHtml.includes(tMy.studio.seoTab.secHashtags));

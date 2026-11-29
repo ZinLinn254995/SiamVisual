@@ -454,6 +454,8 @@ export interface Translations {
       emptyTitle: string;
       emptyHint: string;
       chosenLanguagePrefix: string;
+      secBasketNames: string;
+      basketNamesHint: string;
       secTitles: string;
       secCaption: string;
       secHashtags: string;
@@ -1389,8 +1391,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         clearHintAria: 'Hint ရှင်းရန်',
         emptyTitle: 'ဒီကုန်ပစ္စည်းအတွက် အောင်မြင်မယ့် TikTok SEO Pack ထုတ်မယ်',
         emptyHint:
-          'Auto ထားရင် AI က ဒီကုန်ပစ္စည်း TikTok မှာ Search အများဆုံးနဲ့ အရောင်းထွက်ဆုံး ဘာသာစကားကို ရွေးပြီး Title၊ Caption၊ 3-Tier Hashtags၊ Search Keywords နဲ့ Algorithm Signals အပြည့်အစုံ ထုတ်ပေးပါမယ်။',
+          'Auto ထားရင် AI က ဒီကုန်ပစ္စည်း TikTok မှာ Search အများဆုံးနဲ့ အရောင်းထွက်ဆုံး ဘာသာစကားကို ရွေးပြီး ခြင်းဝါချရန် ကုန်ပစ္စည်းနာမည်၊ Title၊ Caption၊ 3-Tier Hashtags၊ Search Keywords နဲ့ Algorithm Signals အပြည့်အစုံ ထုတ်ပေးပါမယ်။',
         chosenLanguagePrefix: 'ရွေးချယ်ထားသော SEO ဘာသာစကား',
+        secBasketNames: 'Affiliate ခြင်းဝါချရန် ကုန်ပစ္စည်းနာမည် (စာလုံး ၃၀ အောက်)',
+        basketNamesHint:
+          'TikTok Video မှာ ခြင်းဝါချတဲ့အခါ Product Name နေရာမှာ တန်းကူးထည့်နိုင်ပါတယ်',
         secTitles: 'Search တက်မယ့် Video ခေါင်းစဉ်များ (Titles)',
         secCaption: 'တန်းတင်နိုင်တဲ့ TikTok Caption',
         secHashtags: 'အဆင့် ၃ ဆင့် Hashtag ဗျူဟာ',
@@ -2578,8 +2583,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         clearHintAria: 'Clear hint',
         emptyTitle: 'Generate a High-Ranking TikTok SEO Pack',
         emptyHint:
-          'Leave on Auto for AI to choose the highest-demand language for this product, or pick any language to build search-indexed titles, caption, 3-tier hashtags, buyer queries, and algorithm signals.',
+          'Leave on Auto for AI to choose the highest-demand language for this product, or pick any language to build yellow-basket product names, search-indexed titles, caption, 3-tier hashtags, buyer queries, and algorithm signals.',
         chosenLanguagePrefix: 'Selected SEO Language',
+        secBasketNames: 'Affiliate Yellow Basket Product Names (<= 30 chars)',
+        basketNamesHint:
+          'Ready to paste as the Product Name when linking the TikTok Shop yellow basket',
         secTitles: 'Search-Indexed Video Titles',
         secCaption: 'Ready-to-Paste TikTok Caption',
         secHashtags: '3-Tier Strategic Hashtags',

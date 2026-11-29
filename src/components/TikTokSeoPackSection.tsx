@@ -6,6 +6,7 @@ import {
   Loader2,
   RefreshCw,
   Search,
+  ShoppingBag,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -33,29 +34,43 @@ export function buildTikTokSeoFullCopyText(
 ): string {
   const st = t.studio.seoTab;
   const allTags = getAllSeoHashtags(pack).join(' ');
+  const basketNames = pack.basketProductNames ?? [];
+  const hasBasketNames = basketNames.length > 0;
+  const stepOffset = hasBasketNames ? 1 : 0;
+  const fmtStep = (n: number) => String(n).padStart(2, '0');
   const lines: string[] = [
     `=== TikTok SEO Pack: ${productTitle} ===`,
     ...(pack.chosenLanguageLabel[language]
       ? [`${st.chosenLanguagePrefix}: ${pack.chosenLanguageLabel[language]}`]
       : []),
     ...(pack.strategyRationale[language] ? [pack.strategyRationale[language]] : []),
+    ...(hasBasketNames
+      ? [
+          '',
+          `[01 · ${st.secBasketNames}]`,
+          ...basketNames.map((name, idx) => `${idx + 1}. ${name}`),
+          ...(pack.basketProductNamesMeaning?.[language]
+            ? [`(${pack.basketProductNamesMeaning[language]})`]
+            : []),
+        ]
+      : []),
     '',
-    `[01 · ${st.secTitles}]`,
+    `[${fmtStep(1 + stepOffset)} · ${st.secTitles}]`,
     ...pack.titles.map((title, idx) => `${idx + 1}. ${title}`),
     ...(pack.titlesMeaning[language] ? [`(${pack.titlesMeaning[language]})`] : []),
     '',
-    `[02 · ${st.secCaption}]`,
+    `[${fmtStep(2 + stepOffset)} · ${st.secCaption}]`,
     pack.caption,
     ...(pack.captionMeaning[language] ? [`(${pack.captionMeaning[language]})`] : []),
     '',
-    `[03 · ${st.secHashtags}]`,
+    `[${fmtStep(3 + stepOffset)} · ${st.secHashtags}]`,
     allTags,
     '',
-    `[04 · ${st.secKeywords}]`,
+    `[${fmtStep(4 + stepOffset)} · ${st.secKeywords}]`,
     `${st.primaryKeywordsLabel}: ${pack.searchKeywords.primary.join(', ')}`,
     `${st.longTailQueriesLabel}: ${pack.searchKeywords.longTailQueries.join(' | ')}`,
     '',
-    `[05 · ${st.secSignals}]`,
+    `[${fmtStep(5 + stepOffset)} · ${st.secSignals}]`,
     `${st.coverTextLabel}: ${pack.algorithmSignals.coverTextOptions.join(' / ')}`,
     `${st.spokenKeywordsLabel}: ${pack.algorithmSignals.spokenKeywords.join(' · ')}`,
     `${st.pinnedCommentLabel}: ${pack.algorithmSignals.pinnedComment}`,
@@ -149,6 +164,9 @@ export function TikTokSeoPackSection({
 
   const st = t.studio.seoTab;
   const allHashtags = seoPack ? getAllSeoHashtags(seoPack) : [];
+  const basketNames = seoPack?.basketProductNames ?? [];
+  const hasBasketNames = basketNames.length > 0;
+  const secNum = (baseIndex: number) => String(baseIndex + (hasBasketNames ? 1 : 0)).padStart(2, '0');
 
   return (
     <section
@@ -378,10 +396,68 @@ export function TikTokSeoPackSection({
             )}
           </div>
 
-          {/* 01. Search-Indexed Titles */}
+          {/* 01. Affiliate Yellow Basket Product Names */}
+          {hasBasketNames && (
+            <div data-testid="tiktok-seo-basket-names" className="p-4 sm:p-5 space-y-2.5">
+              <div className="space-y-1">
+                <h3 className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                  <span className="font-mono-num text-amber-600 dark:text-amber-400 font-bold">01</span>
+                  <ShoppingBag className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
+                  <span>{st.secBasketNames}</span>
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {st.basketNamesHint}
+                </p>
+              </div>
+
+              <ol className="space-y-2">
+                {basketNames.map((name, idx) => {
+                  const key = `seo_basket_${seoPack.id}_${idx}`;
+                  return (
+                    <li
+                      key={idx}
+                      className="flex items-center justify-between gap-2.5 rounded-lg bg-amber-50/55 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/45 px-3 py-2.5"
+                    >
+                      <div className="flex items-start gap-2 min-w-0">
+                        <span className="font-mono-num text-[11px] font-semibold text-amber-600 dark:text-amber-400 shrink-0 mt-0.5">
+                          0{idx + 1}
+                        </span>
+                        <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 leading-relaxed select-text">
+                          {name}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onCopyText(key, name)}
+                        aria-label={t.studio.copy}
+                        className="h-7 px-2 rounded-md border border-amber-200 dark:border-amber-800/70 bg-white/80 dark:bg-slate-900/60 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-amber-300 dark:hover:border-amber-700 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        {copiedKey === key ? (
+                          <Check className="w-3 h-3 text-teal-600 dark:text-teal-400" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>{copiedKey === key ? t.studio.copied : t.studio.copy}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+
+              {seoPack.basketProductNamesMeaning?.[language] && (
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed select-text">
+                  {seoPack.basketProductNamesMeaning[language]}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Search-Indexed Titles */}
           <div className="p-4 sm:p-5 space-y-2.5">
             <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-2">
-              <span className="font-mono-num text-teal-600 dark:text-teal-400 font-bold">01</span>
+              <span className="font-mono-num text-teal-600 dark:text-teal-400 font-bold">
+                {secNum(1)}
+              </span>
               <span>{st.secTitles}</span>
             </h3>
 
@@ -430,7 +506,9 @@ export function TikTokSeoPackSection({
           <div className="p-4 sm:p-5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-2">
-                <span className="font-mono-num text-teal-600 dark:text-teal-400 font-bold">02</span>
+                <span className="font-mono-num text-teal-600 dark:text-teal-400 font-bold">
+                  {secNum(2)}
+                </span>
                 <span>{st.secCaption}</span>
               </h3>
               <button
@@ -469,7 +547,9 @@ export function TikTokSeoPackSection({
           <div className="p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-2">
-                <span className="font-mono-num text-teal-600 dark:text-teal-400 font-bold">03</span>
+                <span className="font-mono-num text-teal-600 dark:text-teal-400 font-bold">
+                  {secNum(3)}
+                </span>
                 <span>{st.secHashtags}</span>
               </h3>
               {allHashtags.length > 0 && (
@@ -530,7 +610,9 @@ export function TikTokSeoPackSection({
           <div className="p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-2">
-                <span className="font-mono-num text-teal-600 dark:text-teal-400 font-bold">04</span>
+                <span className="font-mono-num text-teal-600 dark:text-teal-400 font-bold">
+                  {secNum(4)}
+                </span>
                 <span>{st.secKeywords}</span>
               </h3>
               <button
@@ -587,7 +669,9 @@ export function TikTokSeoPackSection({
           {/* 05. 4-Signal Algorithm Boosters & Posting Strategy */}
           <div className="p-4 sm:p-5 space-y-3">
             <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-2">
-              <span className="font-mono-num text-teal-600 dark:text-teal-400 font-bold">05</span>
+              <span className="font-mono-num text-teal-600 dark:text-teal-400 font-bold">
+                {secNum(5)}
+              </span>
               <span>{st.secSignals}</span>
             </h3>
 

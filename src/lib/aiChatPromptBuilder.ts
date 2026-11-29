@@ -320,6 +320,9 @@ export function buildExternalAiChatPrompt(product: ProductItem): string {
       ].slice(0, 8);
       lines.push(
         `- Saved SiamVisual TikTok SEO Pack [${sp.chosenLanguageLabel.en || sp.generatedAt}]:`,
+        ...(sp.basketProductNames?.length
+          ? [`  - Yellow Basket Names: ${clipList(sp.basketProductNames, 3, 35).join(' | ')}`]
+          : []),
         ...(sp.titles.length ? [`  - SEO Titles: ${clipList(sp.titles, 2, 65).join(' | ')}`] : []),
         ...(sp.caption ? [`  - SEO Caption: ${clipText(sp.caption, 150)}`] : []),
         ...(allTags.length ? [`  - SEO Hashtags: ${allTags.join(' ')}`] : []),

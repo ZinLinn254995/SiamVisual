@@ -1514,6 +1514,8 @@ const tiktokSeoPackSchema = {
   properties: {
     chosenLanguageLabel: bilingualSchema,
     strategyRationale: bilingualSchema,
+    basketProductNames: { type: Type.ARRAY, items: { type: Type.STRING } },
+    basketProductNamesMeaning: bilingualSchema,
     titles: { type: Type.ARRAY, items: { type: Type.STRING } },
     titlesMeaning: bilingualSchema,
     caption: { type: Type.STRING },
@@ -1549,6 +1551,8 @@ const tiktokSeoPackSchema = {
   required: [
     'chosenLanguageLabel',
     'strategyRationale',
+    'basketProductNames',
+    'basketProductNamesMeaning',
     'titles',
     'titlesMeaning',
     'caption',
@@ -1562,6 +1566,8 @@ const tiktokSeoPackSchema = {
 interface RawTikTokSeoPackResponse {
   chosenLanguageLabel?: { my?: string; en?: string };
   strategyRationale?: { my?: string; en?: string };
+  basketProductNames?: string[];
+  basketProductNamesMeaning?: { my?: string; en?: string };
   titles?: string[];
   titlesMeaning?: { my?: string; en?: string };
   caption?: string;
@@ -1612,6 +1618,26 @@ function cleanStringArray(val: unknown, maxItems: number): string[] {
   return out;
 }
 
+function cleanBasketProductNames(val: unknown, maxItems: number): string[] {
+  if (!Array.isArray(val)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of val) {
+    if (typeof item !== 'string') continue;
+    const cleaned = item
+      .replace(/#[^\s]+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
 function cleanHashtagArray(val: unknown, maxItems: number, seenGlobal: Set<string>): string[] {
   if (!Array.isArray(val)) return [];
   const out: string[] = [];
@@ -1650,17 +1676,20 @@ CORE TIKTOK SEARCH SEO PRINCIPLES:
 1. 4-SIGNAL TIKTOK SEARCH INDEXING:
    - TikTok Search ranks videos using 4 aligned signals: (a) Caption keywords (especially the first 100–125 characters before "...more"), (b) 3-tier Hashtags, (c) Cover / On-Screen Text (OCR), and (d) Spoken Opening Keywords (ASR / auto-captions) + Pinned Comment engagement.
    - All 4 signals MUST reinforce the exact same core buyer search intent without sounding robotic or keyword-stuffed.
-2. LANGUAGE OPTIMIZATION (ANY LANGUAGE ALLOWED):
+2. AFFILIATE YELLOW BASKET PRODUCT NAME (ANCHOR TITLE):
+   - When creators attach a TikTok Shop Affiliate product link (yellow basket / ตะกร้าเหลือง / ခြင်းဝါ), TikTok enforces a strict 30-character limit on the product link display name.
+   - Craft 3 crisp, high-CTR yellow-basket product names (strictly <= 30 characters each, ideally 15–28 characters) in the chosen SEO language that immediately tell shoppers what the product is + 1 compelling benefit or spec, with zero hashtags, zero spammy symbols, and zero fake promo/discount claims.
+3. LANGUAGE OPTIMIZATION (ANY LANGUAGE ALLOWED):
    - Follow the requested language preference or user hint.
    - When set to "auto" (Optimal Best SEO), YOU choose the single highest-demand, highest-converting language or natural bilingual search mix for THIS product's actual TikTok Shop marketplace and buyers (e.g., Native Thai + English brand/product keywords for Thailand TikTok Shop products, or Burmese + Thai/English search bridge, or English if global search terms dominate).
-   - Always explain clearly in both Burmese (my) and English (en) inside chosenLanguageLabel, strategyRationale, titlesMeaning, captionMeaning, and postingTip so the creator understands every piece of the SEO pack regardless of which language the SEO copy is written in.
-3. ZERO FILLER SPAM:
+   - Always explain clearly in both Burmese (my) and English (en) inside chosenLanguageLabel, strategyRationale, basketProductNamesMeaning, titlesMeaning, captionMeaning, and postingTip so the creator understands every piece of the SEO pack regardless of which language the SEO copy is written in.
+4. ZERO FILLER SPAM:
    - Never waste hashtag slots on generic dead tags like #fyp, #foryou, #foryoupage, #viral, #trending.
    - Every hashtag must serve one of 3 clear tiers:
      * broad (2–3): High-volume category discovery tags
      * niche (3–4): Exact product type, ingredient/spec, or sub-category tags
      * buyerIntent (3–5): Real buyer review, problem-solving, comparison, or TikTok Shop purchase tags
-4. COMMERCIAL HONESTY:
+5. COMMERCIAL HONESTY:
    - Ground every claim strictly in the real product title, specs, price, and Kalodata data provided. Never invent fake discounts, fake certifications, or unverified medical/FDA claims.`;
 }
 
@@ -1676,10 +1705,10 @@ export async function generateTikTokSeoPackWithAi(
 
   const languageDirectiveMap: Record<SeoLanguagePreference, string> = {
     auto: 'AUTO BEST SEO: Choose the absolute highest-converting, highest-search-volume language or natural bilingual mix for this specific product on TikTok Shop (any language is allowed — prioritize what real buyers actually search and click to buy).',
-    my: 'MYANMAR (BURMESE) SEO: Write titles, caption, hashtags, search keywords, cover text, spoken keywords, and pinned comment in natural everyday Myanmar (Burmese) combined with any essential English/brand search terms Myanmar TikTok shoppers actually search.',
-    th: 'THAI TIKTOK SHOP SEO: Write titles, caption, hashtags, search keywords, cover text, spoken keywords, and pinned comment in high-converting native Thai TikTok Shop search language (real Thai buyer search terms, natural Thai review/shopping tone).',
-    en: 'ENGLISH TIKTOK SHOP SEO: Write titles, caption, hashtags, search keywords, cover text, spoken keywords, and pinned comment in crisp, high-intent English TikTok Shop search language.',
-    mix: 'BILINGUAL HIGH-REACH MIX (MY + TH/EN): Craft a clean, high-converting bilingual SEO pack blending Myanmar (Burmese) reader appeal with high-volume Thai/English TikTok Shop search keywords & hashtags for maximum search reach without looking cluttered.',
+    my: 'MYANMAR (BURMESE) SEO: Write yellow basket product names, titles, caption, hashtags, search keywords, cover text, spoken keywords, and pinned comment in natural everyday Myanmar (Burmese) combined with any essential English/brand search terms Myanmar TikTok shoppers actually search.',
+    th: 'THAI TIKTOK SHOP SEO: Write yellow basket product names, titles, caption, hashtags, search keywords, cover text, spoken keywords, and pinned comment in high-converting native Thai TikTok Shop search language (real Thai buyer search terms, natural Thai review/shopping tone).',
+    en: 'ENGLISH TIKTOK SHOP SEO: Write yellow basket product names, titles, caption, hashtags, search keywords, cover text, spoken keywords, and pinned comment in crisp, high-intent English TikTok Shop search language.',
+    mix: 'BILINGUAL HIGH-REACH MIX (MY + TH/EN): Craft a clean, high-converting bilingual SEO pack (including yellow basket product names) blending Myanmar (Burmese) reader appeal with high-volume Thai/English TikTok Shop search keywords & hashtags for maximum search reach without looking cluttered.',
   };
 
   const hintBlock = cleanUserHint
@@ -1697,6 +1726,8 @@ ${hintBlock}
 EXACT OUTPUT REQUIREMENTS:
 - chosenLanguageLabel (my & en): Short label naming the winning SEO language/mix chosen (e.g., "Thai + English Search SEO" or "Burmese + English SEO").
 - strategyRationale (my & en): 2–3 sharp sentences explaining why this language, keyword focus, and search intent angle will rank and convert best for this product based on its real product/Kalodata profile.
+- basketProductNames (3 items): 3 distinct, high-CTR Affiliate Yellow Basket (TikTok Shop Product Anchor) display names in the chosen SEO language. STRICTLY 30 characters or fewer each (ideally 15–28 chars including spaces so TikTok Shop never rejects or truncates them). Must clearly identify the exact product + 1 sharp benefit/key feature; NO hashtags, NO fake price/discount claims, NO spammy emojis.
+- basketProductNamesMeaning (my & en): Clear concise summary/translation of the 3 yellow-basket product names in Burmese (my) and English (en).
 - titles (4 items): 4 distinct, high-CTR TikTok video titles/hooks containing the primary buyer search keywords (short, punchy, ready to use).
 - titlesMeaning (my & en): Clear concise summary/translation of the 4 titles in Burmese (my) and English (en).
 - caption (string): One complete, ready-to-paste TikTok caption (NO hashtags inside the caption string — keep hashtags in the hashtags field so the creator can copy caption alone or caption + hashtags cleanly). Front-load the #1 search query naturally in the first 100–125 characters, highlight real product value, and end with a clean natural CTA.
@@ -1742,6 +1773,8 @@ EXACT OUTPUT REQUIREMENTS:
     requestedLanguage: langPref,
     chosenLanguageLabel: cleanRawBilingual(parsed.chosenLanguageLabel),
     strategyRationale: cleanRawBilingual(parsed.strategyRationale),
+    basketProductNames: cleanBasketProductNames(parsed.basketProductNames, 4),
+    basketProductNamesMeaning: cleanRawBilingual(parsed.basketProductNamesMeaning),
     titles: cleanStringArray(parsed.titles, 6),
     titlesMeaning: cleanRawBilingual(parsed.titlesMeaning),
     caption: typeof parsed.caption === 'string' ? parsed.caption.trim() : '',

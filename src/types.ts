@@ -227,6 +227,9 @@ export interface ProductTikTokSeoPack {
   requestedLanguage: SeoLanguagePreference;
   chosenLanguageLabel: BilingualText;
   strategyRationale: BilingualText;
+  /** Short, high-CTR product display names (<= 30 chars) for attaching the TikTok Shop Affiliate yellow basket. */
+  basketProductNames?: string[];
+  basketProductNamesMeaning?: BilingualText;
   titles: string[];
   titlesMeaning: BilingualText;
   caption: string;
