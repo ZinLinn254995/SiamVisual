@@ -107,6 +107,8 @@ export interface VideoIdeaConceptSeo {
 
 export interface VideoIdeaConcept {
   title: BilingualText;
+  /** Freeform open text area written freely by AI using its 13-lesson ad training (no forced template). */
+  freeformText?: BilingualText;
   targetSegment: BilingualText;
   awarenessLevel: VideoIdeasAwarenessLevel;
   framework: VideoIdeasFramework;
@@ -176,6 +178,76 @@ export interface VideoIdeasStrategyPack {
   };
 }
 
+export interface ExcludedVideoIdeaSummary {
+  title: string;
+  creativeAngle?: string;
+  targetAudience?: string;
+}
+
+export interface DeepVideoIdeaBlueprint {
+  id: string;
+  createdAt: string;
+  title: BilingualText;
+  creativeAngle: BilingualText;
+  targetMyanmarAudience: BilingualText;
+  awarenessLevel: VideoIdeasAwarenessLevel;
+  framework: VideoIdeasFramework;
+  ugcFormat: BilingualText;
+  recommendedDuration: string;
+  blueprint: {
+    conceptAndStrategy: BilingualText;
+    audiencePsychology: BilingualText;
+    hookStrategy: {
+      hookType: BilingualText;
+      visualHook: BilingualText;
+      verbalHook: BilingualText;
+      textHook: BilingualText;
+      extraHooks: {
+        my: string[];
+        en: string[];
+      };
+    };
+    videoFlow: {
+      bridgeHold: BilingualText;
+      bodyAndVisualProof: BilingualText;
+      objectionHandling: BilingualText;
+      closingCta: BilingualText;
+      muteTestNote: BilingualText;
+    };
+    fullSpokenScript: BilingualText;
+    productionAndTesting: BilingualText;
+  };
+}
+
+export type SeoLanguagePreference = 'auto' | 'my' | 'th' | 'en' | 'mix';
+
+export interface ProductTikTokSeoPack {
+  id: string;
+  generatedAt: string;
+  requestedLanguage: SeoLanguagePreference;
+  chosenLanguageLabel: BilingualText;
+  strategyRationale: BilingualText;
+  titles: string[];
+  titlesMeaning: BilingualText;
+  caption: string;
+  captionMeaning: BilingualText;
+  hashtags: {
+    broad: string[];
+    niche: string[];
+    buyerIntent: string[];
+  };
+  searchKeywords: {
+    primary: string[];
+    longTailQueries: string[];
+  };
+  algorithmSignals: {
+    coverTextOptions: string[];
+    spokenKeywords: string[];
+    pinnedComment: string;
+    postingTip: BilingualText;
+  };
+}
+
 export interface ProductAiAnalysis {
   analyzedAt: string;
   dataSnapshot: {
@@ -185,7 +257,13 @@ export interface ProductAiAnalysis {
     hasComments: boolean;
   };
   cleanName: BilingualText;
-  /** New 13-lesson trained Video Ideas Strategy Pack (replaces legacy product audit UI). */
+  /** Latest generated single deep Myanmar-audience Video Idea (13-lesson blueprint). */
+  currentIdea?: DeepVideoIdeaBlueprint;
+  /** User-saved favorite Video Ideas for this product (persisted in storage & backups). */
+  savedIdeas?: DeepVideoIdeaBlueprint[];
+  /** Dedicated generated TikTok Shop SEO Pack (persisted across sessions & backups). */
+  tiktokSeoPack?: ProductTikTokSeoPack;
+  /** Legacy 3-concept strategy pack kept optional for backup & external AI prompt compatibility. */
   videoIdeasPack?: VideoIdeasStrategyPack;
   /** Legacy fields kept optional/populated for backup & prompt backward compatibility. */
   productOverview: BilingualText;
@@ -236,6 +314,7 @@ export interface ProductItem {
   commissionRate: number | null;
   commissionThb: number | null;
   imageUrl?: string;
+  imageUrls?: string[];
   productUrl?: string;
   visualTags: string[];
   aiEnriched?: boolean;
@@ -357,6 +436,7 @@ export interface SavedDeepInsightRecord {
   validatedMetrics?: ProductValidatedMetrics;
   shopName?: string;
   imageUrl?: string;
+  imageUrls?: string[];
   savedAt: string;
 }
 

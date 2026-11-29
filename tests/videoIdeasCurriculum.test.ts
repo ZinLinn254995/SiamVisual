@@ -4,11 +4,13 @@ import path from 'node:path';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { buildTikTokSeoSystemInstruction } from '../server/productService.ts';
 import {
   buildVideoIdeasSystemInstruction,
   VIDEO_IDEAS_AI_ROLE,
   VIDEO_IDEAS_LESSONS,
 } from '../server/videoIdeasCurriculum.ts';
+import { buildTikTokSeoPostCopyText } from '../src/components/TikTokSeoPackSection.tsx';
 import { VideoStudioView } from '../src/components/VideoStudioView.tsx';
 import { TRANSLATIONS } from '../src/i18n.ts';
 import { buildExternalAiChatPrompt } from '../src/lib/aiChatPromptBuilder.ts';
@@ -22,7 +24,9 @@ import {
   upsertHistoryEntry,
 } from '../src/lib/storage.ts';
 import type {
+  DeepVideoIdeaBlueprint,
   ProductItem,
+  ProductTikTokSeoPack,
   SavedHistoryEntry,
   VideoAdPlan,
   VideoIdeasStrategyPack,
@@ -118,6 +122,10 @@ function buildSampleVideoIdeasPack(): VideoIdeasStrategyPack {
           my: 'မနက် ၁၀ မိနစ် ပိုအိပ်ရမယ့် နည်းလမ်း',
           en: 'Sleep 10 Minutes Longer Every Morning',
         },
+        freeformText: {
+          my: 'မနက်အလုပ်သွားခါနီး အင်္ကျီကြေနေတာကို မီးပူခုံမထုတ်ဘဲ ချိတ်လျက် ၁၅ စက္ကန့်အတွင်း ပြန့်သွားအောင် ဆွဲပြမယ့် လက်တွေ့ဗီဒီယိုလေးပါ။',
+          en: 'Show a morning rush scene smoothing a wrinkled shirt right on the hanger in 15 seconds with no ironing board.',
+        },
         targetSegment: { my: 'ရုံးဝန်ထမ်းများ', en: 'Office commuters' },
         awarenessLevel: 'problem_aware',
         framework: 'PAS',
@@ -188,6 +196,82 @@ function buildSampleVideoIdeasPack(): VideoIdeasStrategyPack {
           hashtags: ['#เตารีดไอน้ำพกพา', '#ชีวิตคนทำงาน'],
           keywords: ['เตารีดพกพา', 'รีดผ้าเร็ว'],
         },
+      },
+      {
+        title: {
+          my: 'အဆောင်နေမြန်မာလူငယ်တွေအတွက် နေရာမစားတဲ့ မီးပူ',
+          en: 'Space-Saving Steamer for Myanmar Dorm & Condo Renters',
+        },
+        targetSegment: { my: 'ထိုင်းရောက်မြန်မာအဆောင်နေလူငယ်များ', en: 'Myanmar renters in Thailand' },
+        awarenessLevel: 'solution_aware',
+        framework: 'BAB',
+        creativeAngle: { my: 'အခန်းကျဉ်းပေမယ့် သပ်ရပ်', en: 'Small room, crisp outfits' },
+        ugcFormat: { my: 'Talking-Head + Demo', en: 'Talking-Head + Demo' },
+        recommendedDuration: '25–35s',
+        hook3Layer: {
+          hookType: { my: 'Relatable Setup', en: 'Relatable Setup' },
+          visualHook: {
+            my: 'အခန်းကျဉ်းထဲ ချိတ်ထားတဲ့ရှပ်အင်္ကျီကို တစ်ခါတည်းဆွဲတိုက်ပြပုံ',
+            en: 'Steaming a hanging shirt inside a compact condo room',
+          },
+          verbalHook: {
+            my: 'အခန်းကျဉ်းထဲ မီးပူခုံထားစရာနေရာမရှိတဲ့သူတွေ ဒါလေးကြည့်ထား',
+            en: 'If your room has no space for an ironing board, watch this',
+          },
+          textHook: {
+            my: 'အခန်းကျဉ်းသူတွေအတွက် မီးပူအသေး',
+            en: 'Compact steamer for small rooms',
+          },
+        },
+        bridgeHold: { my: '', en: '' },
+        bodyPlan: {
+          my: 'အိတ်ထဲထည့်သိမ်းလို့ရတဲ့အရွယ်အစားကိုပြပြီး အင်္ကျီချိတ်လျက် ၂၀ စက္ကန့်အတွင်း ပြန့်သွားတာကို တစ်ဆက်တည်းရိုက်ပြပါ။',
+          en: 'Show how compact it stores in a drawer, then glide over a hanging shirt in one continuous 20-second take.',
+        },
+        ctaAction: {
+          my: 'အခန်းထဲနေရာသက်သာချင်ရင် အောက်ကခြင်းတောင်းလေးထဲ ဝင်ကြည့်လိုက်နော်။',
+          en: 'Tap the basket below to save space in your room.',
+        },
+        muteTestVisual: { my: '', en: '' },
+        extraHookVariations: { my: [], en: [] },
+      },
+      {
+        title: {
+          my: 'ရေစက်ကျမကျ စက္ကူအဖြူပေါ် တကယ်စမ်းပြမယ်',
+          en: 'Dry-Tissue Proof: Does It Actually Spit Water?',
+        },
+        targetSegment: { my: 'ဝယ်ဖို့တွန့်ဆုတ်နေတဲ့ မြန်မာဝယ်သူများ', en: 'Skeptical Myanmar shoppers' },
+        awarenessLevel: 'product_aware',
+        framework: 'AIDA',
+        creativeAngle: { my: 'သံသယရှင်း Visual Proof', en: 'Objection-Crushing Live Test' },
+        ugcFormat: { my: 'Hands-Only Proof Test', en: 'Hands-Only Proof Test' },
+        recommendedDuration: '20–30s',
+        hook3Layer: {
+          hookType: { my: 'Objection Test', en: 'Objection Test' },
+          visualHook: {
+            my: 'တစ်ရှူးအဖြူပေါ် ရေနွေးငွေ့တိုက်ရိုက်မှုတ်ပြနေပုံ',
+            en: 'Steaming directly onto a dry white tissue up close',
+          },
+          verbalHook: {
+            my: 'ရေနွေးငွေ့မီးပူတွေ ရေစက်ကျတတ်လို့ ဝယ်ရမှာကြောက်နေလား',
+            en: 'Worried portable steamers will spit water spots on your shirt?',
+          },
+          textHook: {
+            my: 'ရေစက်ကျမကျ လက်တွေ့စမ်းပြ!',
+            en: 'Real water-spot test!',
+          },
+        },
+        bridgeHold: { my: '', en: '' },
+        bodyPlan: {
+          my: 'တစ်ရှူးအဖြူပေါ် အနီးကပ်စမ်းပြပြီး ရေစိုကွက်မကျကြောင်း သက်သေပြပါ၊ ပြီးမှ ပိုးသား/ရှပ်အင်္ကျီပေါ် ဆွဲပြန့်ပြပါ။',
+          en: 'Test steam closely against a dry white tissue to prove zero droplets, then immediately smooth a delicate shirt.',
+        },
+        ctaAction: {
+          my: 'စိတ်ချလက်ချသုံးချင်ရင် အောက်ကလင့်ခ်လေးကနေ ဝင်မှာလိုက်တော့နော်။',
+          en: 'Order with confidence using the basket link below.',
+        },
+        muteTestVisual: { my: '', en: '' },
+        extraHookVariations: { my: [], en: [] },
       },
     ],
     scalingPlan: {
@@ -273,7 +357,101 @@ function buildSampleIdeaPlan(productId = 'test_vi_01'): VideoAdPlan {
   };
 }
 
+function buildSampleDeepIdea(id = 'idea_deep_1'): DeepVideoIdeaBlueprint {
+  return {
+    id,
+    createdAt: '2026-11-28T10:00:00.000Z',
+    title: {
+      my: 'မနက်အလုပ်နောက်ကျနေလည်း ၁၅ စက္ကန့်အတွင်း အင်္ကျီပြန့်စေမယ့် လက်တွေ့ပြကွက်',
+      en: '15-Second Morning Rush Wrinkle-Free Demo for Myanmar Commuters',
+    },
+    creativeAngle: {
+      my: 'မီးပူခုံမလို ၁၅ စက္ကန့်အမြန်ပြန့်',
+      en: '15-Second Fast Steam Without Ironing Board',
+    },
+    targetMyanmarAudience: {
+      my: 'ထိုင်းရောက် မြန်မာရုံးဝန်ထမ်းနှင့် အဆောင်နေလူငယ်များ',
+      en: 'Myanmar office commuters & condo renters in Thailand',
+    },
+    awarenessLevel: 'problem_aware',
+    framework: 'PAS',
+    ugcFormat: { my: 'POV လက်တွေ့စမ်းပြ', en: 'POV Hands-On Demo' },
+    recommendedDuration: '30–40s',
+    blueprint: {
+      conceptAndStrategy: {
+        my: 'မီးပူခုံထုတ်ရပင်ပန်းတဲ့ ပြဿနာကို ၁၅ စက္ကန့်အတွင်း ပြန့်သွားတဲ့ Visual Proof နဲ့ ပြသမယ့် Problem-Solving ဗျူဟာဖြစ်ပါတယ်။',
+        en: 'Problem-solving strategy proving 15-second wrinkle removal with zero ironing board setup.',
+      },
+      audiencePsychology: {
+        my: 'အခန်းကျဉ်းထဲနေရပြီး မနက်အလုပ်သွားခါနီး အချိန်မလောက်တဲ့ မြန်မာဝန်ထမ်းတွေရဲ့ စိတ်ဖိစီးမှုကို ဦးစားပေးပြီး ရေစက်ကျမှာစိုးရိမ်တဲ့ သံသယကို ဖြေရှင်းပါမယ်။',
+        en: 'Targets rushed Myanmar commuters in small rooms while addressing water-spitting skepticism.',
+      },
+      hookStrategy: {
+        hookType: { my: 'Pain Point + Action in Motion', en: 'Pain Point + Action in Motion' },
+        visualHook: {
+          my: 'ကြေမွနေတဲ့ ရှပ်အင်္ကျီကော်လာပေါ် ရေနွေးငွေ့မီးပူနဲ့ တစ်ချက်တည်း ဆွဲပြန့်ပြနေတဲ့ အနီးကပ်မြင်ကွင်း။',
+          en: 'Close-up shot gliding steam over a deeply wrinkled shirt collar in motion.',
+        },
+        verbalHook: {
+          my: 'ဟဲ့ မနက်အလုပ်နောက်ကျနေပြီဆိုမှ အင်္ကျီကကြေနေတာ ကြုံဖူးတယ်မလား',
+          en: 'Ever running late for work only to realize your shirt is totally wrinkled?',
+        },
+        textHook: {
+          my: 'မီးပူခုံမလိုဘဲ ၁၅ စက္ကန့်နဲ့ ပြန့်!',
+          en: 'Wrinkle-free in 15s, no board!',
+        },
+        extraHooks: {
+          my: [
+            'အခန်းကျဉ်းထဲ မီးပူခုံထားစရာနေရာမရှိတဲ့သူတွေ ဒါလေးကြည့်ထား',
+            'ရေနွေးငွေ့မီးပူတွေ ရေစက်ကျလား တစ်ရှူးပေါ် တကယ်စမ်းပြမယ်',
+          ],
+          en: [
+            'No room for an ironing board? Watch this 15s fix',
+            'Testing if this mini steamer spits water on dry tissue',
+          ],
+        },
+      },
+      videoFlow: {
+        bridgeHold: {
+          my: 'မီးပူခုံကြီးဆွဲထုတ်ရ အပူစောင့်ရနဲ့ ၁၅ မိနစ်လောက် ကုန်သွားတတ်တာကို ၃ စက္ကန့်အတွင်း ပြန်ချိတ်ဆက်ပြပါ။',
+          en: 'Connect immediately to the 15-minute hassle of pulling out a bulky ironing board.',
+        },
+        bodyAndVisualProof: {
+          my: 'အင်္ကျီချိတ်လျက် တစ်ဆက်တည်း ဆွဲပြန့်ပြပြီး ဘေးချင်းယှဉ် Before/After ကွာခြားမှုကို မဖြတ်တောက်ဘဲ One-Take ပြသပါ။',
+          en: 'Continuous one-take glide showing unmistakable before/after contrast on a hanging shirt.',
+        },
+        objectionHandling: {
+          my: 'တစ်ရှူးအဖြူပေါ် အနီးကပ် ရေနွေးငွေ့မှုတ်ပြပြီး ရေစိုကွက်မကျကြောင်း လက်တွေ့သက်သေပြပါ။',
+          en: 'Steam directly onto a dry white tissue up close to prove zero water droplets.',
+        },
+        closingCta: {
+          my: 'မနက်တိုင်း အချိန် ၁၀ မိနစ်လောက် သက်သာချင်ရင် အောက်ကခြင်းတောင်းဝါလေးထဲ ဝင်ကြည့်လိုက်နော်။',
+          en: 'Save 10 minutes every morning — tap the yellow basket below.',
+        },
+        muteTestNote: {
+          my: 'အသံပိတ်ကြည့်ရင်တောင် အကြေကနေ ချက်ချင်းပြန့်သွားတာနဲ့ တစ်ရှူးအခြောက်စမ်းပြကွက်က ရှင်းလင်းစွာ မြင်သာပါတယ်။',
+          en: 'Even on mute, the wrinkle contrast and dry-tissue test tell the whole story.',
+        },
+      },
+      fullSpokenScript: {
+        my: '[အနီးကပ် အင်္ကျီကြေနေတာပြ] ဟဲ့ မနက်အလုပ်နောက်ကျနေပြီဆိုမှ အင်္ကျီကကြေနေတာ ကြုံဖူးတယ်မလား။ [ချိတ်လျက်တိုက်ပြ] မီးပူခုံတွေထုတ်မနေနဲ့တော့ ဒီ Mini Steamer Pro လေးက ၁၅ စက္ကန့်နဲ့ အပူတက်ပြီး ချိတ်လျက်တစ်ခါတည်း ဆွဲတိုက်လို့ရတယ်။ [တစ်ရှူးအဖြူပေါ်စမ်းပြ] ရေစက်ကျမှာလည်း မပူနဲ့ တစ်ရှူးပေါ်စမ်းပြထားတယ် လုံးဝမစိုဘူး။ မနက်တိုင်း အချိန်သက်သာချင်ရင် အောက်ကခြင်းတောင်းဝါလေးထဲ ဝင်ကြည့်လိုက်နော်။',
+        en: '[Close-up wrinkled shirt] Running late with a wrinkled shirt again? [Glide on hanger] Skip the ironing board — heats up in 15s and smooths right on the hanger. [Dry tissue test] Zero water spots proven right here. Tap the yellow basket below to save time every morning.',
+      },
+      productionAndTesting: {
+        my: 'ပြတင်းပေါက်ဘေး သဘာဝအလင်းနဲ့ ရိုက်ပါ။ အကြေမရှိတဲ့အင်္ကျီပေါ် မစမ်းပါနဲ့။ Comment ထဲက ပိုးသားအင်္ကျီတိုက်လို့ရလား မေးခွန်းကို နောက်တစ်ပုဒ် Reply Video ပြန်ရိုက်ပါ။',
+        en: 'Shoot in natural window side-light, never demo on an already-flat shirt, and turn fabric-safety comments into reply videos.',
+      },
+    },
+  };
+}
+
 function makeProduct(withPack: boolean): ProductItem {
+  const sampleDeepIdea = buildSampleDeepIdea('idea_deep_1');
+  const savedIdea = buildSampleDeepIdea('idea_saved_2');
+  savedIdea.title = {
+    my: 'အခန်းကျဉ်းသူတွေအတွက် နေရာမစားတဲ့ မီးပူ',
+    en: 'Space-Saving Steamer for Compact Rooms',
+  };
   return {
     id: 'test_vi_01',
     thaiTitle: 'เตารีดไอน้ำพกพา Mini Steamer Pro',
@@ -312,7 +490,13 @@ function makeProduct(withPack: boolean): ProductItem {
         my: 'เตารีดไอน้ำพกพา Mini Steamer Pro',
         en: 'เตารีดไอน้ำพกพา Mini Steamer Pro',
       },
-      ...(withPack ? { videoIdeasPack: buildSampleVideoIdeasPack() } : {}),
+      ...(withPack
+        ? {
+            currentIdea: sampleDeepIdea,
+            savedIdeas: [savedIdea],
+            videoIdeasPack: buildSampleVideoIdeasPack(),
+          }
+        : {}),
       productOverview: { my: 'legacy', en: 'legacy' },
       salesAndPricingAudit: { my: 'legacy', en: 'legacy' },
       profitCalculation: { my: 'legacy', en: 'legacy' },
@@ -328,7 +512,7 @@ function makeProduct(withPack: boolean): ProductItem {
   };
 }
 
-test('VIDEO_IDEAS_LESSONS preserves all 13 lessons and includes Kalodata deep grounding + Summary Strategies + SEO', () => {
+test('VIDEO_IDEAS_LESSONS preserves all 13 lessons and builds ONE deep Myanmar-audience idea per generation with zero Thai ads', () => {
   assert.equal(VIDEO_IDEAS_LESSONS.length, 13);
   for (let i = 1; i <= 13; i++) {
     assert.equal(VIDEO_IDEAS_LESSONS[i - 1].lessonNumber, i);
@@ -340,16 +524,17 @@ test('VIDEO_IDEAS_LESSONS preserves all 13 lessons and includes Kalodata deep gr
     assert.ok(instruction.includes(`### Lesson ${i}:`), `Missing Lesson ${i} in system instruction`);
   }
   assert.ok(instruction.includes('Kalodata Deep Data'));
-  assert.ok(instruction.includes('Summary Strategies'));
-  assert.ok(instruction.includes('TikTok Shop SEO Pack'));
+  assert.ok(instruction.includes('MYANMAR AUDIENCE ONLY'));
+  assert.ok(instruction.includes('NEVER target Thai viewers'));
+  assert.ok(instruction.includes('ZERO Thai captions'));
+  assert.ok(instruction.includes('ONE DEEP, SYSTEMATICALLY ENGINEERED IDEA PER GENERATION'));
+  assert.ok(instruction.includes('DISTINCT ANGLE EVERY TIME'));
 });
 
-test('VideoStudioView removes legacy Video Kit / VisualStyle selector, fixes empty gap below title, and renders per-idea plans + SEO + Summary Strategies', () => {
+test('VideoStudioView renders ONE deep 13-lesson Myanmar-audience Video Idea with Save Idea, Saved Ideas bar, Try Another Idea, and zero Thai ads', () => {
   const t = TRANSLATIONS.my;
   const productWithPack = makeProduct(true);
-  const samplePlan = buildSampleIdeaPlan(productWithPack.id);
 
-  // Confirm legacy Video Kit subpage & VisualStyle selector were completely removed from translations & component
   assert.equal((t.studio.subpages as Record<string, string>).kit, undefined);
   assert.equal((t as unknown as Record<string, unknown>).styles, undefined);
   const studioSource = fs.readFileSync(
@@ -359,9 +544,8 @@ test('VideoStudioView removes legacy Video Kit / VisualStyle selector, fixes emp
   assert.ok(!studioSource.includes("activeSubpage === 'kit'"));
   assert.ok(!studioSource.includes('VisualStyle'));
   assert.ok(!studioSource.includes('onSelectStyle'));
-  // Empty gap fix: thumbnail uses md:row-span-2 while title container uses auto_1fr grid rows
-  assert.ok(studioSource.includes('md:grid-rows-[auto_1fr]'));
-  assert.ok(studioSource.includes('md:w-32 md:h-32 md:row-span-2'));
+  assert.ok(studioSource.includes('<ProductImageGallery'));
+  assert.ok(studioSource.includes('<VideoIdeasSection'));
 
   const commonProps = {
     isSaved: false,
@@ -382,94 +566,69 @@ test('VideoStudioView removes legacy Video Kit / VisualStyle selector, fixes emp
     onGenerateIdeaPlan: () => {},
     onFetchDeepInsights: async () => {},
     onAnalyzeProduct: async () => {},
+    onToggleSaveIdea: () => {},
+    onDeleteSavedIdea: () => {},
     onOpenScoreDetails: () => {},
   };
 
-  // Pre-plan Idea 1 view: Kalodata basis, Shooting Tips, Concept SEO, and Generate Video Plan CTA
-  const withPackHtml = renderToStaticMarkup(
+  // Ideas subpage shows ONE deeply engineered 13-lesson blueprint + Save Idea + Saved Ideas bar + Try Another Idea
+  const withIdeaHtml = renderToStaticMarkup(
     React.createElement(VideoStudioView, {
       ...commonProps,
       product: productWithPack,
       initialSubpage: 'ideas',
-      initialIdeasTab: 'idea_0',
     })
   );
-  assert.ok(withPackHtml.includes(t.studio.analysisReBtn));
-  assert.ok(withPackHtml.includes('เตารีดไอน้ำพกพา Mini Steamer Pro'));
-  assert.ok(withPackHtml.includes('PAS (Problem–Agitate–Solve)'));
-  assert.ok(withPackHtml.includes(t.studio.generateIdeaPlanBtn(1)));
-  assert.ok(withPackHtml.includes('Kalodata Video Revenue'));
-  assert.ok(withPackHtml.includes('Macro Lighting'));
-  assert.ok(withPackHtml.includes('เตารีดไอน้ำพกพา รีดง่ายใน 15 วิ ก่อนไปทำงาน'));
+  assert.ok(withIdeaHtml.includes('data-testid="video-idea-hint-input"'));
+  assert.ok(withIdeaHtml.includes('rows="1"'));
+  assert.ok(withIdeaHtml.includes('resize-none'));
+  assert.ok(withIdeaHtml.includes('no-scrollbar'));
+  assert.ok(withIdeaHtml.includes('max-h-[132px]'));
+  assert.ok(withIdeaHtml.includes(t.studio.videoIdeas.audienceSubtitle));
+  assert.ok(withIdeaHtml.includes(t.studio.analysisReBtn));
+  assert.ok(withIdeaHtml.includes('data-testid="save-video-idea-btn"'));
+  assert.ok(withIdeaHtml.includes('data-testid="saved-ideas-bar"'));
+  assert.ok(withIdeaHtml.includes('data-testid="deep-video-idea-blueprint"'));
+  assert.ok(withIdeaHtml.includes('data-testid="deep-idea-spoken-script"'));
+  // All 6 structured template sections rendered
+  assert.ok(withIdeaHtml.includes(t.studio.videoIdeas.secConceptTitle));
+  assert.ok(withIdeaHtml.includes(t.studio.videoIdeas.secPsychologyTitle));
+  assert.ok(withIdeaHtml.includes(t.studio.videoIdeas.secHookTitle));
+  assert.ok(withIdeaHtml.includes(t.studio.videoIdeas.secFlowTitle));
+  assert.ok(withIdeaHtml.includes(t.studio.videoIdeas.secScriptTitle));
+  assert.ok(withIdeaHtml.includes(t.studio.videoIdeas.secProductionTitle));
+  // Saved idea appears in the switcher bar
+  assert.ok(withIdeaHtml.includes('အခန်းကျဉ်းသူတွေအတွက် နေရာမစားတဲ့ မီးပူ'));
+  // Zero Thai basket CTAs or legacy Thai SEO bloat
+  assert.ok(!withIdeaHtml.includes('ตะกร้าเหลือง'));
+  assert.ok(!withIdeaHtml.includes(t.studio.videoIdeas.summaryStrategiesTab));
+  assert.ok(!withIdeaHtml.includes(t.studio.videoIdeas.seoPackTab));
+  assert.ok(!withIdeaHtml.includes('id="sec-script"'));
+  assert.ok(!withIdeaHtml.includes('id="sec-seo"'));
 
-  // Rendered Video Plan for Idea 1 across Script / Prompts / SEO sections
-  const planScriptHtml = renderToStaticMarkup(
-    React.createElement(VideoStudioView, {
-      ...commonProps,
-      product: productWithPack,
-      ideaPlans: { 0: samplePlan },
-      initialSubpage: 'ideas',
-      initialIdeasTab: 'idea_0',
-      initialPlanSection: 'script',
-    })
-  );
-  assert.ok(planScriptHtml.includes('id="sec-script"'));
-  assert.ok(planScriptHtml.includes(t.studio.regenerateIdeaPlanBtn));
-  assert.ok(planScriptHtml.includes('Idea 1 Master Plan'));
-
-  const planPromptsHtml = renderToStaticMarkup(
-    React.createElement(VideoStudioView, {
-      ...commonProps,
-      product: productWithPack,
-      ideaPlans: { 0: samplePlan },
-      initialSubpage: 'ideas',
-      initialIdeasTab: 'idea_0',
-      initialPlanSection: 'prompts',
-    })
-  );
-  assert.ok(planPromptsHtml.includes('id="sec-prompts"'));
-  assert.ok(planPromptsHtml.includes('Shot 1 AI Video Prompt'));
-
-  // Summary Strategies tab
-  const summaryTabHtml = renderToStaticMarkup(
-    React.createElement(VideoStudioView, {
-      ...commonProps,
-      product: productWithPack,
-      initialSubpage: 'ideas',
-      initialIdeasTab: 'summary',
-    })
-  );
-  assert.ok(summaryTabHtml.includes(t.studio.videoIdeas.executiveSummaryLabel));
-  assert.ok(summaryTabHtml.includes(t.studio.videoIdeas.kalodataDataPlayLabel));
-  assert.ok(summaryTabHtml.includes(t.studio.videoIdeas.creativeExecutionStrategyLabel));
-  assert.ok(summaryTabHtml.includes(t.studio.videoIdeas.testingAndFunnelStrategyLabel));
-
-  // TikTok SEO Pack tab
-  const seoTabHtml = renderToStaticMarkup(
-    React.createElement(VideoStudioView, {
-      ...commonProps,
-      product: productWithPack,
-      initialSubpage: 'ideas',
-      initialIdeasTab: 'seo',
-    })
-  );
-  assert.ok(seoTabHtml.includes(t.studio.videoIdeas.seoPackTitle));
-  assert.ok(seoTabHtml.includes('เตารีดไอน้ำพกพา รีดเรียบใน 15 วิ ไม่ต้องใช้โต๊ะรีด'));
-  assert.ok(seoTabHtml.includes('#เตารีดไอน้ำพกพา'));
-
-  // Legacy cache fallback without videoIdeasPack
-  const legacyHtml = renderToStaticMarkup(
+  // Empty state before generating Video Idea still includes the Hint input box
+  const emptyHtml = renderToStaticMarkup(
     React.createElement(VideoStudioView, {
       ...commonProps,
       product: makeProduct(false),
       initialSubpage: 'ideas',
     })
   );
-  assert.ok(legacyHtml.includes(t.studio.analysisBtn));
+  assert.ok(emptyHtml.includes('data-testid="video-idea-hint-input"'));
+  assert.ok(emptyHtml.includes(t.studio.analysisBtn));
+  assert.ok(emptyHtml.includes(t.studio.videoIdeas.emptyTitle));
 });
 
-test('buildExternalAiChatPrompt includes Kalodata deep grounding, Summary Strategies, and TikTok SEO Pack', () => {
-  const prompt = buildExternalAiChatPrompt(makeProduct(true));
+test('buildExternalAiChatPrompt includes Kalodata deep grounding, Summary Strategies, TikTok SEO Pack, complete 13-Lesson Playbook, and stays paste-safe under 12500 chars', () => {
+  const heavyProduct = makeProduct(true);
+  heavyProduct.deepInsights = {
+    description: 'รายละเอียดสินค้า '.repeat(80),
+    highlights: Array.from({ length: 12 }, (_, i) => `Highlight ${i + 1} `.repeat(12)),
+    painPoints: Array.from({ length: 12 }, (_, i) => `Pain point ${i + 1} `.repeat(12)),
+    usageScenarios: Array.from({ length: 10 }, (_, i) => `Usage scenario ${i + 1} `.repeat(12)),
+    fetchedAt: '2026-11-28T00:00:00.000Z',
+  };
+  const prompt = buildExternalAiChatPrompt(heavyProduct);
   assert.ok(prompt.includes('Saved SiamVisual AI Video Ideas Strategy'));
   assert.ok(prompt.includes('problem_solving'));
   assert.ok(prompt.includes('Video Concept 1'));
@@ -478,6 +637,15 @@ test('buildExternalAiChatPrompt includes Kalodata deep grounding, Summary Strate
   assert.ok(prompt.includes('Pack Thai SEO Titles:'));
   assert.ok(prompt.includes('Data Basis:'));
   assert.ok(prompt.includes('Thai SEO Title:'));
+  assert.ok(prompt.includes('# 4. 13-LESSON AD STRATEGY PLAYBOOK (COMPACT RULEBOOK)'));
+  for (let i = 1; i <= 13; i++) {
+    assert.ok(prompt.includes(`- Lesson ${i} (`), `Missing Lesson ${i} in compact playbook`);
+  }
+  assert.ok(prompt.includes('# 5. INITIAL CONVERSATION BEHAVIOR'));
+  assert.ok(
+    prompt.length <= 12500,
+    `Expected balanced paste-safe prompt <= 12500 chars even on heavy products, got ${prompt.length}`
+  );
 });
 
 test('storage merges Idea 1/2/3 plans onto one history entry and round-trips ideaPlansCache in backups', () => {
@@ -530,5 +698,154 @@ test('storage merges Idea 1/2/3 plans onto one history entry and round-trips ide
   assert.ok(parsed.ideaPlansCache?.[product.id]?.[2]);
   assert.equal(parsed.entries.length, 1);
   assert.ok(parsed.entries[0].ideaPlans?.[1]);
+});
+
+test('TikTok SEO tab renders multi-language selector, auto-grow hint box, and complete 5-section SEO pack without filler tags', () => {
+  const sysInstruction = buildTikTokSeoSystemInstruction();
+  assert.ok(sysInstruction.includes('4-SIGNAL TIKTOK SEARCH INDEXING'));
+  assert.ok(sysInstruction.includes('ANY LANGUAGE ALLOWED'));
+  assert.ok(sysInstruction.includes('ZERO FILLER SPAM'));
+
+  const sampleSeoPack: ProductTikTokSeoPack = {
+    id: 'seo_test_1',
+    generatedAt: '2026-11-28T10:00:00.000Z',
+    requestedLanguage: 'auto',
+    chosenLanguageLabel: {
+      my: 'Thai + English Search SEO (ထိုင်း TikTok Shop အကောင်းဆုံး)',
+      en: 'Thai + English Search SEO (Optimal Thailand TikTok Shop)',
+    },
+    strategyRationale: {
+      my: 'ထိုင်း TikTok Shop မှာ เตารีดไอน้ำพกพา ရှာဖွေမှုအများဆုံးဖြစ်လို့ ထိုင်း+အင်္ဂလိပ် Search Keywords ကို အဓိကထားထားပါတယ်။',
+      en: 'Prioritizes Thai + English buyer search terms where TikTok Shop discovery volume is highest.',
+    },
+    titles: [
+      'เตารีดไอน้ำพกพา 15 วิ รีดเรียบไม่ง้อโต๊ะรีด',
+      'Mini Steamer Pro รีวิวจริง น้ำไม่หยดจริงไหม?',
+      'ไอเท็มคนทำงาน รีดเสื้อเชิ้ตตอนเช้าใน 15 วินาที',
+      'เตารีดไอน้ำมินิ พกไปเที่ยวหรืออยู่หอก็คุ้ม',
+    ],
+    titlesMeaning: {
+      my: '၁၅ စက္ကန့်အတွင်း ပြန့်ပြီး ရေစက်မကျတဲ့ ခရီးဆောင်ရေနွေးငွေ့မီးပူ ခေါင်းစဉ် ၄ မျိုး။',
+      en: 'Four search-indexed titles highlighting 15-second steaming and zero water droplets.',
+    },
+    caption:
+      'เตารีดไอน้ำพกพา Mini Steamer Pro ร้อนไวใน 15 วิ รีดผ้าเรียบทั้งไม้แขวน ไม่ต้องกางโต๊ะรีด เหมาะกับคนอยู่หอและคนทำงานตอนเช้า กดดูรายละเอียดเพิ่มเติมที่ตะกร้าด้านล่างได้เลย',
+    captionMeaning: {
+      my: '၁၅ စက္ကန့်အတွင်း အပူတက်ပြီး မီးပူခုံမလိုဘဲ ချိတ်လျက်တိုက်နိုင်တဲ့ Mini Steamer Pro ကြော်ငြာစာသား။',
+      en: 'Front-loaded search caption highlighting 15s fast heat and hanger steaming for busy mornings.',
+    },
+    hashtags: {
+      broad: ['#ของใช้ในบ้าน', '#รีวิวของดี'],
+      niche: ['#เตารีดไอน้ำพกพา', '#เตารีดไอน้ำมินิ', '#ministeamer'],
+      buyerIntent: ['#รีวิวเตารีดไอน้ำ', '#ของมันต้องมี', '#ไอเท็มคนทำงาน'],
+    },
+    searchKeywords: {
+      primary: ['เตารีดไอน้ำพกพา', 'mini steamer', 'เตารีดมินิ', 'รีดผ้าไม่ยับ'],
+      longTailQueries: [
+        'เตารีดไอน้ำพกพา ยี่ห้อไหนดี',
+        'เตารีดไอน้ำไม่หยดน้ำ รีวิว',
+        'เตารีดสำหรับคนอยู่หอ',
+      ],
+    },
+    algorithmSignals: {
+      coverTextOptions: ['เตารีดไอน้ำพกพา 15 วิ', 'รีดเรียบไม่ง้อโต๊ะรีด', 'ทดสอบน้ำหยดจริงไหม?'],
+      spokenKeywords: ['เตารีดไอน้ำพกพา', 'ร้อนไว 15 วิ', 'ไม่ต้องกางโต๊ะรีด'],
+      pinnedComment: 'ใครอยากดูทดสอบรีดผ้าลินินหรือเสื้อเชิ้ตหนาๆ คอมเมนต์บอกไว้ได้เลยนะคะ',
+      postingTip: {
+        my: 'မနက် 07:30–09:00 နှင့် ည 19:30–21:30 အတွင်း တင်ပြီး ပထမ ၁၀ မိနစ်အတွင်း Comment များကို ပြန်ဖြေပါ။',
+        en: 'Post between 07:30–09:00 or 19:30–21:30 ICT and reply to early questions within 10 minutes.',
+      },
+    },
+  };
+
+  const postText = buildTikTokSeoPostCopyText(sampleSeoPack);
+  assert.ok(postText.includes(sampleSeoPack.caption));
+  assert.ok(postText.includes('#เตารีดไอน้ำพกพา'));
+  assert.ok(postText.includes('#ของมันต้องมี'));
+
+  const baseProduct = makeProduct(true);
+  const productWithSeo: ProductItem = {
+    ...baseProduct,
+    aiAnalysis: {
+      ...baseProduct.aiAnalysis!,
+      tiktokSeoPack: sampleSeoPack,
+    },
+  };
+
+  const tMy = TRANSLATIONS.my;
+  const seoHtml = renderToStaticMarkup(
+    React.createElement(VideoStudioView, {
+      product: productWithSeo,
+      isSaved: false,
+      ideaPlans: {},
+      generatingIdeaIndex: null,
+      planErrorByIdea: {},
+      isEnrichingProduct: false,
+      isAnalyzingProduct: false,
+      isGeneratingSeoPack: false,
+      enrichError: null,
+      analysisError: null,
+      seoPackError: null,
+      cameFromHistory: false,
+      language: 'my',
+      kalodataStatus: { connected: false, keySource: 'none', maskedKey: null, balance: null },
+      kalodataLimits: { maxSpendCredits: null, minBalanceReserve: null, trackedSpentCredits: 0 },
+      t: tMy,
+      initialSubpage: 'seo',
+      onBack: () => {},
+      onToggleSave: () => {},
+      onGenerateIdeaPlan: () => {},
+      onFetchDeepInsights: async () => {},
+      onAnalyzeProduct: async () => {},
+      onGenerateSeoPack: async () => {},
+      onOpenScoreDetails: () => {},
+    })
+  );
+
+  assert.ok(seoHtml.includes(tMy.studio.subpages.seo));
+  assert.ok(seoHtml.includes('data-testid="tiktok-seo-hint-input"'));
+  assert.ok(seoHtml.includes('data-testid="generate-seo-pack-btn"'));
+  assert.ok(seoHtml.includes('data-testid="tiktok-seo-pack-blueprint"'));
+  assert.ok(seoHtml.includes('data-testid="tiktok-seo-caption-box"'));
+  assert.ok(seoHtml.includes('data-testid="copy-seo-post-btn"'));
+  assert.ok(seoHtml.includes(tMy.studio.seoTab.languageOptions.auto));
+  assert.ok(seoHtml.includes(tMy.studio.seoTab.secTitles));
+  assert.ok(seoHtml.includes(tMy.studio.seoTab.secCaption));
+  assert.ok(seoHtml.includes(tMy.studio.seoTab.secHashtags));
+  assert.ok(seoHtml.includes(tMy.studio.seoTab.secKeywords));
+  assert.ok(seoHtml.includes(tMy.studio.seoTab.secSignals));
+  assert.ok(seoHtml.includes('#เตารีดไอน้ำพกพา'));
+
+  // Empty state renders cleanly before generation
+  const emptySeoHtml = renderToStaticMarkup(
+    React.createElement(VideoStudioView, {
+      product: makeProduct(false),
+      isSaved: false,
+      ideaPlans: {},
+      generatingIdeaIndex: null,
+      planErrorByIdea: {},
+      isEnrichingProduct: false,
+      isAnalyzingProduct: false,
+      isGeneratingSeoPack: false,
+      enrichError: null,
+      analysisError: null,
+      seoPackError: null,
+      cameFromHistory: false,
+      language: 'en',
+      kalodataStatus: { connected: false, keySource: 'none', maskedKey: null, balance: null },
+      kalodataLimits: { maxSpendCredits: null, minBalanceReserve: null, trackedSpentCredits: 0 },
+      t: TRANSLATIONS.en,
+      initialSubpage: 'seo',
+      onBack: () => {},
+      onToggleSave: () => {},
+      onGenerateIdeaPlan: () => {},
+      onFetchDeepInsights: async () => {},
+      onAnalyzeProduct: async () => {},
+      onGenerateSeoPack: async () => {},
+      onOpenScoreDetails: () => {},
+    })
+  );
+  assert.ok(emptySeoHtml.includes(TRANSLATIONS.en.studio.seoTab.emptyTitle));
+  assert.ok(emptySeoHtml.includes(TRANSLATIONS.en.studio.seoTab.generateBtn));
 });
 

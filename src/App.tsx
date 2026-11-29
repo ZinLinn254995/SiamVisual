@@ -123,6 +123,7 @@ import type {
   ProductItem,
   ProductKalodataMetrics,
   ProductObservationSnapshot,
+  ProductTikTokSeoPack,
   ProductValidatedMetrics,
   RankBoardSnapshot,
   RecentSearchEntry,
@@ -131,6 +132,7 @@ import type {
   ResultViewMode,
   SavedHistoryEntry,
   SearchDateRange,
+  SeoLanguagePreference,
   Theme,
   VideoAdPlan,
   VideoIdeaIndex,
@@ -371,8 +373,10 @@ export default function App() {
   >({});
   const [isEnrichingProduct, setIsEnrichingProduct] = useState(false);
   const [isAnalyzingProduct, setIsAnalyzingProduct] = useState(false);
+  const [isGeneratingSeoPack, setIsGeneratingSeoPack] = useState(false);
   const [enrichError, setEnrichError] = useState<string | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [seoPackError, setSeoPackError] = useState<string | null>(null);
   const [cameFromHistory, setCameFromHistory] = useState(false);
   const [studioReturnTab, setStudioReturnTab] = useState<'discover' | 'rank_board' | 'history'>(
     'discover'
@@ -1393,6 +1397,7 @@ export default function App() {
             validatedMetrics: item.validatedMetrics,
             shopName: item.shopName,
             imageUrl: item.imageUrl,
+            imageUrls: item.imageUrls,
           });
         }
       }
@@ -1650,6 +1655,7 @@ export default function App() {
         validatedMetrics?: ProductValidatedMetrics;
         shopName?: string;
         imageUrl?: string;
+        imageUrls?: string[];
         failedLayers?: Array<'details' | 'specs' | 'comments'>;
         creditsUsed?: number | null;
         balance?: KalodataCreditBalance | null;
@@ -1692,6 +1698,14 @@ export default function App() {
         validatedMetrics: mergedIncomingValidated,
         shopName: data.shopName,
         imageUrl: data.imageUrl,
+        imageUrls: Array.from(
+          new Set([
+            ...(data.imageUrl ? [data.imageUrl] : []),
+            ...(Array.isArray(data.imageUrls) ? data.imageUrls : []),
+            ...(targetProduct.imageUrl ? [targetProduct.imageUrl] : []),
+            ...(Array.isArray(targetProduct.imageUrls) ? targetProduct.imageUrls : []),
+          ])
+        ),
       });
 
       const nextValidated = savedRecord.validatedMetrics ?? targetProduct.validatedMetrics;
@@ -1702,6 +1716,9 @@ export default function App() {
         ...targetProduct,
         shopName: savedRecord.shopName || targetProduct.shopName,
         imageUrl: savedRecord.imageUrl || targetProduct.imageUrl,
+        ...(savedRecord.imageUrls && savedRecord.imageUrls.length > 0
+          ? { imageUrls: savedRecord.imageUrls }
+          : {}),
         kalodataMetrics: savedRecord.kalodataMetrics ?? targetProduct.kalodataMetrics,
         validatedMetrics: nextValidated,
         commercialScoreV2: nextCommercialV2,
@@ -1751,8 +1768,8 @@ export default function App() {
     }
   }
 
-  // Manual AI Deep Product Analysis strictly grounded in available Kalodata data (0 Kalodata credits)
-  async function handleAnalyzeProduct() {
+  // Build ONE deeply engineered Myanmar-audience Video Idea (excludes previous & saved angles)
+  async function handleAnalyzeProduct(userHint?: string) {
     if (!selectedProduct || isAnalyzingProduct) return;
     if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
       setAnalysisError(t.kalodata.offlineNotice);
@@ -1761,6 +1778,28 @@ export default function App() {
     }
     const targetProduct = selectedProduct;
     const targetProductId = targetProduct.id;
+    const cleanUserHint = typeof userHint === 'string' ? userHint.trim().slice(0, 800) : '';
+    const existingSavedIdeas = Array.isArray(targetProduct.aiAnalysis?.savedIdeas)
+      ? targetProduct.aiAnalysis.savedIdeas
+      : [];
+    const previousIdeas = [
+      ...(targetProduct.aiAnalysis?.currentIdea ? [targetProduct.aiAnalysis.currentIdea] : []),
+      ...existingSavedIdeas,
+    ];
+    const seenIds = new Set<string>();
+    const excludeIdeas = previousIdeas
+      .filter((item) => {
+        if (!item?.id || seenIds.has(item.id)) return false;
+        seenIds.add(item.id);
+        return true;
+      })
+      .map((item) => ({
+        title: item.title.en || item.title.my,
+        creativeAngle: item.creativeAngle.en || item.creativeAngle.my,
+        targetAudience: item.targetMyanmarAudience.en || item.targetMyanmarAudience.my,
+      }))
+      .filter((item) => item.title.trim().length > 0);
+
     setIsAnalyzingProduct(true);
     setAnalysisError(null);
     const controller = new AbortController();
@@ -1769,7 +1808,11 @@ export default function App() {
       const response = await fetch('/api/products/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ product: targetProduct }),
+        body: JSON.stringify({
+          product: targetProduct,
+          excludeIdeas,
+          ...(cleanUserHint ? { userHint: cleanUserHint } : {}),
+        }),
         signal: controller.signal,
       });
       const data = await parseApiStreamOrJson<{ analysis?: ProductAiAnalysis }>(
@@ -1777,14 +1820,22 @@ export default function App() {
         language
       );
       if (!data.analysis) {
-        throw new Error('Unable to generate video ideas right now.');
+        throw new Error('Unable to generate video idea right now.');
       }
 
-      saveProductAnalysisForProduct(targetProductId, data.analysis);
+      const mergedAnalysis: ProductAiAnalysis = {
+        ...data.analysis,
+        savedIdeas: existingSavedIdeas,
+        ...(targetProduct.aiAnalysis?.tiktokSeoPack
+          ? { tiktokSeoPack: targetProduct.aiAnalysis.tiktokSeoPack }
+          : {}),
+      };
+
+      saveProductAnalysisForProduct(targetProductId, mergedAnalysis);
 
       const analyzedProduct: ProductItem = {
         ...targetProduct,
-        aiAnalysis: data.analysis,
+        aiAnalysis: mergedAnalysis,
       };
       setHistory((prev) => syncProductInSavedHistory(prev, analyzedProduct));
       setProducts((prev) => {
@@ -1803,12 +1854,12 @@ export default function App() {
         if (err instanceof Error && err.name === 'AbortError') {
           setAnalysisError(
             language === 'my'
-              ? 'AI Video Ideas စဉ်းစားချိန် ကြာသွားပါသည် — ထပ်မံကြိုးစားပေးပါ။'
-              : 'AI Video Ideas generation timed out. Please try again.'
+              ? 'AI Video Idea စဉ်းစားချိန် ကြာသွားပါသည် — ထပ်မံကြိုးစားပေးပါ။'
+              : 'AI Video Idea generation timed out. Please try again.'
           );
         } else {
           setAnalysisError(
-            err instanceof Error ? err.message : 'Unable to generate video ideas right now.'
+            err instanceof Error ? err.message : 'Unable to generate video idea right now.'
           );
         }
       }
@@ -1816,6 +1867,172 @@ export default function App() {
       window.clearTimeout(clientTimer);
       if (selectedProductIdRef.current === targetProductId) {
         setIsAnalyzingProduct(false);
+      }
+    }
+  }
+
+  function persistUpdatedSavedIdeas(
+    targetProduct: ProductItem,
+    nextSavedIdeas: NonNullable<ProductAiAnalysis['savedIdeas']>
+  ) {
+    if (!targetProduct.aiAnalysis) return;
+    const nextAnalysis: ProductAiAnalysis = {
+      ...targetProduct.aiAnalysis,
+      savedIdeas: nextSavedIdeas,
+    };
+    saveProductAnalysisForProduct(targetProduct.id, nextAnalysis);
+    const updatedProduct: ProductItem = {
+      ...targetProduct,
+      aiAnalysis: nextAnalysis,
+    };
+    setHistory((prev) => syncProductInSavedHistory(prev, updatedProduct));
+    setProducts((prev) => {
+      const nextList = prev.map((item) =>
+        item.id === updatedProduct.id ? updatedProduct : item
+      );
+      syncUpdatedProductsToActiveRecent(nextList);
+      return nextList;
+    });
+    if (selectedProductIdRef.current === updatedProduct.id) {
+      setSelectedProduct(updatedProduct);
+    }
+  }
+
+  function handleToggleSaveVideoIdea(idea: NonNullable<ProductAiAnalysis['currentIdea']>) {
+    if (!selectedProduct || !selectedProduct.aiAnalysis) return;
+    const existing = Array.isArray(selectedProduct.aiAnalysis.savedIdeas)
+      ? selectedProduct.aiAnalysis.savedIdeas
+      : [];
+    const alreadySaved = existing.some((item) => item.id === idea.id);
+    const nextSaved = alreadySaved
+      ? existing.filter((item) => item.id !== idea.id)
+      : [idea, ...existing];
+    persistUpdatedSavedIdeas(selectedProduct, nextSaved);
+    showToast(
+      alreadySaved ? t.studio.videoIdeas.ideaRemovedToast : t.studio.videoIdeas.ideaSavedToast
+    );
+  }
+
+  function handleDeleteSavedVideoIdea(ideaId: string) {
+    if (!selectedProduct || !selectedProduct.aiAnalysis) return;
+    const existing = Array.isArray(selectedProduct.aiAnalysis.savedIdeas)
+      ? selectedProduct.aiAnalysis.savedIdeas
+      : [];
+    const nextSaved = existing.filter((item) => item.id !== ideaId);
+    persistUpdatedSavedIdeas(selectedProduct, nextSaved);
+    showToast(t.studio.videoIdeas.ideaRemovedToast);
+  }
+
+  async function handleGenerateSeoPack(options?: {
+    languagePreference?: SeoLanguagePreference;
+    userHint?: string;
+  }) {
+    if (!selectedProduct || isGeneratingSeoPack) return;
+    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      setSeoPackError(t.kalodata.offlineNotice);
+      showToast(t.kalodata.offlineNotice, 'error');
+      return;
+    }
+    const targetProduct = selectedProduct;
+    const targetProductId = targetProduct.id;
+    const languagePreference: SeoLanguagePreference = options?.languagePreference ?? 'auto';
+    const cleanUserHint =
+      typeof options?.userHint === 'string' ? options.userHint.trim().slice(0, 800) : '';
+
+    setIsGeneratingSeoPack(true);
+    setSeoPackError(null);
+    const controller = new AbortController();
+    const clientTimer = window.setTimeout(() => controller.abort(), 95000);
+    try {
+      const response = await fetch('/api/products/seo-pack', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          product: targetProduct,
+          languagePreference,
+          ...(cleanUserHint ? { userHint: cleanUserHint } : {}),
+        }),
+        signal: controller.signal,
+      });
+      const data = await parseApiStreamOrJson<{ seoPack?: ProductTikTokSeoPack }>(
+        response,
+        language
+      );
+      if (!data.seoPack) {
+        throw new Error('Unable to generate TikTok SEO Pack right now.');
+      }
+
+      const emptyBilingual = { my: '', en: '' };
+      const emptyList = { my: [] as string[], en: [] as string[] };
+      const baseAnalysis: ProductAiAnalysis = targetProduct.aiAnalysis ?? {
+        analyzedAt: data.seoPack.generatedAt,
+        dataSnapshot: {
+          hasSalesMetrics: Boolean(
+            targetProduct.kalodataMetrics?.salesVolume7d !== undefined ||
+              targetProduct.kalodataMetrics?.revenueThb7d !== undefined
+          ),
+          hasDetails: Boolean(targetProduct.deepInsights?.description),
+          hasSpecs: Boolean(targetProduct.deepInsights?.highlights?.length),
+          hasComments: Boolean(targetProduct.deepInsights?.painPoints?.length),
+        },
+        cleanName: {
+          my: targetProduct.thaiTitle,
+          en: targetProduct.thaiTitle,
+        },
+        productOverview: emptyBilingual,
+        salesAndPricingAudit: emptyBilingual,
+        profitCalculation: emptyBilingual,
+        silentVideoVerdict: emptyBilingual,
+        visualAngles: emptyList,
+        deepDataSpecsAudit: emptyBilingual,
+        deepDataBuyerAudit: emptyBilingual,
+        risks: emptyList,
+        missingDataNotes: emptyList,
+        decision: 'strong_go',
+        bottomLine: emptyBilingual,
+      };
+
+      const nextAnalysis: ProductAiAnalysis = {
+        ...baseAnalysis,
+        tiktokSeoPack: data.seoPack,
+      };
+
+      saveProductAnalysisForProduct(targetProductId, nextAnalysis);
+
+      const updatedProduct: ProductItem = {
+        ...targetProduct,
+        aiAnalysis: nextAnalysis,
+      };
+      setHistory((prev) => syncProductInSavedHistory(prev, updatedProduct));
+      setProducts((prev) => {
+        const nextList = prev.map((item) =>
+          item.id === updatedProduct.id ? updatedProduct : item
+        );
+        syncUpdatedProductsToActiveRecent(nextList);
+        return nextList;
+      });
+
+      if (selectedProductIdRef.current === targetProductId) {
+        setSelectedProduct(updatedProduct);
+      }
+    } catch (err) {
+      if (selectedProductIdRef.current === targetProductId) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          setSeoPackError(
+            language === 'my'
+              ? 'TikTok SEO Pack ထုတ်ချိန် ကြာသွားပါသည် — ထပ်မံကြိုးစားပေးပါ။'
+              : 'TikTok SEO Pack generation timed out. Please try again.'
+          );
+        } else {
+          setSeoPackError(
+            err instanceof Error ? err.message : 'Unable to generate TikTok SEO Pack right now.'
+          );
+        }
+      }
+    } finally {
+      window.clearTimeout(clientTimer);
+      if (selectedProductIdRef.current === targetProductId) {
+        setIsGeneratingSeoPack(false);
       }
     }
   }
@@ -1871,8 +2088,10 @@ export default function App() {
     setPlanErrorByIdea({});
     setEnrichError(null);
     setAnalysisError(null);
+    setSeoPackError(null);
     setIsEnrichingProduct(false);
     setIsAnalyzingProduct(false);
+    setIsGeneratingSeoPack(false);
     setCameFromHistory(false);
     setStudioReturnTab(sourceTab);
     setActiveTab('studio');
@@ -1891,8 +2110,10 @@ export default function App() {
     setPlanErrorByIdea({});
     setEnrichError(null);
     setAnalysisError(null);
+    setSeoPackError(null);
     setIsEnrichingProduct(false);
     setIsAnalyzingProduct(false);
+    setIsGeneratingSeoPack(false);
     setCameFromHistory(true);
     setStudioReturnTab('history');
     setActiveTab('studio');
@@ -3472,8 +3693,10 @@ export default function App() {
                 planErrorByIdea={planErrorByIdea}
                 isEnrichingProduct={isEnrichingProduct}
                 isAnalyzingProduct={isAnalyzingProduct}
+                isGeneratingSeoPack={isGeneratingSeoPack}
                 enrichError={enrichError}
                 analysisError={analysisError}
+                seoPackError={seoPackError}
                 cameFromHistory={cameFromHistory}
                 returnTab={studioReturnTab}
                 language={language}
@@ -3499,6 +3722,9 @@ export default function App() {
                 }}
                 onFetchDeepInsights={handleFetchProductDeepInsights}
                 onAnalyzeProduct={handleAnalyzeProduct}
+                onGenerateSeoPack={handleGenerateSeoPack}
+                onToggleSaveIdea={handleToggleSaveVideoIdea}
+                onDeleteSavedIdea={handleDeleteSavedVideoIdea}
                 onOpenScoreDetails={setScoreDialogProduct}
                 onNotifyToast={showToast}
               />

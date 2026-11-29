@@ -700,10 +700,17 @@ export function saveDeepInsightForProduct(
     validatedMetrics?: ProductValidatedMetrics;
     shopName?: string;
     imageUrl?: string;
+    imageUrls?: string[];
   }
 ): SavedDeepInsightRecord {
   const cache = loadDeepInsightsCache();
   const prev = cache[productId];
+  const mergedImageUrls = mergeProductImageUrlLists(
+    incoming.imageUrl ?? prev?.imageUrl,
+    incoming.imageUrls,
+    prev?.imageUrls,
+    prev?.imageUrl ? [prev.imageUrl] : undefined
+  );
   const mergedDeep: ProductDeepInsights = {
     description: incoming.deepInsights.description ?? prev?.deepInsights.description,
     highlights: incoming.deepInsights.highlights ?? prev?.deepInsights.highlights,
@@ -739,12 +746,36 @@ export function saveDeepInsightForProduct(
       prev?.validatedMetrics
     ),
     shopName: incoming.shopName || prev?.shopName,
-    imageUrl: incoming.imageUrl || prev?.imageUrl,
+    imageUrl: incoming.imageUrl || prev?.imageUrl || mergedImageUrls[0],
+    ...(mergedImageUrls.length > 0 ? { imageUrls: mergedImageUrls } : {}),
     savedAt: new Date().toISOString(),
   };
   cache[productId] = record;
   persistDeepInsightsCache(cache);
   return record;
+}
+
+export function mergeProductImageUrlLists(
+  primary?: string,
+  ...lists: Array<string[] | undefined>
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const add = (candidate?: string) => {
+    if (typeof candidate !== 'string') return;
+    const trimmed = candidate.trim();
+    if (!trimmed || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    out.push(trimmed);
+  };
+  add(primary);
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      add(item);
+    }
+  }
+  return out.slice(0, 24);
 }
 
 // Permanent Browser Storage for AI Product Deep Analyses (keyed by product.id)
@@ -946,10 +977,17 @@ export function hydrateProductFromStorage(
     const nextCommercialV2 = nextValidated
       ? evaluateProductCommercialV2(nextValidated, scoringOpts)
       : hydrated.commercialScoreV2;
+    const hydratedImageUrls = mergeProductImageUrlLists(
+      savedDeep.imageUrl || hydrated.imageUrl,
+      savedDeep.imageUrls,
+      hydrated.imageUrls,
+      hydrated.imageUrl ? [hydrated.imageUrl] : undefined
+    );
     hydrated = {
       ...hydrated,
       shopName: savedDeep.shopName || hydrated.shopName,
-      imageUrl: savedDeep.imageUrl || hydrated.imageUrl,
+      imageUrl: savedDeep.imageUrl || hydrated.imageUrl || hydratedImageUrls[0],
+      ...(hydratedImageUrls.length > 0 ? { imageUrls: hydratedImageUrls } : {}),
       kalodataMetrics: mergeKalodataMetrics(hydrated.kalodataMetrics, savedDeep.kalodataMetrics),
       validatedMetrics: nextValidated,
       commercialScoreV2: nextCommercialV2,

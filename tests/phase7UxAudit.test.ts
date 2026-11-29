@@ -619,7 +619,7 @@ describe('Phase 7 UX & Mobile Audit Regression Suite', () => {
 
     assert.ok(!enHtml.includes('အဓိပ္ပာယ်'), 'English VideoStudioView must not leak hardcoded Myanmar text');
     assert.ok(!enHtml.includes(TRANSLATIONS.en.studio.commercialStudioNotice));
-    assert.ok(enHtml.includes('scroll-mt-36 sm:scroll-mt-28'));
+    assert.ok(enHtml.includes(TRANSLATIONS.en.studio.videoIdeas.audienceSubtitle));
 
     const myHtml = renderToStaticMarkup(
       React.createElement(VideoStudioView, {
@@ -655,7 +655,7 @@ describe('Phase 7 UX & Mobile Audit Regression Suite', () => {
       'Myanmar VideoStudioView should localize English-only categoryLabel'
     );
     assert.ok(!myHtml.includes(TRANSLATIONS.my.studio.commercialStudioNotice));
-    assert.ok(myHtml.includes(`${TRANSLATIONS.my.studio.meaningLabel}:`));
+    assert.ok(myHtml.includes(TRANSLATIONS.my.studio.videoIdeas.audienceSubtitle));
   });
 
   it('enables Backup JSON in HistoryView when recentSearches exist even if saved items list is empty', () => {

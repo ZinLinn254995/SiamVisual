@@ -198,6 +198,7 @@ export interface Translations {
     subpages: {
       data: string;
       ideas: string;
+      seo: string;
       prompt: string;
     };
     planSubtabs: {
@@ -258,6 +259,26 @@ export interface Translations {
     deepDescLabel: string;
     deepUpgradedToast: string;
     deepPartialWarning: (layers: string[]) => string;
+    gallery: {
+      allImagesHeading: (count: number) => string;
+      fullscreenBtn: string;
+      exitFullscreenAria: string;
+      saveImageBtn: string;
+      savingImageBtn: string;
+      savedImageBtn: string;
+      saveAllBtn: (count: number) => string;
+      savingAllProgress: (current: number, total: number) => string;
+      savedImageToast: string;
+      savedAllToast: (count: number) => string;
+      saveFailedError: string;
+      prevImageAria: string;
+      nextImageAria: string;
+      zoomInBtn: string;
+      zoomOutBtn: string;
+      tapToFullscreenHint: string;
+      moreImagesDeepHint: string;
+      imageAlt: (index: number, total: number) => string;
+    };
     growthUnverifiedShort: string;
     deepSelectOneHint: string;
     deepSavedTag: string;
@@ -381,6 +402,72 @@ export interface Translations {
       commentMiningLabel: string;
       iterationRoadmapLabel: string;
       watchOutsLabel: string;
+      audienceSubtitle: string;
+      emptyTitle: string;
+      emptyHint: string;
+      hookShortLabel: string;
+      visualShortLabel: string;
+      onScreenShortLabel: string;
+      coreFlowLabel: string;
+      ctaShortLabel: string;
+      tryAnotherIdeaBtn: string;
+      saveIdeaBtn: string;
+      savedIdeaBtn: string;
+      deleteSavedIdeaAria: string;
+      latestDraftTab: string;
+      savedIdeasHeading: (count: number) => string;
+      ideaSavedToast: string;
+      ideaRemovedToast: string;
+      copyScriptBtn: string;
+      secConceptTitle: string;
+      secPsychologyTitle: string;
+      secHookTitle: string;
+      secFlowTitle: string;
+      secScriptTitle: string;
+      secProductionTitle: string;
+      objectionLabel: string;
+      hintAriaLabel: string;
+      hintPlaceholder: string;
+      clearHintAria: string;
+    };
+    seoTab: {
+      title: string;
+      generateBtn: string;
+      regenerateBtn: string;
+      generatingBtn: string;
+      copyPostBtn: string;
+      copyFullBtn: string;
+      copyCaptionBtn: string;
+      copyHashtagsBtn: string;
+      copyKeywordsBtn: string;
+      languageSelectorAria: string;
+      languageOptions: {
+        auto: string;
+        my: string;
+        th: string;
+        en: string;
+        mix: string;
+      };
+      hintAriaLabel: string;
+      hintPlaceholder: string;
+      clearHintAria: string;
+      emptyTitle: string;
+      emptyHint: string;
+      chosenLanguagePrefix: string;
+      secTitles: string;
+      secCaption: string;
+      secHashtags: string;
+      hashtagsBroadLabel: string;
+      hashtagsNicheLabel: string;
+      hashtagsBuyerIntentLabel: string;
+      secKeywords: string;
+      primaryKeywordsLabel: string;
+      longTailQueriesLabel: string;
+      secSignals: string;
+      coverTextLabel: string;
+      spokenKeywordsLabel: string;
+      pinnedCommentLabel: string;
+      postingTipLabel: string;
     };
     chatPrompt: {
       title: string;
@@ -1044,6 +1131,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       subpages: {
         data: 'Deep Data',
         ideas: 'Video Ideas',
+        seo: 'TikTok SEO',
         prompt: 'AI Prompt',
       },
       planSubtabs: {
@@ -1105,6 +1193,26 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       deepUpgradedToast: 'Kalodata Deep Data ကို ရယူပြီး Browser Storage တွင် သိမ်းဆည်းပြီးပါပြီ။',
       deepPartialWarning: (layers: string[]) =>
         `အချို့ Kalodata Layer များ (${layers.join(', ')}) ယူမရပါ — ရရှိသမျှ Data များကို သိမ်းဆည်းထားပြီးဖြစ်သည်။`,
+      gallery: {
+        allImagesHeading: (count: number) => `ကုန်ပစ္စည်းပုံများ (${count})`,
+        fullscreenBtn: 'အပြည့်ကြည့်မယ်',
+        exitFullscreenAria: 'အပြည့်ကြည့်ရှုမှု ပိတ်မယ်',
+        saveImageBtn: 'ပုံသိမ်းမယ်',
+        savingImageBtn: 'သိမ်းနေသည်…',
+        savedImageBtn: 'သိမ်းပြီး',
+        saveAllBtn: (count: number) => `အကုန်သိမ်းမယ် (${count})`,
+        savingAllProgress: (current: number, total: number) => `သိမ်းနေသည် ${current}/${total}…`,
+        savedImageToast: 'ကုန်ပစ္စည်းပုံကို သိမ်းဆည်းပြီးပါပြီ။',
+        savedAllToast: (count: number) => `ကုန်ပစ္စည်းပုံ ${count} ပုံလုံးကို သိမ်းဆည်းပြီးပါပြီ။`,
+        saveFailedError: 'ပုံကို သိမ်းဆည်း၍ မရပါ — ခဏစောင့်ပြီး ထပ်စမ်းကြည့်ပါ။',
+        prevImageAria: 'ရှေ့ပုံ',
+        nextImageAria: 'နောက်ပုံ',
+        zoomInBtn: '2x ချဲ့မယ်',
+        zoomOutBtn: '1x ပြန်ချုံ့မယ်',
+        tapToFullscreenHint: 'ပုံကိုနှိပ်ပြီး အပြည့်ကြည့်နိုင်သည်',
+        moreImagesDeepHint: 'ပုံအားလုံးထပ်ကြည့်လိုပါက အောက်တွင် Details (0.2 cr) ယူနိုင်သည်',
+        imageAlt: (index: number, total: number) => `ကုန်ပစ္စည်းပုံ ${index} / ${total}`,
+      },
       growthUnverifiedShort: 'Unit မစစ်ရသေး',
       deepSelectOneHint: 'ရယူလိုသော အချက်အနည်းဆုံး ၁ ခုကို ရွေးပါ။',
       deepSavedTag: 'သိမ်းပြီး',
@@ -1130,12 +1238,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       videoSectionTitle: 'Silent AI Video Ideas ဖန်တီးရန်',
       commercialStudioNotice:
         'Commercial Score သည် ဈေးကွက်အလားအလာကိုသာ တိုင်းတာပြီး Video Studio အကြံပြုချက်များနှင့် သီးခြားဖြစ်သည်။ Score မြင့်ခြင်း သို့မဟုတ် ယခင် Video ရောင်းအားရှိခြင်းသည် သင့် Video အတွက် ရောင်းအားအာမခံချက် မဟုတ်ပါ။',
-      analysisTitle: 'AI ဖြင့် Video Ideas စဉ်းစားမယ် (Creative Strategist)',
-      analysisSubtitle: 'သင်ခန်းစာ ၁၃ ခုအပေါ် အခြေခံ၍ ဤကုန်ပစ္စည်းနှင့် အကိုက်ညီဆုံး Video Concept ၃ မျိုး၊ 3-Layer Hook၊ 4-Part ဖွဲ့စည်းပုံနှင့် Scaling နည်းဗျူဟာများကို ဖန်တီးပေးပါမည်။',
-      analysisBtn: 'Video Ideas စဉ်းစားမယ် (0 cr)',
-      analysisReBtn: 'Idea အသစ်ပြန်စဉ်းစားမယ် (0 cr)',
-      analysisRunningBtn: 'ကုန်ပစ္စည်းနှင့်လိုက်ဖက်မည့် Video Ideas များ စဉ်းစားနေသည်...',
-      analysisCopyBtn: 'Ideas အားလုံးကူးမယ်',
+      analysisTitle: 'မြန်မာပရိတ်သတ်အတွက် အသေးစိတ် Video Idea',
+      analysisSubtitle: 'သင်ခန်းစာ ၁၃ ခုအတိုင်း Idea တစ်မျိုးကို ဘက်ပေါင်းစုံကနေ စနစ်တကျတည်ဆောက်ပေးပါမယ်။ ကြိုက်ရင် Save ထားနိုင်ပြီး မကြိုက်ရင် နောက်တစ်မျိုး ထပ်စဉ်းစားနိုင်ပါတယ်။',
+      analysisBtn: 'Idea တစ်မျိုး စဉ်းစားမယ် (0 cr)',
+      analysisReBtn: 'နောက်တစ်မျိုး ထပ်စဉ်းစားမယ် (0 cr)',
+      analysisRunningBtn: 'သင်ခန်းစာ ၁၃ ခုအတိုင်း Idea အသေးစိတ် တည်ဆောက်နေသည်...',
+      analysisCopyBtn: 'Idea အပြည့်အစုံကူးမယ်',
       analysisSavedTag: 'Storage တွင် သိမ်းပြီး',
       analysisStaleHint: 'Kalodata Deep Data အသစ်ထပ်ယူထားသဖြင့် Idea အသစ်ပြန်စဉ်းစားပါက ပိုမိုတိကျသော Concept များ ရရှိပါမည်။',
       analysisDataSourcesLabel: 'အခြေခံမည့် Kalodata Data',
@@ -1229,6 +1337,74 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         commentMiningLabel: 'Comment မှ ပြန်ရိုက်သင့်သော Reply Video များ',
         iterationRoadmapLabel: 'Winning ဖြစ်လာပါက Scaling လုပ်ရန် အဆင့် ၃ ဆင့်',
         watchOutsLabel: 'ဤကုန်ပစ္စည်း Video ရိုက်ရာတွင် ရှောင်ရန်အမှားများ',
+        audienceSubtitle: 'မြန်မာပရိတ်သတ်အတွက် အသေးစိတ် Video Idea',
+        emptyTitle: 'Idea တစ်မျိုးကို ဘက်ပေါင်းစုံကနေ စနစ်တကျ တည်ဆောက်မယ်',
+        emptyHint:
+          'တစ်ခါစဉ်းစားရင် မြန်မာပရိတ်သတ်အတွက် Video Idea တစ်မျိုးကို သင်ခန်းစာ ၁၃ ခုအတိုင်း အသေးစိတ်ထုတ်ပေးပါမယ်။ ကြိုက်ရင် Save ထားပြီး မကြိုက်ရင် နောက်တစ်မျိုး ထပ်စဉ်းစားနိုင်ပါတယ်။',
+        hookShortLabel: 'အဖွင့် Hook (0–3s)',
+        visualShortLabel: 'မြင်ကွင်း (0–1s)',
+        onScreenShortLabel: 'မျက်နှာပြင်စာသား',
+        coreFlowLabel: 'Body & Visual Proof (8–25s)',
+        ctaShortLabel: 'ပိတ်သိမ်း CTA',
+        tryAnotherIdeaBtn: 'နောက်တစ်မျိုး ထပ်စဉ်းစားမယ်',
+        saveIdeaBtn: 'Save ထားမယ်',
+        savedIdeaBtn: 'Save ထားပြီး',
+        deleteSavedIdeaAria: 'Save ထားသော Idea ဖျက်ရန်',
+        latestDraftTab: 'လက်ရှိ Idea',
+        savedIdeasHeading: (count: number) => `Save ထားသော Ideas (${count})`,
+        ideaSavedToast: 'ဒီ Video Idea ကို Save ထားပြီးပါပြီ',
+        ideaRemovedToast: 'Save ထားရာမှ ဖျက်ပြီးပါပြီ',
+        copyScriptBtn: 'Script ကူးမယ်',
+        secConceptTitle: 'အိုင်ဒီယာ အနှစ်ချုပ်နှင့် ဗျူဟာ',
+        secPsychologyTitle: 'မြန်မာဝယ်သူ စိတ်ပညာနှင့် အားသာချက်',
+        secHookTitle: '3-Layer Hook (0–3s) နှင့် Hook အပိုများ',
+        secFlowTitle: 'Video ဖွဲ့စည်းပုံ အဆင့်ဆင့်',
+        secScriptTitle: 'တန်းပြောရိုက်နိုင်တဲ့ မြန်မာစကားပြော Script',
+        secProductionTitle: 'ရိုက်ကူးရေး၊ ရှောင်ရန်အမှားနှင့် ထပ်စမ်းနည်း',
+        objectionLabel: 'သံသယဖြေရှင်းချက်',
+        hintAriaLabel: 'Idea စဉ်းစားရန် Hint ထည့်ရန်',
+        hintPlaceholder: 'Hint ထည့်ရန် (ဥပမာ - ဟာသပုံစံ၊ ပစ်မှတ်ပရိသတ်)...',
+        clearHintAria: 'Hint ရှင်းရန်',
+      },
+      seoTab: {
+        title: 'TikTok SEO Pack',
+        generateBtn: 'SEO Pack ထုတ်မယ် (0 cr)',
+        regenerateBtn: 'SEO Pack အသစ်ထုတ်မယ် (0 cr)',
+        generatingBtn: 'SEO Pack စဉ်းစားနေသည်...',
+        copyPostBtn: 'Caption + #Tags ကူးမယ်',
+        copyFullBtn: 'SEO အကုန်ကူးမယ်',
+        copyCaptionBtn: 'Caption ကူးမယ်',
+        copyHashtagsBtn: 'Hashtags အကုန်ကူးမယ်',
+        copyKeywordsBtn: 'Keywords ကူးမယ်',
+        languageSelectorAria: 'TikTok SEO ဘာသာစကားရွေးရန်',
+        languageOptions: {
+          auto: 'Auto (အကောင်းဆုံး)',
+          my: 'မြန်မာ',
+          th: 'ไทย (Thai)',
+          en: 'English',
+          mix: 'Mix (MY + TH/EN)',
+        },
+        hintAriaLabel: 'TikTok SEO အတွက် Hint ထည့်ရန်',
+        hintPlaceholder: 'Hint သို့မဟုတ် ဘာသာစကားသတ်မှတ်ရန် (ဥပမာ - ဈေးတန်တာဦးစားပေး)...',
+        clearHintAria: 'Hint ရှင်းရန်',
+        emptyTitle: 'ဒီကုန်ပစ္စည်းအတွက် အောင်မြင်မယ့် TikTok SEO Pack ထုတ်မယ်',
+        emptyHint:
+          'Auto ထားရင် AI က ဒီကုန်ပစ္စည်း TikTok မှာ Search အများဆုံးနဲ့ အရောင်းထွက်ဆုံး ဘာသာစကားကို ရွေးပြီး Title၊ Caption၊ 3-Tier Hashtags၊ Search Keywords နဲ့ Algorithm Signals အပြည့်အစုံ ထုတ်ပေးပါမယ်။',
+        chosenLanguagePrefix: 'ရွေးချယ်ထားသော SEO ဘာသာစကား',
+        secTitles: 'Search တက်မယ့် Video ခေါင်းစဉ်များ (Titles)',
+        secCaption: 'တန်းတင်နိုင်တဲ့ TikTok Caption',
+        secHashtags: 'အဆင့် ၃ ဆင့် Hashtag ဗျူဟာ',
+        hashtagsBroadLabel: 'Broad Discovery (ပျံ့နှံ့မှုများ)',
+        hashtagsNicheLabel: 'Product & Niche (ပစ္စည်းအတိအကျ)',
+        hashtagsBuyerIntentLabel: 'Buyer Intent (ဝယ်လိုအားမြင့်)',
+        secKeywords: 'TikTok Search Keywords နှင့် ဝယ်သူရှာဖွေစကားစုများ',
+        primaryKeywordsLabel: 'အဓိက Search Keywords',
+        longTailQueriesLabel: 'ဝယ်သူတွေ TikTok Search မှာ ရိုက်ရှာတတ်တဲ့ စကားစုများ',
+        secSignals: 'TikTok Search Algorithm Signals နှင့် တင်နည်းဗျူဟာ',
+        coverTextLabel: 'Cover / မျက်နှာပြင်စာသား (OCR Search Signal)',
+        spokenKeywordsLabel: 'ပထမ ၅ စက္ကန့်အတွင်း ပြောသင့်တဲ့ စကားလုံးများ (Voice SEO)',
+        pinnedCommentLabel: 'Pin ထားသင့်တဲ့ Comment (Search & Q&A Seed)',
+        postingTipLabel: 'တင်ရန်အချိန်နှင့် Search အောင်မြင်နည်း',
       },
       chatPrompt: {
         title: 'AI Chat တွေမှာ Paste ချဖို့ Product Prompt ကူးမယ်',
@@ -2144,6 +2320,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       subpages: {
         data: 'Deep Data',
         ideas: 'Video Ideas',
+        seo: 'TikTok SEO',
         prompt: 'AI Prompt',
       },
       planSubtabs: {
@@ -2205,6 +2382,26 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       deepUpgradedToast: 'Kalodata deep data fetched and saved to browser storage.',
       deepPartialWarning: (layers: string[]) =>
         `Some Kalodata layers failed (${layers.join(', ')}) — partial data was saved safely.`,
+      gallery: {
+        allImagesHeading: (count: number) => `Product Images (${count})`,
+        fullscreenBtn: 'Fullscreen',
+        exitFullscreenAria: 'Exit fullscreen image viewer',
+        saveImageBtn: 'Save Image',
+        savingImageBtn: 'Saving…',
+        savedImageBtn: 'Saved',
+        saveAllBtn: (count: number) => `Save All (${count})`,
+        savingAllProgress: (current: number, total: number) => `Saving ${current}/${total}…`,
+        savedImageToast: 'Product image saved.',
+        savedAllToast: (count: number) => `Saved all ${count} product images.`,
+        saveFailedError: 'Could not save this image. Please try again.',
+        prevImageAria: 'Previous image',
+        nextImageAria: 'Next image',
+        zoomInBtn: 'Zoom 2x',
+        zoomOutBtn: 'Reset 1x',
+        tapToFullscreenHint: 'Tap photo for fullscreen',
+        moreImagesDeepHint: 'Fetch Details (0.2 cr) below if additional gallery photos are available',
+        imageAlt: (index: number, total: number) => `Product image ${index} of ${total}`,
+      },
       growthUnverifiedShort: 'Unverified unit',
       deepSelectOneHint: 'Select at least 1 option to fetch.',
       deepSavedTag: 'Saved',
@@ -2230,12 +2427,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       videoSectionTitle: 'Silent AI Video Ideas Generator',
       commercialStudioNotice:
         'Commercial Opportunity measures market signals separately from Video Studio suitability. Neither a high score nor past video sales guarantees your affiliate video results.',
-      analysisTitle: 'AI Video Ideas Strategist',
-      analysisSubtitle: 'Applies your 13-lesson Ad Creative curriculum to design 3 distinct product-matched video concepts with 3-Layer Hooks, 4-Part Anatomy, UGC formats, and scaling steps.',
-      analysisBtn: 'Generate Video Ideas (0 cr)',
-      analysisReBtn: 'Regenerate Ideas (0 cr)',
-      analysisRunningBtn: 'Brainstorming product-matched video concepts...',
-      analysisCopyBtn: 'Copy All Ideas',
+      analysisTitle: 'Deep Myanmar-Audience Video Idea',
+      analysisSubtitle: 'Systematically engineers one complete video idea across all 13 lessons. Save it if you like it, or generate a fresh angle.',
+      analysisBtn: 'Generate Deep Idea (0 cr)',
+      analysisReBtn: 'Try Another Idea (0 cr)',
+      analysisRunningBtn: 'Building a complete 13-lesson video idea...',
+      analysisCopyBtn: 'Copy Full Idea',
       analysisSavedTag: 'Saved in Storage',
       analysisStaleHint: 'New Kalodata Deep Data was fetched after these ideas — click Regenerate Ideas to incorporate it.',
       analysisDataSourcesLabel: 'Kalodata data inputs',
@@ -2329,6 +2526,74 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         commentMiningLabel: 'Comment Reply Video Opportunities',
         iterationRoadmapLabel: '3-Step Winning Scaling Roadmap',
         watchOutsLabel: 'Category Mistakes to Avoid',
+        audienceSubtitle: 'Deep Video Idea · Myanmar Audience',
+        emptyTitle: 'Build 1 Complete Video Idea at a Time',
+        emptyHint:
+          'Generates one thorough, shoot-ready video idea built systematically across all 13 lessons for Myanmar viewers. Save the ones you love or try a fresh angle.',
+        hookShortLabel: 'Hook (0–3s)',
+        visualShortLabel: 'Visual (0–1s)',
+        onScreenShortLabel: 'On-Screen Text',
+        coreFlowLabel: 'Body & Visual Proof (8–25s)',
+        ctaShortLabel: 'Closing CTA',
+        tryAnotherIdeaBtn: 'Try Another Idea',
+        saveIdeaBtn: 'Save Idea',
+        savedIdeaBtn: 'Saved',
+        deleteSavedIdeaAria: 'Remove saved idea',
+        latestDraftTab: 'Latest Idea',
+        savedIdeasHeading: (count: number) => `Saved Ideas (${count})`,
+        ideaSavedToast: 'Video idea saved',
+        ideaRemovedToast: 'Removed from saved ideas',
+        copyScriptBtn: 'Copy Script',
+        secConceptTitle: 'Concept & Strategy',
+        secPsychologyTitle: 'Myanmar Buyer Psychology',
+        secHookTitle: '3-Layer Hook (0–3s) & Extra Hooks',
+        secFlowTitle: '4-Part Ad Structure & Flow',
+        secScriptTitle: 'Ready-to-Shoot Spoken Script',
+        secProductionTitle: 'Shooting, Watch-outs & Testing',
+        objectionLabel: 'Objection Handling',
+        hintAriaLabel: 'Hint for generating this video idea',
+        hintPlaceholder: 'Add a hint (e.g., funny tone, target buyer)...',
+        clearHintAria: 'Clear hint',
+      },
+      seoTab: {
+        title: 'TikTok SEO Pack',
+        generateBtn: 'Generate SEO Pack (0 cr)',
+        regenerateBtn: 'Regenerate SEO Pack (0 cr)',
+        generatingBtn: 'Building SEO Pack...',
+        copyPostBtn: 'Copy Caption + #Tags',
+        copyFullBtn: 'Copy Full Pack',
+        copyCaptionBtn: 'Copy Caption',
+        copyHashtagsBtn: 'Copy All Hashtags',
+        copyKeywordsBtn: 'Copy Keywords',
+        languageSelectorAria: 'Select TikTok SEO language',
+        languageOptions: {
+          auto: 'Auto (Best SEO)',
+          my: 'Myanmar',
+          th: 'Thai',
+          en: 'English',
+          mix: 'Mix (MY + TH/EN)',
+        },
+        hintAriaLabel: 'Optional hint for TikTok SEO',
+        hintPlaceholder: 'Optional hint or any language (e.g., focus on value)...',
+        clearHintAria: 'Clear hint',
+        emptyTitle: 'Generate a High-Ranking TikTok SEO Pack',
+        emptyHint:
+          'Leave on Auto for AI to choose the highest-demand language for this product, or pick any language to build search-indexed titles, caption, 3-tier hashtags, buyer queries, and algorithm signals.',
+        chosenLanguagePrefix: 'Selected SEO Language',
+        secTitles: 'Search-Indexed Video Titles',
+        secCaption: 'Ready-to-Paste TikTok Caption',
+        secHashtags: '3-Tier Strategic Hashtags',
+        hashtagsBroadLabel: 'Broad Discovery',
+        hashtagsNicheLabel: 'Product & Niche',
+        hashtagsBuyerIntentLabel: 'Buyer Intent & Conversion',
+        secKeywords: 'TikTok Search Keywords & Long-Tail Queries',
+        primaryKeywordsLabel: 'Primary Search Keywords',
+        longTailQueriesLabel: 'Exact Buyer Search Queries',
+        secSignals: 'Algorithm Indexing Signals & Posting Strategy',
+        coverTextLabel: 'Cover / On-Screen Text (OCR Indexing)',
+        spokenKeywordsLabel: 'First-5s Spoken Keywords (Voice Indexing)',
+        pinnedCommentLabel: 'Ready-to-Paste Pinned Comment',
+        postingTipLabel: 'Best Posting Window & Ranking Tip',
       },
       chatPrompt: {
         title: 'Copy Product Prompt for AI Chat',

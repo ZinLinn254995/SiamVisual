@@ -33,6 +33,7 @@ export interface KalodataRawProduct {
   categoryHint: string;
   rawCategoryId?: string;
   imageUrl?: string;
+  imageUrls?: string[];
   productUrl?: string;
   description?: string;
 }
@@ -53,6 +54,7 @@ export interface KalodataSingleEnrichResponse {
   validatedMetrics?: ProductValidatedMetrics;
   shopName?: string;
   imageUrl?: string;
+  imageUrls?: string[];
   failedLayers?: Array<'details' | 'specs' | 'comments'>;
   creditsUsed: number | null;
   balance: KalodataCreditBalance | null;
@@ -615,9 +617,12 @@ export function parseRawProductRow(
     validatedMetrics,
   } = extractMetricsFromRawRow(row, sourceEndpoint, fetchedAt, options);
 
-  const imageUrl = sanitizeExternalUrl(
+  const primaryImageUrl = sanitizeExternalUrl(
     row.master_image_url ?? row.image_url ?? row.cover_url ?? row.main_image
   );
+  const extractedImages = extractAllProductImageUrls(row, primaryImageUrl);
+  const imageUrl = primaryImageUrl ?? extractedImages[0];
+  const imageUrls = extractedImages.length > 0 ? extractedImages : undefined;
 
   const productUrl = sanitizeExternalUrl(
     row.product_url ??
@@ -714,9 +719,232 @@ export function parseRawProductRow(
     categoryHint,
     rawCategoryId,
     imageUrl,
+    ...(imageUrls ? { imageUrls } : {}),
     productUrl,
     description: description || undefined,
   };
+}
+
+const SINGLE_IMAGE_KEYS = [
+  'master_image_url',
+  'image_url',
+  'cover_url',
+  'main_image',
+  'main_image_url',
+  'product_image',
+  'product_img',
+  'img_url',
+  'pic_url',
+  'thumb_url',
+  'thumbnail_url',
+] as const;
+
+const GALLERY_IMAGE_KEYS = [
+  'images',
+  'image_urls',
+  'image_list',
+  'product_images',
+  'main_images',
+  'sub_images',
+  'gallery_images',
+  'gallery',
+  'pic_urls',
+  'pics',
+  'pictures',
+  'detail_images',
+  'extra_images',
+  'media_list',
+  'carousel_images',
+  'product_media',
+  'sku_images',
+  'skus',
+  'variants',
+  'sku_list',
+  'media',
+] as const;
+
+const MAX_EXTRACTED_PRODUCT_IMAGES = 24;
+
+function isLikelyImageUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    const lowerPath = parsed.pathname.toLowerCase();
+    const lowerHost = parsed.hostname.toLowerCase();
+    if (/\.(jpe?g|png|webp|gif|avif|bmp|heic|heif)(\b|$)/i.test(lowerPath)) {
+      return true;
+    }
+    if (
+      lowerHost.includes('ibyteimg') ||
+      lowerHost.includes('ibytedtos') ||
+      lowerHost.includes('byteimg') ||
+      lowerHost.includes('tiktokcdn') ||
+      lowerHost.includes('kalodata') ||
+      lowerHost.includes('kalocdn') ||
+      lowerHost.includes('alicdn') ||
+      lowerHost.includes('myqcloud') ||
+      lowerHost.includes('aliyuncs')
+    ) {
+      return !/\.(mp4|m3u8|webm|mov|js|css|json|html?)(\b|$)/i.test(lowerPath);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function collectUrlsFromImageNode(
+  node: unknown,
+  out: string[],
+  seen: Set<string>,
+  depth = 0
+): void {
+  if (depth > 4 || out.length >= MAX_EXTRACTED_PRODUCT_IMAGES || node == null) return;
+
+  const pushUrl = (candidate: unknown) => {
+    if (out.length >= MAX_EXTRACTED_PRODUCT_IMAGES) return;
+    const clean = sanitizeExternalUrl(candidate);
+    if (!clean || seen.has(clean)) return;
+    if (!isLikelyImageUrl(clean)) return;
+    seen.add(clean);
+    out.push(clean);
+  };
+
+  if (typeof node === 'string') {
+    const trimmed = node.trim();
+    if (!trimmed) return;
+    if (
+      (trimmed.startsWith('[') && trimmed.endsWith(']')) ||
+      (trimmed.startsWith('{') && trimmed.endsWith('}'))
+    ) {
+      try {
+        collectUrlsFromImageNode(JSON.parse(trimmed), out, seen, depth + 1);
+        return;
+      } catch {
+        // Fall through to plain string handling
+      }
+    }
+    if (trimmed.includes('<img')) {
+      const imgSrcRegex = /<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/gi;
+      let match: RegExpExecArray | null;
+      while ((match = imgSrcRegex.exec(trimmed)) !== null) {
+        pushUrl(match[1]);
+      }
+      return;
+    }
+    if (trimmed.includes(',') || trimmed.includes('\n')) {
+      for (const part of trimmed.split(/[\n,]+/)) {
+        const piece = part.trim();
+        if (piece.startsWith('http://') || piece.startsWith('https://')) {
+          pushUrl(piece);
+        }
+      }
+      return;
+    }
+    pushUrl(trimmed);
+    return;
+  }
+
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      if (out.length >= MAX_EXTRACTED_PRODUCT_IMAGES) break;
+      collectUrlsFromImageNode(item, out, seen, depth + 1);
+    }
+    return;
+  }
+
+  if (typeof node === 'object') {
+    const obj = node as Record<string, unknown>;
+    // TikTok Shop image objects frequently expose url_list / thumb_url_list
+    if (Array.isArray(obj.url_list) && obj.url_list.length > 0) {
+      pushUrl(obj.url_list[0]);
+    }
+    if (Array.isArray(obj.thumb_url_list) && obj.thumb_url_list.length > 0 && !obj.url_list) {
+      pushUrl(obj.thumb_url_list[0]);
+    }
+    const directKeys = [
+      'url',
+      'image_url',
+      'img_url',
+      'pic_url',
+      'src',
+      'master_image_url',
+      'main_image',
+      'cover_url',
+      'thumb_url',
+      'thumbnail_url',
+      'sku_image',
+      'sku_img',
+    ] as const;
+    for (const key of directKeys) {
+      if (typeof obj[key] === 'string') {
+        pushUrl(obj[key]);
+      }
+    }
+    const nestedKeys = ['image', 'images', 'img', 'pic', 'media', 'content', 'children'] as const;
+    for (const key of nestedKeys) {
+      if (obj[key] !== undefined) {
+        collectUrlsFromImageNode(obj[key], out, seen, depth + 1);
+      }
+    }
+  }
+}
+
+/**
+ * Extracts and deduplicates all product images from a Kalodata /rank, /detail,
+ * or /analysis payload (primary cover first, followed by gallery arrays, SKU images,
+ * and rich-text/HTML description images).
+ */
+export function extractAllProductImageUrls(
+  row: Record<string, unknown>,
+  primaryImageUrl?: string
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+
+  const addTrustedPrimary = (candidate: unknown) => {
+    const clean = sanitizeExternalUrl(candidate);
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  };
+
+  if (primaryImageUrl) {
+    addTrustedPrimary(primaryImageUrl);
+  }
+
+  for (const key of SINGLE_IMAGE_KEYS) {
+    if (typeof row[key] === 'string') {
+      addTrustedPrimary(row[key]);
+    }
+  }
+
+  for (const key of GALLERY_IMAGE_KEYS) {
+    if (row[key] !== undefined && row[key] !== null) {
+      collectUrlsFromImageNode(row[key], out, seen, 0);
+    }
+  }
+
+  const richDescKeys = ['product_description', 'description', 'desc', 'detail_html'] as const;
+  for (const key of richDescKeys) {
+    const val = row[key];
+    if (val !== undefined && val !== null) {
+      if (typeof val === 'string') {
+        const trimmed = val.trim();
+        if (
+          trimmed.includes('<img') ||
+          trimmed.startsWith('[') ||
+          trimmed.startsWith('{')
+        ) {
+          collectUrlsFromImageNode(trimmed, out, seen, 0);
+        }
+      } else if (typeof val === 'object') {
+        collectUrlsFromImageNode(val, out, seen, 0);
+      }
+    }
+  }
+
+  return out.slice(0, MAX_EXTRACTED_PRODUCT_IMAGES);
 }
 
 /**
@@ -1597,6 +1825,7 @@ export async function enrichSingleKalodataProduct(
   let validatedMetrics: ProductValidatedMetrics | undefined;
   let shopName: string | undefined;
   let imageUrl: string | undefined;
+  let imageUrls: string[] | undefined;
 
   const attemptedLayers: Array<'details' | 'specs' | 'comments'> = [];
   const failedLayers: Array<'details' | 'specs' | 'comments'> = [];
@@ -1665,8 +1894,22 @@ export async function enrichSingleKalodataProduct(
               const desc = flattenRichText(rawDesc).slice(0, 1400);
               if (desc) deepInsights.description = desc;
             }
-            const img = sanitizeExternalUrl(detail.master_image_url);
-            if (img) imageUrl = img;
+            const primaryImg = sanitizeExternalUrl(
+              detail.master_image_url ?? detail.image_url ?? detail.cover_url ?? detail.main_image
+            );
+            const detailImages = extractAllProductImageUrls(detail, primaryImg);
+            if (primaryImg) {
+              imageUrl = primaryImg;
+            } else if (detailImages[0]) {
+              imageUrl = detailImages[0];
+            }
+            if (detailImages.length > 0) {
+              const merged = Array.from(new Set([...(imageUrls ?? []), ...detailImages])).slice(
+                0,
+                MAX_EXTRACTED_PRODUCT_IMAGES
+              );
+              imageUrls = merged;
+            }
 
             const extracted = extractMetricsFromRawRow(detail, 'detail', detailFetchedAt, {
               dateRange: effectiveDateRange,
@@ -1875,6 +2118,7 @@ export async function enrichSingleKalodataProduct(
     validatedMetrics,
     shopName,
     imageUrl,
+    ...(imageUrls && imageUrls.length > 0 ? { imageUrls } : {}),
     ...(failedLayers.length > 0 ? { failedLayers } : {}),
     creditsUsed: post.creditsUsed,
     balance: post.balance,

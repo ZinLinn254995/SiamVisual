@@ -842,6 +842,37 @@ test('Subpage and Pagination Architecture: eliminates long vertical scrolling ac
           watchOuts: { my: [], en: [] },
         },
       },
+      currentIdea: {
+        id: 'idea_ux_1',
+        createdAt: '2026-11-28T10:00:00.000Z',
+        title: { my: 'Idea 1', en: 'Idea 1' },
+        creativeAngle: { my: 'Angle', en: 'Angle' },
+        targetMyanmarAudience: { my: 'Myanmar buyers', en: 'Myanmar buyers' },
+        awarenessLevel: 'problem_aware',
+        framework: 'PAS',
+        ugcFormat: { my: 'POV', en: 'POV' },
+        recommendedDuration: '30s',
+        blueprint: {
+          conceptAndStrategy: { my: 'CS', en: 'CS' },
+          audiencePsychology: { my: 'AP', en: 'AP' },
+          hookStrategy: {
+            hookType: { my: 'HT', en: 'HT' },
+            visualHook: { my: 'VH', en: 'VH' },
+            verbalHook: { my: 'VBH', en: 'VBH' },
+            textHook: { my: 'TH', en: 'TH' },
+            extraHooks: { my: [], en: [] },
+          },
+          videoFlow: {
+            bridgeHold: { my: 'BH', en: 'BH' },
+            bodyAndVisualProof: { my: 'BP', en: 'BP' },
+            objectionHandling: { my: 'OH', en: 'OH' },
+            closingCta: { my: 'CTA', en: 'CTA' },
+            muteTestNote: { my: 'MT', en: 'MT' },
+          },
+          fullSpokenScript: { my: 'Script', en: 'Script' },
+          productionAndTesting: { my: 'PT', en: 'PT' },
+        },
+      },
       productOverview: { my: '', en: '' },
       salesAndPricingAudit: { my: '', en: '' },
       profitCalculation: { my: '', en: '' },
@@ -893,27 +924,16 @@ test('Subpage and Pagination Architecture: eliminates long vertical scrolling ac
   assert.ok(promptSubpageHtml.includes(TRANSLATIONS.en.studio.chatPrompt.title));
   assert.ok(!promptSubpageHtml.includes('id="sec-script"'));
 
-  const ideaScriptHtml = renderToStaticMarkup(
+  const ideasSubpageHtml = renderToStaticMarkup(
     React.createElement(VideoStudioView, {
       ...studioBaseProps,
       initialSubpage: 'ideas',
-      initialIdeasTab: 'idea_0',
-      initialPlanSection: 'script',
     })
   );
-  assert.ok(ideaScriptHtml.includes('id="sec-script"'));
-  assert.ok(!ideaScriptHtml.includes('id="sec-seo"'));
-
-  const ideaSeoHtml = renderToStaticMarkup(
-    React.createElement(VideoStudioView, {
-      ...studioBaseProps,
-      initialSubpage: 'ideas',
-      initialIdeasTab: 'idea_0',
-      initialPlanSection: 'seo',
-    })
-  );
-  assert.ok(ideaSeoHtml.includes('id="sec-seo"'));
-  assert.ok(!ideaSeoHtml.includes('id="sec-script"'));
+  assert.ok(ideasSubpageHtml.includes(TRANSLATIONS.en.studio.videoIdeas.audienceSubtitle));
+  assert.ok(ideasSubpageHtml.includes('data-testid="deep-video-idea-blueprint"'));
+  assert.ok(!ideasSubpageHtml.includes('id="sec-script"'));
+  assert.ok(!ideasSubpageHtml.includes('id="sec-seo"'));
 });
 
 

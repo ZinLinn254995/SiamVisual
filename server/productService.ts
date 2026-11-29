@@ -1,19 +1,21 @@
 import { ThinkingLevel, Type } from '@google/genai';
 import type {
   CategoryKey,
+  DeepVideoIdeaBlueprint,
+  ExcludedVideoIdeaSummary,
   KalodataCreditBalance,
   ProductAiAnalysis,
   ProductItem,
+  ProductTikTokSeoPack,
   RankBoardSnapshot,
   SearchDateRange,
+  SeoLanguagePreference,
   TikTokSeoPack,
   VideoAdPlan,
   VideoIdeaConcept,
-  VideoIdeaConceptSeo,
   VideoIdeaIndex,
   VideoIdeasAwarenessLevel,
   VideoIdeasFramework,
-  VideoIdeasPlaybookCategory,
   VideoIdeasStrategyPack,
 } from '../src/types.ts';
 import {
@@ -263,6 +265,20 @@ function buildScoredKalodataItem(
       : null;
 
   const imageUrl = sanitizeExternalUrl(raw.imageUrl);
+  const sanitizedGallery = Array.isArray(raw.imageUrls)
+    ? Array.from(
+        new Set(
+          [
+            ...(imageUrl ? [imageUrl] : []),
+            ...raw.imageUrls
+              .map((u) => sanitizeExternalUrl(u))
+              .filter((u): u is string => Boolean(u)),
+          ]
+        )
+      )
+    : imageUrl
+      ? [imageUrl]
+      : [];
   const scoreBreakdown = computeDirectKalodataScore({
     thaiTitle: raw.thaiTitle,
     category: normalizedCat,
@@ -300,7 +316,8 @@ function buildScoredKalodataItem(
     priceThb,
     commissionRate,
     commissionThb,
-    imageUrl,
+    imageUrl: imageUrl ?? sanitizedGallery[0],
+    ...(sanitizedGallery.length > 0 ? { imageUrls: sanitizedGallery } : {}),
     productUrl: sanitizeExternalUrl(raw.productUrl),
     visualTags: [],
     aiEnriched: false,
@@ -437,6 +454,17 @@ async function runGeminiEnrichmentAndRank(
       commissionRate,
       commissionThb,
       imageUrl: sanitizeExternalUrl(raw.imageUrl),
+      ...(Array.isArray(raw.imageUrls) && raw.imageUrls.length > 0
+        ? {
+            imageUrls: Array.from(
+              new Set(
+                raw.imageUrls
+                  .map((u) => sanitizeExternalUrl(u))
+                  .filter((u): u is string => Boolean(u))
+              )
+            ),
+          }
+        : {}),
       productUrl: sanitizeExternalUrl(raw.productUrl),
       visualTags: Array.isArray(info?.visualTags) ? info.visualTags.slice(0, 3) : [],
       aiEnriched: Boolean(info),
@@ -706,6 +734,7 @@ export async function explainExistingProducts(
     validatedMetrics: p.validatedMetrics ?? adaptProductItemToValidatedMetrics(p),
     categoryHint: p.category,
     imageUrl: p.imageUrl,
+    imageUrls: p.imageUrls,
     productUrl: p.productUrl,
     description: p.deepInsights?.description,
   }));
@@ -723,6 +752,8 @@ export async function explainExistingProducts(
     if (!prev) return item;
     return {
       ...item,
+      imageUrl: prev.imageUrl ?? item.imageUrl,
+      imageUrls: prev.imageUrls ?? item.imageUrls,
       kalodataCategoryId: prev.kalodataCategoryId ?? item.kalodataCategoryId,
       kalodataMetrics: prev.kalodataMetrics ?? item.kalodataMetrics,
       validatedMetrics: prev.validatedMetrics ?? item.validatedMetrics,
@@ -1111,31 +1142,12 @@ STRICT EXECUTION RULES:
   };
 }
 
-const conceptSeoSchema = {
-  type: Type.OBJECT,
-  properties: {
-    titleTh: { type: Type.STRING },
-    titleMeaning: bilingualSchema,
-    descriptionTh: { type: Type.STRING },
-    descriptionMeaning: bilingualSchema,
-    hashtags: { type: Type.ARRAY, items: { type: Type.STRING } },
-    keywords: { type: Type.ARRAY, items: { type: Type.STRING } },
-  },
-  required: [
-    'titleTh',
-    'titleMeaning',
-    'descriptionTh',
-    'descriptionMeaning',
-    'hashtags',
-    'keywords',
-  ],
-};
-
-const videoIdeaConceptSchema = {
+const deepVideoIdeaSchema = {
   type: Type.OBJECT,
   properties: {
     title: bilingualSchema,
-    targetSegment: bilingualSchema,
+    creativeAngle: bilingualSchema,
+    targetMyanmarAudience: bilingualSchema,
     awarenessLevel: {
       type: Type.STRING,
       description:
@@ -1145,162 +1157,68 @@ const videoIdeaConceptSchema = {
       type: Type.STRING,
       description: 'One of: PAS, BAB, AIDA, 3_REASONS_WHY',
     },
-    creativeAngle: bilingualSchema,
     ugcFormat: bilingualSchema,
     recommendedDuration: {
       type: Type.STRING,
-      description: 'Recommended duration e.g. "20–30s", "30–45s", or "45–75s"',
+      description: 'Recommended duration e.g. "25–35s" or "30–45s"',
     },
-    kalodataBasis: bilingualSchema,
-    visualShootingTips: bilingualSchema,
-    hook3Layer: {
+    blueprint: {
       type: Type.OBJECT,
       properties: {
-        hookType: bilingualSchema,
-        visualHook: bilingualSchema,
-        verbalHook: bilingualSchema,
-        textHook: bilingualSchema,
+        conceptAndStrategy: bilingualSchema,
+        audiencePsychology: bilingualSchema,
+        hookStrategy: {
+          type: Type.OBJECT,
+          properties: {
+            hookType: bilingualSchema,
+            visualHook: bilingualSchema,
+            verbalHook: bilingualSchema,
+            textHook: bilingualSchema,
+            extraHooks: bilingualListSchema,
+          },
+          required: ['hookType', 'visualHook', 'verbalHook', 'textHook', 'extraHooks'],
+        },
+        videoFlow: {
+          type: Type.OBJECT,
+          properties: {
+            bridgeHold: bilingualSchema,
+            bodyAndVisualProof: bilingualSchema,
+            objectionHandling: bilingualSchema,
+            closingCta: bilingualSchema,
+            muteTestNote: bilingualSchema,
+          },
+          required: [
+            'bridgeHold',
+            'bodyAndVisualProof',
+            'objectionHandling',
+            'closingCta',
+            'muteTestNote',
+          ],
+        },
+        fullSpokenScript: bilingualSchema,
+        productionAndTesting: bilingualSchema,
       },
-      required: ['hookType', 'visualHook', 'verbalHook', 'textHook'],
+      required: [
+        'conceptAndStrategy',
+        'audiencePsychology',
+        'hookStrategy',
+        'videoFlow',
+        'fullSpokenScript',
+        'productionAndTesting',
+      ],
     },
-    bridgeHold: bilingualSchema,
-    bodyPlan: bilingualSchema,
-    ctaAction: bilingualSchema,
-    muteTestVisual: bilingualSchema,
-    extraHookVariations: bilingualListSchema,
-    seo: conceptSeoSchema,
   },
   required: [
     'title',
-    'targetSegment',
+    'creativeAngle',
+    'targetMyanmarAudience',
     'awarenessLevel',
     'framework',
-    'creativeAngle',
     'ugcFormat',
     'recommendedDuration',
-    'kalodataBasis',
-    'visualShootingTips',
-    'hook3Layer',
-    'bridgeHold',
-    'bodyPlan',
-    'ctaAction',
-    'muteTestVisual',
-    'extraHookVariations',
-    'seo',
+    'blueprint',
   ],
 };
-
-const videoIdeasStrategySchema = {
-  type: Type.OBJECT,
-  properties: {
-    playbookCategory: {
-      type: Type.STRING,
-      description:
-        'One of: problem_solving, impulse_trendy, aesthetic_lifestyle, high_ticket_trust, food_beverage',
-    },
-    playbookReason: bilingualSchema,
-    kalodataEvidenceSummary: bilingualSchema,
-    summaryStrategies: {
-      type: Type.OBJECT,
-      properties: {
-        executiveSummary: bilingualSchema,
-        kalodataDataPlay: bilingualSchema,
-        creativeExecutionStrategy: bilingualSchema,
-        testingAndFunnelStrategy: bilingualSchema,
-      },
-      required: [
-        'executiveSummary',
-        'kalodataDataPlay',
-        'creativeExecutionStrategy',
-        'testingAndFunnelStrategy',
-      ],
-    },
-    seoPack: {
-      type: Type.OBJECT,
-      properties: {
-        titlesTh: { type: Type.ARRAY, items: { type: Type.STRING } },
-        titlesMeaning: bilingualSchema,
-        descriptionTh: { type: Type.STRING },
-        descriptionMeaning: bilingualSchema,
-        hashtags: { type: Type.ARRAY, items: { type: Type.STRING } },
-        keywords: { type: Type.ARRAY, items: { type: Type.STRING } },
-        postingTip: bilingualSchema,
-      },
-      required: [
-        'titlesTh',
-        'titlesMeaning',
-        'descriptionTh',
-        'descriptionMeaning',
-        'hashtags',
-        'keywords',
-        'postingTip',
-      ],
-    },
-    productAnalysis: {
-      type: Type.OBJECT,
-      properties: {
-        coreFeature: bilingualSchema,
-        functionalBenefit: bilingualSchema,
-        emotionalBenefit: bilingualSchema,
-        coreUsp: bilingualSchema,
-        visualProofIdea: bilingualSchema,
-      },
-      required: [
-        'coreFeature',
-        'functionalBenefit',
-        'emotionalBenefit',
-        'coreUsp',
-        'visualProofIdea',
-      ],
-    },
-    targetAudience: {
-      type: Type.OBJECT,
-      properties: {
-        primaryBuyer: bilingualSchema,
-        painPointLadder: bilingualSchema,
-        buyerVoiceInsight: bilingualSchema,
-      },
-      required: ['primaryBuyer', 'painPointLadder', 'buyerVoiceInsight'],
-    },
-    concepts: {
-      type: Type.ARRAY,
-      items: videoIdeaConceptSchema,
-    },
-    scalingPlan: {
-      type: Type.OBJECT,
-      properties: {
-        commentMiningIdeas: bilingualListSchema,
-        iterationRoadmap: bilingualSchema,
-        watchOuts: bilingualListSchema,
-      },
-      required: ['commentMiningIdeas', 'iterationRoadmap', 'watchOuts'],
-    },
-  },
-  required: [
-    'playbookCategory',
-    'playbookReason',
-    'kalodataEvidenceSummary',
-    'summaryStrategies',
-    'seoPack',
-    'productAnalysis',
-    'targetAudience',
-    'concepts',
-    'scalingPlan',
-  ],
-};
-
-function normalizePlaybookCategory(raw: unknown): VideoIdeasPlaybookCategory {
-  if (
-    raw === 'problem_solving' ||
-    raw === 'impulse_trendy' ||
-    raw === 'aesthetic_lifestyle' ||
-    raw === 'high_ticket_trust' ||
-    raw === 'food_beverage'
-  ) {
-    return raw;
-  }
-  return 'problem_solving';
-}
 
 function normalizeAwarenessLevel(raw: unknown): VideoIdeasAwarenessLevel {
   if (
@@ -1322,12 +1240,22 @@ function normalizeFramework(raw: unknown): VideoIdeasFramework {
   return 'PAS';
 }
 
+function sanitizeMyanmarAudienceText(text: string, lang: 'my' | 'en'): string {
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+  const basketReplacement = lang === 'my' ? 'အောက်ကခြင်းတောင်းဝါလေး' : 'the yellow basket below';
+  return trimmed
+    .replace(/ตะกร้าเหลือง/g, basketReplacement)
+    .replace(/กดตะกร้า/g, lang === 'my' ? 'ခြင်းတောင်းလေးနှိပ်' : 'tap the basket')
+    .replace(/พิกัดตะกร้า/g, basketReplacement);
+}
+
 function cleanBilingual(
   val: { my?: string; en?: string } | undefined
 ): { my: string; en: string } {
   return {
-    my: typeof val?.my === 'string' ? val.my.trim() : '',
-    en: typeof val?.en === 'string' ? val.en.trim() : '',
+    my: typeof val?.my === 'string' ? sanitizeMyanmarAudienceText(val.my, 'my') : '',
+    en: typeof val?.en === 'string' ? sanitizeMyanmarAudienceText(val.en, 'en') : '',
   };
 }
 
@@ -1337,161 +1265,218 @@ function cleanBilingualList(
 ): { my: string[]; en: string[] } {
   return {
     my: Array.isArray(val?.my)
-      ? val.my.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, maxItems)
+      ? val.my
+          .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+          .map((s) => sanitizeMyanmarAudienceText(s, 'my'))
+          .slice(0, maxItems)
       : [],
     en: Array.isArray(val?.en)
-      ? val.en.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, maxItems)
+      ? val.en
+          .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+          .map((s) => sanitizeMyanmarAudienceText(s, 'en'))
+          .slice(0, maxItems)
       : [],
   };
 }
 
-function cleanHashtagList(raw: unknown, maxItems = 10): string[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-    .map((h) => (h.trim().startsWith('#') ? h.trim() : `#${h.trim()}`))
-    .slice(0, maxItems);
+export interface AnalyzeProductOptions {
+  excludeIdeas?: ExcludedVideoIdeaSummary[];
+  userHint?: string;
 }
 
-function cleanStringList(raw: unknown, maxItems = 8): string[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-    .map((s) => s.trim())
-    .slice(0, maxItems);
-}
-
-function cleanConceptSeo(raw: VideoIdeaConceptSeo | undefined): VideoIdeaConceptSeo | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
-  return {
-    titleTh: typeof raw.titleTh === 'string' ? raw.titleTh.trim() : '',
-    titleMeaning: cleanBilingual(raw.titleMeaning),
-    descriptionTh: typeof raw.descriptionTh === 'string' ? raw.descriptionTh.trim() : '',
-    descriptionMeaning: cleanBilingual(raw.descriptionMeaning),
-    hashtags: cleanHashtagList(raw.hashtags, 8),
-    keywords: cleanStringList(raw.keywords, 6),
+interface RawDeepVideoIdeaResponse {
+  title?: { my?: string; en?: string };
+  creativeAngle?: { my?: string; en?: string };
+  targetMyanmarAudience?: { my?: string; en?: string };
+  awarenessLevel?: unknown;
+  framework?: unknown;
+  ugcFormat?: { my?: string; en?: string };
+  recommendedDuration?: unknown;
+  blueprint?: {
+    conceptAndStrategy?: { my?: string; en?: string };
+    audiencePsychology?: { my?: string; en?: string };
+    hookStrategy?: {
+      hookType?: { my?: string; en?: string };
+      visualHook?: { my?: string; en?: string };
+      verbalHook?: { my?: string; en?: string };
+      textHook?: { my?: string; en?: string };
+      extraHooks?: { my?: string[]; en?: string[] };
+    };
+    videoFlow?: {
+      bridgeHold?: { my?: string; en?: string };
+      bodyAndVisualProof?: { my?: string; en?: string };
+      objectionHandling?: { my?: string; en?: string };
+      closingCta?: { my?: string; en?: string };
+      muteTestNote?: { my?: string; en?: string };
+    };
+    fullSpokenScript?: { my?: string; en?: string };
+    productionAndTesting?: { my?: string; en?: string };
   };
 }
 
 export async function analyzeProductWithAi(
   product: ProductItem,
-  onProgress?: () => void
+  onProgress?: () => void,
+  options?: AnalyzeProductOptions
 ): Promise<ProductAiAnalysis> {
   const kalodataCtx = buildKalodataContextPayload(product);
+  const excluded = Array.isArray(options?.excludeIdeas)
+    ? options!.excludeIdeas
+        .filter((item) => item && typeof item.title === 'string' && item.title.trim())
+        .slice(0, 12)
+    : [];
+  const cleanUserHint =
+    typeof options?.userHint === 'string' ? options.userHint.trim().slice(0, 800) : '';
 
-  const prompt = `Create a comprehensive, Kalodata-grounded TikTok Shop Video Ideas Strategy & SEO Pack for the product below by strictly applying ALL 13 Lessons from your system training curriculum AND analyzing every available Kalodata Deep Data signal.
+  const userHintBlock = cleanUserHint
+    ? `\nCREATOR HINT / SPECIFIC DIRECTION FROM USER (HIGHEST CREATIVE PRIORITY — BUILD THIS VIDEO IDEA DIRECTLY AROUND THIS DIRECTION WHILE STILL FOLLOWING ALL 13 LESSONS AND KEEPING 100% MYANMAR AUDIENCE / ZERO THAI ADS):\n"""\n${cleanUserHint}\n"""\n`
+    : '';
 
-REAL PRODUCT & KALODATA DEEP DATA (JSON):
+  const exclusionBlock =
+    excluded.length > 0
+      ? `\nPREVIOUSLY GENERATED / SAVED IDEAS FOR THIS PRODUCT (DO NOT REPEAT ANY OF THESE — PICK A COMPLETELY DIFFERENT ANGLE, TARGET MYANMAR SEGMENT, HOOK STYLE, AND FORMAT):\n${excluded
+          .map(
+            (item, idx) =>
+              `${idx + 1}. Title: ${item.title}${item.creativeAngle ? ` | Angle: ${item.creativeAngle}` : ''}${item.targetAudience ? ` | Audience: ${item.targetAudience}` : ''}`
+          )
+          .join('\n')}\n`
+      : '';
+
+  const prompt = `Design ONE deeply engineered, comprehensive, shoot-ready TikTok Video Idea Blueprint for the product below — tailored 100% for a MYANMAR (Burmese) audience ONLY, systematically applying ALL 13 Lessons from your ad-making curriculum.
+
+REAL PRODUCT & KALODATA DATA (JSON):
 ${JSON.stringify(kalodataCtx.payload)}
+${userHintBlock}${exclusionBlock}
+MANDATORY EXECUTION RULES:
+1. MYANMAR AUDIENCE ONLY — ZERO THAI ADVERTISING:
+   - Target strictly Myanmar (Burmese) viewers/buyers (e.g., Myanmar people living/working in Thailand or Burmese-speaking TikTok Shop buyers).
+   - NEVER use Thai words like "ตะกร้าเหลือง", "พิกัด", Thai captions, Thai on-screen text, or Thai hashtags anywhere. Refer to the shopping basket in natural Burmese ("အောက်ကခြင်းတောင်းဝါလေး" / "အောက်ကလင့်ခ်လေး").
+   - Only if referring to the exact product item name, keep "${product.thaiTitle}" untouched.
+2. DEEP, THOROUGH, PRACTICAL DEPTH — NEVER SHALLOW 2-LINE SUMMARIES:
+   - Focus 100% of your depth on this ONE Video Idea so a Myanmar creator can immediately understand the strategy and shoot it step by step:
+     * conceptAndStrategy (3–4 rich sentences): Explain the core creative angle, why it fits this product's real Kalodata numbers/category playbook, and the single clearest USP (Feature -> Functional Benefit -> Emotional Benefit).
+     * audiencePsychology (3–4 rich sentences): Pinpoint the exact Myanmar viewer segment, their Pain Point Ladder (Surface Pain -> Deep Pain -> Core Desire), and the #1 skepticism/doubt we must dissolve.
+     * hookStrategy:
+       - hookType: Exact hook style from Lesson 5.
+       - visualHook: Specific 0–1s opening camera shot & physical action (2 concrete sentences).
+       - verbalHook: Natural, warm, friend-to-friend spoken Burmese opener (zero stiff announcer greetings).
+       - textHook: Punchy Burmese on-screen hook caption (3–7 words, ZERO Thai).
+       - extraHooks: 2 genuinely different alternative Burmese spoken hooks (1 Body, 3 Hooks — Lesson 13).
+     * videoFlow:
+       - bridgeHold (3–8s): How to smoothly lock attention right after the hook without losing pacing.
+       - bodyAndVisualProof (8–25s): Exact concrete visual demonstration shot(s) that prove the product works before viewers' eyes (Show, Don't Tell).
+       - objectionHandling: How to neutralize the buyer's biggest worry naturally inside the video.
+       - closingCta: Natural spoken Burmese closing call-to-action + clear reason why to tap the basket now (ZERO Thai).
+       - muteTestNote: Why a viewer watching on mute still instantly understands the benefit.
+     * fullSpokenScript: Complete, ready-to-read word-for-word natural everyday spoken Burmese script (approx. 60–110 words for a 25–40s video) with concise [Visual / Camera action] cues in square brackets so the creator can film directly from this script!
+     * productionAndTesting (3–4 concise bullet-like sentences): Exact lighting/framing/UGC authenticity tips, 1–2 category mistakes to avoid, and what to iterate or reply to in comments next (Lesson 9, 11, 13).
+3. REAL KALODATA GROUNDING ONLY:
+   - Never fabricate unverified FDA claims, fake percentages, fake warranties, or fake discounts.`;
 
-STRICT EXECUTION RULES:
-1. NEVER TRANSLATE THE PRODUCT NAME: Keep the original product name ("${product.thaiTitle}") and brand/shop name as-is whenever referenced. Do NOT translate it into Myanmar.
-2. LANGUAGE: Write every 'my' field in natural, fluent, everyday Myanmar (Burmese) — NEVER Thai. Write every 'en' field in crisp English. Write Thai SEO fields (titlesTh, titleTh, descriptionTh) in authentic Thailand TikTok Shop Thai (with ตะกร้าเหลือง CTA).
-3. NATURAL SPOKEN TONE (Lesson 6 & Lesson 12): Every verbalHook and spoken line in 'my' must sound like telling a close friend over coffee ("ဟဲ့...", "အစကတော့...", "တကယ်တမ်းကျ...") — ZERO formal broadcaster greetings and ZERO spoken framework headings.
-4. KALODATA DEEP DATA GROUNDING & ZERO HALLUCINATION:
-   - Use ONLY real figures, price, commission, video/live share, daily trend, specs, and buyer pain points present in the JSON above. Never invent unverified FDA approvals, fake warranties, or fake percentages.
-   - Explicitly explain in 'kalodataEvidenceSummary' and 'summaryStrategies.kalodataDataPlay' what the real Kalodata metrics & Deep Insights tell us (e.g., if Video Revenue dominates vs Live Revenue, if creator competition is low/high, what buyer reviews complain about or praise, or which Deep Data layers are still "NOT_FETCHED_YET").
-5. SUMMARY STRATEGIES (Actionable Commercial Playbook):
-   - executiveSummary: Winning positioning & core value proposition for TikTok ads.
-   - kalodataDataPlay: Concrete strategic takeaways from Kalodata Deep Data (sales momentum, video share, margin, pain points, highlights).
-   - creativeExecutionStrategy: Visual proof, lighting, camera style, objection handling, and UGC authenticity rules tailored to this product.
-   - testingAndFunnelStrategy: How to test Video Ideas 1, 2, 3 in sequence (Cold Discovery -> USP Demo -> Trust/Closing) + CTA/offer angle.
-6. TIKTOK SEO PACK:
-   - Provide pack-level seoPack (3 Thai cover/SEO titles + Myanmar/English meanings, full Thai conversion description/caption + meaning, 8 hashtags, 6 search keywords, posting/pinned-comment SEO tip) AND concept-level seo inside each of the 3 concepts.
-7. EXACTLY 3 GENUINELY DISTINCT VIDEO IDEAS (Concepts 1, 2, 3):
-   - Each concept MUST have a DIFFERENT Creative Angle, Awareness Level, and/or Target Buyer Segment (1 Video = 1 Focused Angle).
-   - Include kalodataBasis (explicit link to Kalodata data/reviews), visualShootingTips, 3-Layer Hook, Bridge/Hold, Body, CTA, Mute Test, 3 extraHookVariations, and concept-specific SEO.
-8. KEEP EVERY FIELD CRISP & ACTIONABLE (1–2 tight, information-dense sentences per text field) so the creator can immediately shoot and generate per-idea Video Plans.`;
-
-  const parsed = await generateStructuredJsonStream<VideoIdeasStrategyPack>({
+  const parsed = await generateStructuredJsonStream<RawDeepVideoIdeaResponse>({
     contents: prompt,
     config: {
       systemInstruction: buildVideoIdeasSystemInstruction(),
       responseMimeType: 'application/json',
-      responseSchema: videoIdeasStrategySchema,
+      responseSchema: deepVideoIdeaSchema,
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
     },
     timeoutMs: 65000,
     retries: 1,
-    label: 'VIDEO_IDEAS_STRATEGY',
+    label: 'DEEP_SINGLE_VIDEO_IDEA_MYANMAR',
     onProgress,
   });
 
-  const normalizedConcepts: VideoIdeaConcept[] = Array.isArray(parsed.concepts)
-    ? parsed.concepts.slice(0, 3).map((c) => ({
-        title: cleanBilingual(c?.title),
-        targetSegment: cleanBilingual(c?.targetSegment),
-        awarenessLevel: normalizeAwarenessLevel(c?.awarenessLevel),
-        framework: normalizeFramework(c?.framework),
-        creativeAngle: cleanBilingual(c?.creativeAngle),
-        ugcFormat: cleanBilingual(c?.ugcFormat),
-        recommendedDuration:
-          typeof c?.recommendedDuration === 'string' && c.recommendedDuration.trim()
-            ? c.recommendedDuration.trim()
-            : '25–40s',
-        kalodataBasis: cleanBilingual(c?.kalodataBasis),
-        visualShootingTips: cleanBilingual(c?.visualShootingTips),
-        hook3Layer: {
-          hookType: cleanBilingual(c?.hook3Layer?.hookType),
-          visualHook: cleanBilingual(c?.hook3Layer?.visualHook),
-          verbalHook: cleanBilingual(c?.hook3Layer?.verbalHook),
-          textHook: cleanBilingual(c?.hook3Layer?.textHook),
-        },
-        bridgeHold: cleanBilingual(c?.bridgeHold),
-        bodyPlan: cleanBilingual(c?.bodyPlan),
-        ctaAction: cleanBilingual(c?.ctaAction),
-        muteTestVisual: cleanBilingual(c?.muteTestVisual),
-        extraHookVariations: cleanBilingualList(c?.extraHookVariations, 3),
-        seo: cleanConceptSeo(c?.seo),
-      }))
-    : [];
+  const nowIso = new Date().toISOString();
+  const ideaId = `idea_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+  const bp = parsed.blueprint;
+  const currentIdea: DeepVideoIdeaBlueprint = {
+    id: ideaId,
+    createdAt: nowIso,
+    title: cleanBilingual(parsed.title),
+    creativeAngle: cleanBilingual(parsed.creativeAngle),
+    targetMyanmarAudience: cleanBilingual(parsed.targetMyanmarAudience),
+    awarenessLevel: normalizeAwarenessLevel(parsed.awarenessLevel),
+    framework: normalizeFramework(parsed.framework),
+    ugcFormat: cleanBilingual(parsed.ugcFormat),
+    recommendedDuration:
+      typeof parsed.recommendedDuration === 'string' && parsed.recommendedDuration.trim()
+        ? parsed.recommendedDuration.trim()
+        : '25–35s',
+    blueprint: {
+      conceptAndStrategy: cleanBilingual(bp?.conceptAndStrategy),
+      audiencePsychology: cleanBilingual(bp?.audiencePsychology),
+      hookStrategy: {
+        hookType: cleanBilingual(bp?.hookStrategy?.hookType),
+        visualHook: cleanBilingual(bp?.hookStrategy?.visualHook),
+        verbalHook: cleanBilingual(bp?.hookStrategy?.verbalHook),
+        textHook: cleanBilingual(bp?.hookStrategy?.textHook),
+        extraHooks: cleanBilingualList(bp?.hookStrategy?.extraHooks, 3),
+      },
+      videoFlow: {
+        bridgeHold: cleanBilingual(bp?.videoFlow?.bridgeHold),
+        bodyAndVisualProof: cleanBilingual(bp?.videoFlow?.bodyAndVisualProof),
+        objectionHandling: cleanBilingual(bp?.videoFlow?.objectionHandling),
+        closingCta: cleanBilingual(bp?.videoFlow?.closingCta),
+        muteTestNote: cleanBilingual(bp?.videoFlow?.muteTestNote),
+      },
+      fullSpokenScript: cleanBilingual(bp?.fullSpokenScript),
+      productionAndTesting: cleanBilingual(bp?.productionAndTesting),
+    },
+  };
+
+  const emptyBilingual = { my: '', en: '' };
+  const emptyList = { my: [] as string[], en: [] as string[] };
+
+  // Keep legacy videoIdeasPack populated cleanly with this single idea for external AI Chat Prompt & backup compatibility
+  const legacyConcept: VideoIdeaConcept = {
+    title: currentIdea.title,
+    freeformText: currentIdea.blueprint.fullSpokenScript,
+    targetSegment: currentIdea.targetMyanmarAudience,
+    awarenessLevel: currentIdea.awarenessLevel,
+    framework: currentIdea.framework,
+    creativeAngle: currentIdea.creativeAngle,
+    ugcFormat: currentIdea.ugcFormat,
+    recommendedDuration: currentIdea.recommendedDuration,
+    hook3Layer: {
+      hookType: currentIdea.blueprint.hookStrategy.hookType,
+      visualHook: currentIdea.blueprint.hookStrategy.visualHook,
+      verbalHook: currentIdea.blueprint.hookStrategy.verbalHook,
+      textHook: currentIdea.blueprint.hookStrategy.textHook,
+    },
+    bridgeHold: currentIdea.blueprint.videoFlow.bridgeHold,
+    bodyPlan: currentIdea.blueprint.videoFlow.bodyAndVisualProof,
+    ctaAction: currentIdea.blueprint.videoFlow.closingCta,
+    muteTestVisual: currentIdea.blueprint.videoFlow.muteTestNote,
+    extraHookVariations: currentIdea.blueprint.hookStrategy.extraHooks,
+  };
 
   const videoIdeasPack: VideoIdeasStrategyPack = {
-    playbookCategory: normalizePlaybookCategory(parsed.playbookCategory),
-    playbookReason: cleanBilingual(parsed.playbookReason),
-    kalodataEvidenceSummary: cleanBilingual(parsed.kalodataEvidenceSummary),
-    summaryStrategies: {
-      executiveSummary: cleanBilingual(parsed.summaryStrategies?.executiveSummary),
-      kalodataDataPlay: cleanBilingual(parsed.summaryStrategies?.kalodataDataPlay),
-      creativeExecutionStrategy: cleanBilingual(
-        parsed.summaryStrategies?.creativeExecutionStrategy
-      ),
-      testingAndFunnelStrategy: cleanBilingual(parsed.summaryStrategies?.testingAndFunnelStrategy),
-    },
-    seoPack: {
-      titlesTh: cleanStringList(parsed.seoPack?.titlesTh, 4),
-      titlesMeaning: cleanBilingual(parsed.seoPack?.titlesMeaning),
-      descriptionTh:
-        typeof parsed.seoPack?.descriptionTh === 'string'
-          ? parsed.seoPack.descriptionTh.trim()
-          : '',
-      descriptionMeaning: cleanBilingual(parsed.seoPack?.descriptionMeaning),
-      hashtags: cleanHashtagList(parsed.seoPack?.hashtags, 10),
-      keywords: cleanStringList(parsed.seoPack?.keywords, 8),
-      postingTip: cleanBilingual(parsed.seoPack?.postingTip),
-    },
+    playbookCategory: 'problem_solving',
+    playbookReason: currentIdea.blueprint.conceptAndStrategy,
     productAnalysis: {
-      coreFeature: cleanBilingual(parsed.productAnalysis?.coreFeature),
-      functionalBenefit: cleanBilingual(parsed.productAnalysis?.functionalBenefit),
-      emotionalBenefit: cleanBilingual(parsed.productAnalysis?.emotionalBenefit),
-      coreUsp: cleanBilingual(parsed.productAnalysis?.coreUsp),
-      visualProofIdea: cleanBilingual(parsed.productAnalysis?.visualProofIdea),
+      coreFeature: emptyBilingual,
+      functionalBenefit: emptyBilingual,
+      emotionalBenefit: currentIdea.blueprint.audiencePsychology,
+      coreUsp: currentIdea.creativeAngle,
+      visualProofIdea: currentIdea.blueprint.videoFlow.bodyAndVisualProof,
     },
     targetAudience: {
-      primaryBuyer: cleanBilingual(parsed.targetAudience?.primaryBuyer),
-      painPointLadder: cleanBilingual(parsed.targetAudience?.painPointLadder),
-      buyerVoiceInsight: cleanBilingual(parsed.targetAudience?.buyerVoiceInsight),
+      primaryBuyer: currentIdea.targetMyanmarAudience,
+      painPointLadder: currentIdea.blueprint.audiencePsychology,
+      buyerVoiceInsight: currentIdea.blueprint.videoFlow.objectionHandling,
     },
-    concepts: normalizedConcepts,
+    concepts: [legacyConcept],
     scalingPlan: {
-      commentMiningIdeas: cleanBilingualList(parsed.scalingPlan?.commentMiningIdeas, 3),
-      iterationRoadmap: cleanBilingual(parsed.scalingPlan?.iterationRoadmap),
-      watchOuts: cleanBilingualList(parsed.scalingPlan?.watchOuts, 3),
+      commentMiningIdeas: emptyList,
+      iterationRoadmap: currentIdea.blueprint.productionAndTesting,
+      watchOuts: emptyList,
     },
   };
 
   return {
-    analyzedAt: new Date().toISOString(),
+    analyzedAt: nowIso,
     dataSnapshot: {
       hasSalesMetrics: kalodataCtx.hasSalesMetrics,
       hasDetails: kalodataCtx.hasDetails,
@@ -1502,29 +1487,282 @@ STRICT EXECUTION RULES:
       my: product.thaiTitle,
       en: product.thaiTitle,
     },
+    currentIdea,
     videoIdeasPack,
-    // Populate legacy fields cleanly for backup & external AI Chat prompt compatibility
-    productOverview:
-      videoIdeasPack.summaryStrategies?.executiveSummary ||
-      videoIdeasPack.productAnalysis.emotionalBenefit,
-    salesAndPricingAudit:
-      videoIdeasPack.summaryStrategies?.kalodataDataPlay || videoIdeasPack.playbookReason,
-    profitCalculation: videoIdeasPack.productAnalysis.coreUsp,
-    silentVideoVerdict: videoIdeasPack.productAnalysis.visualProofIdea,
+    productOverview: currentIdea.blueprint.conceptAndStrategy,
+    salesAndPricingAudit: emptyBilingual,
+    profitCalculation: emptyBilingual,
+    silentVideoVerdict: currentIdea.blueprint.videoFlow.muteTestNote,
     visualAngles: {
-      my: normalizedConcepts.map((c) => `${c.title.my} (${c.creativeAngle.my})`).filter(Boolean),
-      en: normalizedConcepts.map((c) => `${c.title.en} (${c.creativeAngle.en})`).filter(Boolean),
+      my: [currentIdea.title.my].filter(Boolean),
+      en: [currentIdea.title.en].filter(Boolean),
     },
-    deepDataSpecsAudit: videoIdeasPack.productAnalysis.coreFeature,
-    deepDataBuyerAudit: videoIdeasPack.targetAudience.buyerVoiceInsight,
-    risks: videoIdeasPack.scalingPlan.watchOuts,
+    deepDataSpecsAudit: emptyBilingual,
+    deepDataBuyerAudit: currentIdea.blueprint.audiencePsychology,
+    risks: emptyList,
     missingDataNotes: {
       my: kalodataCtx.missingFields.length > 0 ? kalodataCtx.missingFields : [],
       en: kalodataCtx.missingFields.length > 0 ? kalodataCtx.missingFields : [],
     },
     decision: 'strong_go',
-    bottomLine:
-      videoIdeasPack.summaryStrategies?.testingAndFunnelStrategy ||
-      videoIdeasPack.scalingPlan.iterationRoadmap,
+    bottomLine: currentIdea.blueprint.productionAndTesting,
+  };
+}
+
+const tiktokSeoPackSchema = {
+  type: Type.OBJECT,
+  properties: {
+    chosenLanguageLabel: bilingualSchema,
+    strategyRationale: bilingualSchema,
+    titles: { type: Type.ARRAY, items: { type: Type.STRING } },
+    titlesMeaning: bilingualSchema,
+    caption: { type: Type.STRING },
+    captionMeaning: bilingualSchema,
+    hashtags: {
+      type: Type.OBJECT,
+      properties: {
+        broad: { type: Type.ARRAY, items: { type: Type.STRING } },
+        niche: { type: Type.ARRAY, items: { type: Type.STRING } },
+        buyerIntent: { type: Type.ARRAY, items: { type: Type.STRING } },
+      },
+      required: ['broad', 'niche', 'buyerIntent'],
+    },
+    searchKeywords: {
+      type: Type.OBJECT,
+      properties: {
+        primary: { type: Type.ARRAY, items: { type: Type.STRING } },
+        longTailQueries: { type: Type.ARRAY, items: { type: Type.STRING } },
+      },
+      required: ['primary', 'longTailQueries'],
+    },
+    algorithmSignals: {
+      type: Type.OBJECT,
+      properties: {
+        coverTextOptions: { type: Type.ARRAY, items: { type: Type.STRING } },
+        spokenKeywords: { type: Type.ARRAY, items: { type: Type.STRING } },
+        pinnedComment: { type: Type.STRING },
+        postingTip: bilingualSchema,
+      },
+      required: ['coverTextOptions', 'spokenKeywords', 'pinnedComment', 'postingTip'],
+    },
+  },
+  required: [
+    'chosenLanguageLabel',
+    'strategyRationale',
+    'titles',
+    'titlesMeaning',
+    'caption',
+    'captionMeaning',
+    'hashtags',
+    'searchKeywords',
+    'algorithmSignals',
+  ],
+};
+
+interface RawTikTokSeoPackResponse {
+  chosenLanguageLabel?: { my?: string; en?: string };
+  strategyRationale?: { my?: string; en?: string };
+  titles?: string[];
+  titlesMeaning?: { my?: string; en?: string };
+  caption?: string;
+  captionMeaning?: { my?: string; en?: string };
+  hashtags?: {
+    broad?: string[];
+    niche?: string[];
+    buyerIntent?: string[];
+  };
+  searchKeywords?: {
+    primary?: string[];
+    longTailQueries?: string[];
+  };
+  algorithmSignals?: {
+    coverTextOptions?: string[];
+    spokenKeywords?: string[];
+    pinnedComment?: string;
+    postingTip?: { my?: string; en?: string };
+  };
+}
+
+export interface GenerateTikTokSeoPackOptions {
+  languagePreference?: SeoLanguagePreference;
+  userHint?: string;
+}
+
+function normalizeSeoLanguagePreference(raw: unknown): SeoLanguagePreference {
+  if (raw === 'my' || raw === 'th' || raw === 'en' || raw === 'mix') {
+    return raw;
+  }
+  return 'auto';
+}
+
+function cleanStringArray(val: unknown, maxItems: number): string[] {
+  if (!Array.isArray(val)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of val) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function cleanHashtagArray(val: unknown, maxItems: number, seenGlobal: Set<string>): string[] {
+  if (!Array.isArray(val)) return [];
+  const out: string[] = [];
+  for (const item of val) {
+    if (typeof item !== 'string') continue;
+    const cleaned = item
+      .trim()
+      .replace(/^#+/, '')
+      .replace(/\s+/g, '');
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seenGlobal.has(key)) continue;
+    seenGlobal.add(key);
+    out.push(`#${cleaned}`);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function cleanRawBilingual(
+  val: { my?: string; en?: string } | undefined
+): { my: string; en: string } {
+  return {
+    my: typeof val?.my === 'string' ? val.my.trim() : '',
+    en: typeof val?.en === 'string' ? val.en.trim() : '',
+  };
+}
+
+export function buildTikTokSeoSystemInstruction(): string {
+  return `You are a Senior TikTok Shop SEO & Search-Commerce Strategist specializing in high-converting TikTok Search optimization across Southeast Asia (Thailand TikTok Shop, Myanmar buyers, and international English/cross-border search traffic).
+
+YOUR MISSION:
+Build the single strongest, most practical, search-winning TikTok SEO Pack for the exact product provided — grounded strictly in real product details and Kalodata market data.
+
+CORE TIKTOK SEARCH SEO PRINCIPLES:
+1. 4-SIGNAL TIKTOK SEARCH INDEXING:
+   - TikTok Search ranks videos using 4 aligned signals: (a) Caption keywords (especially the first 100–125 characters before "...more"), (b) 3-tier Hashtags, (c) Cover / On-Screen Text (OCR), and (d) Spoken Opening Keywords (ASR / auto-captions) + Pinned Comment engagement.
+   - All 4 signals MUST reinforce the exact same core buyer search intent without sounding robotic or keyword-stuffed.
+2. LANGUAGE OPTIMIZATION (ANY LANGUAGE ALLOWED):
+   - Follow the requested language preference or user hint.
+   - When set to "auto" (Optimal Best SEO), YOU choose the single highest-demand, highest-converting language or natural bilingual search mix for THIS product's actual TikTok Shop marketplace and buyers (e.g., Native Thai + English brand/product keywords for Thailand TikTok Shop products, or Burmese + Thai/English search bridge, or English if global search terms dominate).
+   - Always explain clearly in both Burmese (my) and English (en) inside chosenLanguageLabel, strategyRationale, titlesMeaning, captionMeaning, and postingTip so the creator understands every piece of the SEO pack regardless of which language the SEO copy is written in.
+3. ZERO FILLER SPAM:
+   - Never waste hashtag slots on generic dead tags like #fyp, #foryou, #foryoupage, #viral, #trending.
+   - Every hashtag must serve one of 3 clear tiers:
+     * broad (2–3): High-volume category discovery tags
+     * niche (3–4): Exact product type, ingredient/spec, or sub-category tags
+     * buyerIntent (3–5): Real buyer review, problem-solving, comparison, or TikTok Shop purchase tags
+4. COMMERCIAL HONESTY:
+   - Ground every claim strictly in the real product title, specs, price, and Kalodata data provided. Never invent fake discounts, fake certifications, or unverified medical/FDA claims.`;
+}
+
+export async function generateTikTokSeoPackWithAi(
+  product: ProductItem,
+  onProgress?: () => void,
+  options?: GenerateTikTokSeoPackOptions
+): Promise<ProductTikTokSeoPack> {
+  const kalodataCtx = buildKalodataContextPayload(product);
+  const langPref = normalizeSeoLanguagePreference(options?.languagePreference);
+  const cleanUserHint =
+    typeof options?.userHint === 'string' ? options.userHint.trim().slice(0, 800) : '';
+
+  const languageDirectiveMap: Record<SeoLanguagePreference, string> = {
+    auto: 'AUTO BEST SEO: Choose the absolute highest-converting, highest-search-volume language or natural bilingual mix for this specific product on TikTok Shop (any language is allowed — prioritize what real buyers actually search and click to buy).',
+    my: 'MYANMAR (BURMESE) SEO: Write titles, caption, hashtags, search keywords, cover text, spoken keywords, and pinned comment in natural everyday Myanmar (Burmese) combined with any essential English/brand search terms Myanmar TikTok shoppers actually search.',
+    th: 'THAI TIKTOK SHOP SEO: Write titles, caption, hashtags, search keywords, cover text, spoken keywords, and pinned comment in high-converting native Thai TikTok Shop search language (real Thai buyer search terms, natural Thai review/shopping tone).',
+    en: 'ENGLISH TIKTOK SHOP SEO: Write titles, caption, hashtags, search keywords, cover text, spoken keywords, and pinned comment in crisp, high-intent English TikTok Shop search language.',
+    mix: 'BILINGUAL HIGH-REACH MIX (MY + TH/EN): Craft a clean, high-converting bilingual SEO pack blending Myanmar (Burmese) reader appeal with high-volume Thai/English TikTok Shop search keywords & hashtags for maximum search reach without looking cluttered.',
+  };
+
+  const hintBlock = cleanUserHint
+    ? `\nCREATOR HINT / SPECIFIC SEO DIRECTION (HIGHEST PRIORITY — HONOR ANY CUSTOM LANGUAGE, TARGET AUDIENCE, KEYWORD, OR ANGLE SPECIFIED HERE):\n"""\n${cleanUserHint}\n"""\n`
+    : '';
+
+  const prompt = `Generate a complete, winning, ready-to-paste TikTok SEO Pack for the product below.
+
+REAL PRODUCT & KALODATA DATA (JSON):
+${JSON.stringify(kalodataCtx.payload)}
+
+LANGUAGE MODE:
+${languageDirectiveMap[langPref]}
+${hintBlock}
+EXACT OUTPUT REQUIREMENTS:
+- chosenLanguageLabel (my & en): Short label naming the winning SEO language/mix chosen (e.g., "Thai + English Search SEO" or "Burmese + English SEO").
+- strategyRationale (my & en): 2–3 sharp sentences explaining why this language, keyword focus, and search intent angle will rank and convert best for this product based on its real product/Kalodata profile.
+- titles (4 items): 4 distinct, high-CTR TikTok video titles/hooks containing the primary buyer search keywords (short, punchy, ready to use).
+- titlesMeaning (my & en): Clear concise summary/translation of the 4 titles in Burmese (my) and English (en).
+- caption (string): One complete, ready-to-paste TikTok caption (NO hashtags inside the caption string — keep hashtags in the hashtags field so the creator can copy caption alone or caption + hashtags cleanly). Front-load the #1 search query naturally in the first 100–125 characters, highlight real product value, and end with a clean natural CTA.
+- captionMeaning (my & en): Clear translation/meaning of the caption in Burmese (my) and English (en).
+- hashtags:
+  * broad (2–3 tags): High-volume category discovery hashtags.
+  * niche (3–4 tags): Specific product & niche hashtags.
+  * buyerIntent (3–5 tags): High purchase-intent, problem-solution, review, or TikTok Shop hashtags.
+- searchKeywords:
+  * primary (6–8 items): Core exact-match TikTok search keywords for this product.
+  * longTailQueries (5–7 items): Exact multi-word search queries real buyers type into the TikTok search bar.
+- algorithmSignals:
+  * coverTextOptions (3 items): Short 3–6 word on-screen cover/hook text options containing the primary keyword for TikTok OCR indexing.
+  * spokenKeywords (4–5 items): Exact natural spoken phrases to say within the first 5 seconds so TikTok voice/auto-caption (ASR) indexes the video.
+  * pinnedComment (string): One ready-to-paste pinned comment that naturally includes a secondary search keyword and invites buyer questions/comments.
+  * postingTip (my & en): Practical posting window and search-ranking execution tip (2–3 sentences).`;
+
+  const parsed = await generateStructuredJsonStream<RawTikTokSeoPackResponse>({
+    contents: prompt,
+    config: {
+      systemInstruction: buildTikTokSeoSystemInstruction(),
+      responseMimeType: 'application/json',
+      responseSchema: tiktokSeoPackSchema,
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+    },
+    timeoutMs: 60000,
+    retries: 1,
+    label: 'TIKTOK_SEO_PACK_MULTI_LANG',
+    onProgress,
+  });
+
+  const seenHashtags = new Set<string>();
+  const broadTags = cleanHashtagArray(parsed.hashtags?.broad, 4, seenHashtags);
+  const nicheTags = cleanHashtagArray(parsed.hashtags?.niche, 5, seenHashtags);
+  const buyerIntentTags = cleanHashtagArray(parsed.hashtags?.buyerIntent, 6, seenHashtags);
+
+  const nowIso = new Date().toISOString();
+  const seoId = `seo_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+  return {
+    id: seoId,
+    generatedAt: nowIso,
+    requestedLanguage: langPref,
+    chosenLanguageLabel: cleanRawBilingual(parsed.chosenLanguageLabel),
+    strategyRationale: cleanRawBilingual(parsed.strategyRationale),
+    titles: cleanStringArray(parsed.titles, 6),
+    titlesMeaning: cleanRawBilingual(parsed.titlesMeaning),
+    caption: typeof parsed.caption === 'string' ? parsed.caption.trim() : '',
+    captionMeaning: cleanRawBilingual(parsed.captionMeaning),
+    hashtags: {
+      broad: broadTags,
+      niche: nicheTags,
+      buyerIntent: buyerIntentTags,
+    },
+    searchKeywords: {
+      primary: cleanStringArray(parsed.searchKeywords?.primary, 10),
+      longTailQueries: cleanStringArray(parsed.searchKeywords?.longTailQueries, 8),
+    },
+    algorithmSignals: {
+      coverTextOptions: cleanStringArray(parsed.algorithmSignals?.coverTextOptions, 4),
+      spokenKeywords: cleanStringArray(parsed.algorithmSignals?.spokenKeywords, 6),
+      pinnedComment:
+        typeof parsed.algorithmSignals?.pinnedComment === 'string'
+          ? parsed.algorithmSignals.pinnedComment.trim()
+          : '',
+      postingTip: cleanRawBilingual(parsed.algorithmSignals?.postingTip),
+    },
   };
 }

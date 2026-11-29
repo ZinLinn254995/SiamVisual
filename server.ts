@@ -18,10 +18,16 @@ import {
   analyzeProductWithAi,
   explainExistingProducts,
   generateIdeaVideoPlan,
+  generateTikTokSeoPackWithAi,
   searchSilentVisualProducts,
   syncThailandRankBoard,
 } from './server/productService.ts';
 import { sanitizeProductPayloadForAi } from './server/productSanitizer.ts';
+import {
+  downloadAllowedProductImage,
+  ImageDownloadError,
+  sanitizeDownloadFilename,
+} from './server/imageDownload.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -419,10 +425,74 @@ async function startServer() {
       }
 
       const safeProduct = sanitizeProductPayloadForAi(product, { forVideoPlan: false });
+      const rawExcluded = Array.isArray(body?.excludeIdeas) ? body.excludeIdeas : [];
+      const excludeIdeas = rawExcluded
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        .slice(0, 12)
+        .map((item) => ({
+          title: typeof item.title === 'string' ? item.title.trim().slice(0, 180) : '',
+          creativeAngle:
+            typeof item.creativeAngle === 'string'
+              ? item.creativeAngle.trim().slice(0, 140)
+              : undefined,
+          targetAudience:
+            typeof item.targetAudience === 'string'
+              ? item.targetAudience.trim().slice(0, 140)
+              : undefined,
+        }))
+        .filter((item) => item.title.length > 0);
+
+      const userHint =
+        typeof body?.userHint === 'string' ? body.userHint.trim().slice(0, 800) : '';
 
       await streamNdjsonAction(req, res, async (onProgress) => {
-        const analysis = await analyzeProductWithAi(safeProduct, onProgress);
+        const analysis = await analyzeProductWithAi(safeProduct, onProgress, {
+          excludeIdeas,
+          userHint: userHint || undefined,
+        });
         return { analysis };
+      });
+    } catch (err) {
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      const mapped = mapApiError(err);
+      res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
+    }
+  });
+
+  // Dedicated multi-language TikTok Shop SEO Pack generator (0 Kalodata credits)
+  app.post('/api/products/seo-pack', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const product = body?.product as ProductItem | undefined;
+
+      if (
+        !product ||
+        typeof product !== 'object' ||
+        typeof product.thaiTitle !== 'string' ||
+        !product.thaiTitle.trim()
+      ) {
+        res.status(400).json({ error: 'Valid product details are required.' });
+        return;
+      }
+
+      const safeProduct = sanitizeProductPayloadForAi(product, { forVideoPlan: false });
+      const rawLang = body?.languagePreference;
+      const languagePreference =
+        rawLang === 'my' || rawLang === 'th' || rawLang === 'en' || rawLang === 'mix'
+          ? rawLang
+          : 'auto';
+      const userHint =
+        typeof body?.userHint === 'string' ? body.userHint.trim().slice(0, 800) : '';
+
+      await streamNdjsonAction(req, res, async (onProgress) => {
+        const seoPack = await generateTikTokSeoPackWithAi(safeProduct, onProgress, {
+          languagePreference,
+          userHint: userHint || undefined,
+        });
+        return { seoPack };
       });
     } catch (err) {
       if (res.headersSent) {
@@ -483,6 +553,32 @@ async function startServer() {
       }
       const mapped = mapApiError(err);
       res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
+    }
+  });
+
+  // Safe product image download proxy (strict HTTPS allowlisted TikTok/Kalodata CDNs only)
+  app.get('/api/media/download', async (req, res) => {
+    try {
+      const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
+      const rawFilename = typeof req.query.filename === 'string' ? req.query.filename : '';
+      const { buffer, contentType } = await downloadAllowedProductImage(rawUrl);
+      const safeName = sanitizeDownloadFilename(rawFilename, contentType);
+
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Length', String(buffer.byteLength));
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.status(200).send(buffer);
+    } catch (err) {
+      if (err instanceof ImageDownloadError) {
+        res.status(err.status).json({ error: err.message, code: err.code });
+        return;
+      }
+      res.status(502).json({
+        error: 'Unable to download product image.',
+        code: 'IMAGE_DOWNLOAD_FAILED',
+      });
     }
   });
 
