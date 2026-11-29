@@ -21,6 +21,11 @@ import { VideoStudioView } from '../src/components/VideoStudioView.tsx';
 import { TRANSLATIONS } from '../src/i18n.ts';
 import { createRecommendedSearchConfigDraft } from '../src/lib/discoveryFilterEngine.ts';
 import { buildRankBoardSnapshot } from '../src/lib/rankBoardAnalytics.ts';
+import {
+  loadDiscoverRecentSearchId,
+  resolveDiscoverRecentEntry,
+  saveDiscoverRecentSearchId,
+} from '../src/lib/storage.ts';
 import type {
   KalodataCategoryItem,
   ProductItem,
@@ -596,12 +601,12 @@ test('Phase 2 P1: VideoStudioView includes sticky section nav, busy Back guard, 
   assert.ok(aiCardSrc.includes('select-text'));
 });
 
-test('Phase 2 P1: App.tsx wires mobile 2-col default, floating Filter · Sort pill, offline guard, balance warning, and .select-text long-press opt-in', () => {
+test('Phase 2 P1: App.tsx wires mobile 2-col default, offline guard, balance warning, and .select-text long-press opt-in', () => {
   const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
   assert.ok(appSrc.includes("viewportTier === 'mobile' ? 2"));
   assert.ok(appSrc.includes('.select-text, [data-selectable="true"]'));
   assert.ok(appSrc.includes('insufficientBalanceWarning'));
-  assert.ok(appSrc.includes('floatingFilterBtn'));
+  assert.ok(!appSrc.includes('floatingFilterBtn'));
   assert.ok(appSrc.includes("window.addEventListener('offline', handleOffline)"));
   assert.ok(appSrc.includes('t.kalodata.offlineNotice'));
 });
@@ -735,10 +740,11 @@ test('Phase 3 P2 (Item 17 & 18): Color-blind dual coding, contrast upgrades, hea
   assert.ok(appSrc.includes('focus-visible:ring-teal-500'));
 });
 
-test('Subpage and Pagination Architecture: eliminates long vertical scrolling across Discover, History, SearchHistory, and VideoStudioView', () => {
+test('Subpage and Pagination Architecture: continuous Discover product results with paginated History, SearchHistory, and VideoStudioView subpages', () => {
   const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
-  assert.ok(appSrc.includes('DISCOVER_PAGE_SIZE = 12'));
-  assert.ok(appSrc.includes('<PaginationBar'));
+  assert.ok(!appSrc.includes('DISCOVER_PAGE_SIZE'));
+  assert.ok(!appSrc.includes('<PaginationBar'));
+  assert.ok(appSrc.includes('displayedRankedEntries.map'));
 
   // HistoryView: 6 items per page + PaginationBar
   const savedEntries: SavedHistoryEntry[] = Array.from({ length: 8 }, (_, idx) => ({
@@ -916,13 +922,8 @@ test('Subpage and Pagination Architecture: eliminates long vertical scrolling ac
     React.createElement(VideoStudioView, { ...studioBaseProps, initialSubpage: 'data' })
   );
   assert.ok(dataSubpageHtml.includes(TRANSLATIONS.en.studio.deepToggleTitle));
+  assert.ok(dataSubpageHtml.includes(TRANSLATIONS.en.studio.chatPrompt.title));
   assert.ok(!dataSubpageHtml.includes('id="sec-script"'));
-
-  const promptSubpageHtml = renderToStaticMarkup(
-    React.createElement(VideoStudioView, { ...studioBaseProps, initialSubpage: 'prompt' })
-  );
-  assert.ok(promptSubpageHtml.includes(TRANSLATIONS.en.studio.chatPrompt.title));
-  assert.ok(!promptSubpageHtml.includes('id="sec-script"'));
 
   const ideasSubpageHtml = renderToStaticMarkup(
     React.createElement(VideoStudioView, {
@@ -935,6 +936,201 @@ test('Subpage and Pagination Architecture: eliminates long vertical scrolling ac
   assert.ok(!ideasSubpageHtml.includes('id="sec-script"'));
   assert.ok(!ideasSubpageHtml.includes('id="sec-seo"'));
 });
+
+test('SearchHistoryView lets user choose which saved search displays as Discover recent result and persists selection', () => {
+  const prevStorage = (globalThis as unknown as { localStorage?: Storage }).localStorage;
+  const store = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: {
+      get length() {
+        return store.size;
+      },
+      clear() {
+        store.clear();
+      },
+      getItem(key: string) {
+        return store.has(key) ? store.get(key)! : null;
+      },
+      key(index: number) {
+        return Array.from(store.keys())[index] ?? null;
+      },
+      removeItem(key: string) {
+        store.delete(key);
+      },
+      setItem(key: string, value: string) {
+        store.set(key, value);
+      },
+    } satisfies Storage,
+    configurable: true,
+    writable: true,
+  });
+
+  try {
+    const entries: RecentSearchEntry[] = [
+      {
+        id: 'srch_latest',
+        searchedAt: '2026-11-29T12:00:00.000Z',
+        query: 'Latest Serum Search',
+        cateIds: [],
+        cateLabels: [],
+        mode: 'rank',
+        products: [{ ...makeProduct(), id: 'p_1' }],
+        creditsUsed: 0.2,
+      },
+      {
+        id: 'srch_older',
+        searchedAt: '2026-11-28T12:00:00.000Z',
+        query: 'Preferred Kitchen Search',
+        cateIds: [],
+        cateLabels: [],
+        mode: 'rank',
+        products: [{ ...makeProduct(), id: 'p_2' }],
+        creditsUsed: 0.2,
+      },
+    ];
+
+    // Defaults to latest when nothing is pinned
+    assert.equal(loadDiscoverRecentSearchId(), null);
+    assert.equal(resolveDiscoverRecentEntry(entries, null)?.id, 'srch_latest');
+
+    // Persists user choice across sessions
+    saveDiscoverRecentSearchId('srch_older');
+    assert.equal(loadDiscoverRecentSearchId(), 'srch_older');
+    assert.equal(resolveDiscoverRecentEntry(entries, loadDiscoverRecentSearchId())?.id, 'srch_older');
+
+    // Falls back gracefully to latest if pinned entry is deleted
+    assert.equal(resolveDiscoverRecentEntry(entries, 'srch_deleted')?.id, 'srch_latest');
+
+    // Renders compact Discover Recent Result selector & per-card toggle states
+    const html = renderToStaticMarkup(
+      React.createElement(SearchHistoryView, {
+        entries,
+        activeRecentId: 'srch_older',
+        discoverRecentId: 'srch_older',
+        language: 'en',
+        t: TRANSLATIONS.en,
+        onOpenEntry: () => {},
+        onSelectDiscoverRecent: () => {},
+        onDeleteEntry: () => {},
+        onClearAll: () => {},
+        onGoDiscover: () => {},
+      })
+    );
+    assert.ok(html.includes(TRANSLATIONS.en.searchHistoryPage.discoverDefaultLabel));
+    assert.ok(html.includes('aria-pressed="true"'));
+    assert.ok(html.includes('aria-pressed="false"'));
+    assert.ok(html.includes(TRANSLATIONS.en.searchHistoryPage.onDiscoverTag));
+    assert.ok(html.includes(TRANSLATIONS.en.searchHistoryPage.setForDiscoverBtn));
+    assert.ok(html.includes('<option value="srch_older" selected=""'));
+  } finally {
+    if (prevStorage === undefined) {
+      delete (globalThis as unknown as { localStorage?: Storage }).localStorage;
+    } else {
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: prevStorage,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+});
+
+test('ProductCard, VideoStudioView, and SearchHistoryView display 30d labels accurately for last30Day products', () => {
+  const base = makeProduct();
+  const product30d: ProductItem = {
+    ...base,
+    kalodataMetrics: {
+      ...base.kalodataMetrics!,
+      dateRange: 'last30Day',
+    },
+    validatedMetrics: base.validatedMetrics
+      ? { ...base.validatedMetrics, dateRange: 'last30Day' }
+      : undefined,
+  };
+
+  const cardHtml = renderToStaticMarkup(
+    React.createElement(ProductCard, {
+      product: product30d,
+      index: 0,
+      language: 'en',
+      viewMode: 'grid',
+      density: 'standard',
+      isSaved: false,
+      t: TRANSLATIONS.en,
+      onSelect: () => {},
+      onToggleSave: () => {},
+      onOpenScoreDetails: () => {},
+    })
+  );
+  assert.ok(cardHtml.includes('30d Sales'));
+  assert.ok(cardHtml.includes('30d Video Rev'));
+  assert.ok(!cardHtml.includes('7d Sales'));
+  assert.ok(!cardHtml.includes('7d Video Rev'));
+
+  const studioHtml = renderToStaticMarkup(
+    React.createElement(VideoStudioView, {
+      product: {
+        ...product30d,
+        deepInsights: {
+          fetchedAt: '2026-11-29T12:00:00.000Z',
+          fetchedDetails: true,
+        },
+      },
+      isSaved: false,
+      cameFromHistory: false,
+      ideaPlans: {},
+      generatingIdeaIndex: null,
+      planErrorByIdea: {},
+      isEnrichingProduct: false,
+      isAnalyzingProduct: false,
+      enrichError: null,
+      analysisError: null,
+      language: 'en',
+      kalodataStatus: { connected: true, keySource: 'ui', maskedKey: null, balance: null },
+      kalodataLimits: { maxSpendCredits: null, minBalanceReserve: null, trackedSpentCredits: 0 },
+      initialSubpage: 'data',
+      t: TRANSLATIONS.en,
+      onBack: () => {},
+      onToggleSave: () => {},
+      onGenerateIdeaPlan: () => {},
+      onFetchDeepInsights: async () => {},
+      onAnalyzeProduct: async () => {},
+      onOpenScoreDetails: () => {},
+    })
+  );
+  assert.ok(studioHtml.includes('30d Units Sold'));
+  assert.ok(studioHtml.includes('30d Total Revenue'));
+  assert.ok(studioHtml.includes('30d Video Revenue'));
+
+  const historyHtml = renderToStaticMarkup(
+    React.createElement(SearchHistoryView, {
+      entries: [
+        {
+          id: 'srch_30d',
+          searchedAt: '2026-11-29T12:00:00.000Z',
+          query: 'Monthly Best Sellers',
+          cateIds: [],
+          cateLabels: [],
+          mode: 'rank',
+          products: [product30d],
+          creditsUsed: 0.2,
+        },
+      ],
+      activeRecentId: 'srch_30d',
+      discoverRecentId: 'srch_30d',
+      language: 'en',
+      t: TRANSLATIONS.en,
+      onOpenEntry: () => {},
+      onSelectDiscoverRecent: () => {},
+      onDeleteEntry: () => {},
+      onClearAll: () => {},
+      onGoDiscover: () => {},
+    })
+  );
+  assert.ok(historyHtml.includes('>30d<'));
+});
+
+
 
 
 

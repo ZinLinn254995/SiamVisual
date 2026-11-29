@@ -11,10 +11,18 @@ import {
   VIDEO_IDEAS_LESSONS,
 } from '../server/videoIdeasCurriculum.ts';
 import {
+  buildAiProductionBalancedSystemInstruction,
+  buildVisualArtistSystemInstruction,
+  VISUAL_ARTIST_AI_ROLE,
+  VISUAL_ARTIST_LESSONS,
+} from '../server/visualArtistCurriculum.ts';
+import {
   buildTikTokSeoFullCopyText,
   buildTikTokSeoPostCopyText,
 } from '../src/components/TikTokSeoPackSection.tsx';
+import { TopBar } from '../src/components/TopBar.tsx';
 import { VideoStudioView } from '../src/components/VideoStudioView.tsx';
+import { buildMasterProductionSheetCopyText } from '../src/components/VisualProductionSheetPanel.tsx';
 import { TRANSLATIONS } from '../src/i18n.ts';
 import { buildExternalAiChatPrompt } from '../src/lib/aiChatPromptBuilder.ts';
 import {
@@ -27,6 +35,7 @@ import {
   upsertHistoryEntry,
 } from '../src/lib/storage.ts';
 import type {
+  AiVisualProductionSheet,
   DeepVideoIdeaBlueprint,
   ProductItem,
   ProductTikTokSeoPack,
@@ -640,9 +649,17 @@ test('buildExternalAiChatPrompt includes Kalodata deep grounding, Summary Strate
   assert.ok(prompt.includes('Pack Thai SEO Titles:'));
   assert.ok(prompt.includes('Data Basis:'));
   assert.ok(prompt.includes('Thai SEO Title:'));
+  assert.ok(prompt.includes('Saved SiamVisual Deep Video Ideas (Myanmar Audience):'));
   assert.ok(prompt.includes('# 4. 13-LESSON AD STRATEGY PLAYBOOK (COMPACT RULEBOOK)'));
   for (let i = 1; i <= 13; i++) {
     assert.ok(prompt.includes(`- Lesson ${i} (`), `Missing Lesson ${i} in compact playbook`);
+  }
+  assert.ok(prompt.includes('# 4B. PART 2 — 11-LESSON AI VISUAL ARTIST PLAYBOOK (COMPACT RULEBOOK)'));
+  for (let i = 1; i <= 11; i++) {
+    assert.ok(
+      prompt.includes(`- Visual Lesson ${i} (`),
+      `Missing Visual Lesson ${i} in compact Part 2 playbook`
+    );
   }
   assert.ok(prompt.includes('# 5. INITIAL CONVERSATION BEHAVIOR'));
   assert.ok(
@@ -868,4 +885,299 @@ test('TikTok SEO tab renders multi-language selector, auto-grow hint box, and co
   assert.ok(emptySeoHtml.includes(TRANSLATIONS.en.studio.seoTab.emptyTitle));
   assert.ok(emptySeoHtml.includes(TRANSLATIONS.en.studio.seoTab.generateBtn));
 });
+
+test('Deep Data tab clearly distinguishes fetched vs not-fetched layers and shows empty-result confirmations', () => {
+  const partialDeepProduct: ProductItem = {
+    ...makeProduct(false),
+    deepInsights: {
+      description: 'รายละเอียดสินค้าของแท้ 100%',
+      fetchedDetails: true,
+      fetchedSpecs: true,
+      highlights: [],
+      fetchedComments: false,
+      fetchedAt: '2026-11-29T00:00:00.000Z',
+    },
+  };
+
+  const tMy = TRANSLATIONS.my;
+  const dataHtml = renderToStaticMarkup(
+    React.createElement(VideoStudioView, {
+      product: partialDeepProduct,
+      isSaved: false,
+      ideaPlans: {},
+      generatingIdeaIndex: null,
+      planErrorByIdea: {},
+      isEnrichingProduct: false,
+      isAnalyzingProduct: false,
+      isGeneratingSeoPack: false,
+      enrichError: null,
+      analysisError: null,
+      seoPackError: null,
+      cameFromHistory: false,
+      language: 'my',
+      kalodataStatus: {
+        connected: true,
+        keySource: 'env',
+        maskedKey: 'kd_***',
+        balance: { available: 14.6, unit: 'credits', checkedAt: '2026-11-29T00:00:00.000Z' },
+      },
+      kalodataLimits: { maxSpendCredits: null, minBalanceReserve: null, trackedSpentCredits: 0 },
+      t: tMy,
+      initialSubpage: 'data',
+      onBack: () => {},
+      onToggleSave: () => {},
+      onGenerateIdeaPlan: () => {},
+      onFetchDeepInsights: async () => {},
+      onAnalyzeProduct: async () => {},
+      onGenerateSeoPack: async () => {},
+      onOpenScoreDetails: () => {},
+    })
+  );
+
+  assert.ok(dataHtml.includes('data-testid="deep-layer-summary"'));
+  assert.ok(dataHtml.includes(tMy.studio.deepLayerSummary(2, 3)));
+  assert.ok(dataHtml.includes('data-testid="deep-layer-checklist"'));
+  assert.ok(dataHtml.includes(tMy.studio.deepLayerFetched));
+  assert.ok(dataHtml.includes(tMy.studio.deepLayerFetchedEmpty));
+  assert.ok(dataHtml.includes(tMy.studio.deepLayerNotFetched));
+  assert.ok(dataHtml.includes(tMy.studio.deepNoSpecsReturned));
+  assert.ok(dataHtml.includes(tMy.studio.chatPrompt.title));
+  assert.ok(dataHtml.includes(tMy.studio.chatPrompt.copyBtn));
+  assert.equal((tMy.studio.subpages as Record<string, string>).prompt, undefined);
+});
+
+test('Part 2 VISUAL_ARTIST_LESSONS preserves all 11 lessons and balances cleanly with Part 1 13-lesson Ad Strategy', () => {
+  assert.equal(VISUAL_ARTIST_LESSONS.length, 11);
+  for (let i = 1; i <= 11; i++) {
+    assert.equal(VISUAL_ARTIST_LESSONS[i - 1].lessonNumber, i);
+    assert.ok(VISUAL_ARTIST_LESSONS[i - 1].corePrinciples.length >= 4);
+  }
+
+  const visualOnlyInstruction = buildVisualArtistSystemInstruction();
+  assert.ok(visualOnlyInstruction.includes(VISUAL_ARTIST_AI_ROLE));
+  for (let i = 1; i <= 11; i++) {
+    assert.ok(
+      visualOnlyInstruction.includes(`### Visual Lesson ${i}:`),
+      `Missing Part 2 Lesson ${i} in visual artist system instruction`
+    );
+  }
+  assert.ok(visualOnlyInstruction.includes('8-Point'));
+  assert.ok(visualOnlyInstruction.includes('9:16'));
+  assert.ok(visualOnlyInstruction.includes('One-Plus-One'));
+
+  const balancedInstruction = buildAiProductionBalancedSystemInstruction(
+    buildVideoIdeasSystemInstruction()
+  );
+  // Part 1 (13 lessons) + Myanmar-only guardrails preserved
+  for (let i = 1; i <= 13; i++) {
+    assert.ok(
+      balancedInstruction.includes(`### Lesson ${i}:`),
+      `Missing Part 1 Lesson ${i} in balanced instruction`
+    );
+  }
+  assert.ok(balancedInstruction.includes('MYANMAR AUDIENCE ONLY'));
+  assert.ok(balancedInstruction.includes('ZERO Thai captions'));
+  // Part 2 (11 Visual Artist lessons) harmoniously balanced
+  assert.ok(balancedInstruction.includes('PART 2 — BALANCED AI VIDEO & IMAGE PRODUCTION LAYER'));
+  assert.ok(balancedInstruction.includes('12–15'));
+  assert.ok(balancedInstruction.includes('5–7'));
+});
+
+test('VideoStudioView renders 2-mode Production Mode selector and Master Production Sheet with copy-pasteable 9:16 Keyframe & I2V prompts', () => {
+  const sampleSheet: AiVisualProductionSheet = {
+    id: 'vp_sheet_1',
+    generatedAt: '2026-11-29T10:00:00.000Z',
+    ideaId: 'idea_deep_1',
+    referenceImageMode: 'product_reference_attached',
+    projectOverview: {
+      productSummary: 'Compact cream-white portable garment steamer with matte rose-gold nozzle plate',
+      targetDurationAndFormat: '14s · 6 Shots · 9:16 Vertical',
+      visualVibe: 'Crisp Morning Sunlight Commercial UGC',
+      referenceImageModeLabel: 'Product Reference Image Attached',
+    },
+    anchorSheet: {
+      productAnchor:
+        'Handheld compact matte cream-white garment steamer with smooth brushed metallic rose-gold steam plate, transparent aqua-tinted lower water tank, single circular power button on handle.',
+      subjectAndHandAnchor:
+        'Mid-20s Southeast Asian woman with natural warm olive skin tone, clean short natural-pink manicured nails, slender fingers.',
+      wardrobeAnchor:
+        'Relaxed oatmeal-beige linen button-up shirt with sleeves rolled to mid-forearm.',
+      environmentAndSurfaceAnchor:
+        'Bright minimalist Bangkok condo bedroom with warm white plaster wall and light oak wooden wardrobe rail.',
+      globalLightingAndColorLock:
+        'Soft diffused morning window side-light from camera-left with warm golden rim light; 60% warm alabaster, 30% light oak and oatmeal linen, 10% cream-white steamer with rose-gold highlight.',
+    },
+    shots: [
+      {
+        shotNumber: 1,
+        timeRange: '0.0s – 2.2s',
+        beatName: 'Visual Hook (Kinetic Impact)',
+        syncedScriptBeat: 'ဟဲ့ မနက်အလုပ်နောက်ကျနေပြီဆိုမှ အင်္ကျီကကြေနေတာ ကြုံဖူးတယ်မလား',
+        cameraAndSensoryDirection: 'Macro ECU · 45° Side Angle · Crisp Backlit Steam Plume',
+        keyframeImagePrompt:
+          'Vertical 9:16 commercial macro close-up at a 45-degree side angle capturing a handheld compact matte cream-white garment steamer with a brushed rose-gold steam plate poised millimeters from a deeply creased crisp white cotton shirt collar hanging on a light oak rail, fine sunlit vapor beginning to rise, soft morning window side-light from camera-left, shallow depth of field, natural film grain, clean negative space at top 25%.',
+        referenceProductLock:
+          'Use the exact product from the attached reference image; preserve shape, color, nozzle proportions, and branding verbatim.',
+        i2vMotionPrompt:
+          'Smooth downward glide of the steamer head along the wrinkled collar as thick backlit vapor billows outward and creases visibly relax into smooth cotton; subtle slow macro push-in camera move; steady grip with natural fabric physics.',
+        transitionAndSfxCue: 'Hard Cut on peak steam burst · Crisp pressurized steam hiss (ASMR)',
+        stabilityGuardrail: 'Preserve rigid matte cream housing and exact five-finger natural grip.',
+      },
+    ],
+    qaStatus: '8/8 QA Passed — All anchors locked, 9:16 safe zones clear, single-action motion verified.',
+  };
+
+  const productWithVisualSheet = makeProduct(true);
+  if (productWithVisualSheet.aiAnalysis?.currentIdea) {
+    productWithVisualSheet.aiAnalysis.currentIdea = {
+      ...productWithVisualSheet.aiAnalysis.currentIdea,
+      productionMode: 'ai_production',
+      visualProductionSheet: sampleSheet,
+    };
+  }
+
+  const tMy = TRANSLATIONS.my;
+  const html = renderToStaticMarkup(
+    React.createElement(VideoStudioView, {
+      product: productWithVisualSheet,
+      isSaved: false,
+      ideaPlans: {},
+      generatingIdeaIndex: null,
+      planErrorByIdea: {},
+      isEnrichingProduct: false,
+      isAnalyzingProduct: false,
+      isGeneratingSeoPack: false,
+      isGeneratingVisualPrompts: false,
+      enrichError: null,
+      analysisError: null,
+      seoPackError: null,
+      visualPromptsError: null,
+      cameFromHistory: false,
+      language: 'my',
+      kalodataStatus: { connected: false, keySource: 'none', maskedKey: null, balance: null },
+      kalodataLimits: { maxSpendCredits: null, minBalanceReserve: null, trackedSpentCredits: 0 },
+      t: tMy,
+      initialSubpage: 'ideas',
+      onBack: () => {},
+      onToggleSave: () => {},
+      onGenerateIdeaPlan: () => {},
+      onFetchDeepInsights: async () => {},
+      onAnalyzeProduct: async () => {},
+      onGenerateVisualPrompts: async () => {},
+      onOpenScoreDetails: () => {},
+    })
+  );
+
+  assert.ok(html.includes('data-testid="production-mode-human"'));
+  assert.ok(html.includes('data-testid="production-mode-ai"'));
+  assert.ok(html.includes(tMy.studio.videoIdeas.modeHumanLabel));
+  assert.ok(html.includes(tMy.studio.videoIdeas.modeAiLabel));
+  assert.ok(html.includes(tMy.studio.videoIdeas.modeAiTag));
+  assert.ok(html.includes('data-testid="visual-production-sheet-panel"'));
+  assert.ok(html.includes('data-testid="ref-mode-attached"'));
+  assert.ok(html.includes('data-testid="ref-mode-concept"'));
+  assert.ok(html.includes('data-testid="generate-visual-prompts-btn"'));
+  assert.ok(html.includes('data-testid="master-production-sheet"'));
+  assert.ok(html.includes('data-testid="visual-anchor-sheet"'));
+  assert.ok(html.includes('data-testid="visual-shot-card-1"'));
+  assert.ok(html.includes('data-testid="copy-keyframe-1"'));
+  assert.ok(html.includes('data-testid="copy-motion-1"'));
+  assert.ok(html.includes('data-testid="visual-qa-status"'));
+  assert.ok(html.includes('8/8 QA Passed'));
+
+  const copyText = buildMasterProductionSheetCopyText(
+    sampleSheet,
+    productWithVisualSheet.thaiTitle
+  );
+  assert.ok(copyText.includes('SECTION A: GLOBAL VISUAL ANCHOR SHEET'));
+  assert.ok(copyText.includes('SECTION B: SHOT-BY-SHOT PRODUCTION BLOCKS'));
+  assert.ok(copyText.includes('SECTION C: INTERNAL SELF-QA'));
+  assert.ok(copyText.includes('Use the exact product from the attached reference image'));
+  assert.ok(copyText.includes('Smooth downward glide of the steamer head'));
+});
+
+test('App-wide UI stays strictly English while Product Studio exposes the MY/EN switch for AI replies only', () => {
+  const appSource = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.ok(appSource.includes('const t = TRANSLATIONS.en;'));
+  assert.ok(appSource.includes('onToggleAiLanguage='));
+
+  const topBarHtml = renderToStaticMarkup(
+    React.createElement(TopBar, {
+      activeTab: 'discover',
+      onNavigate: () => {},
+      theme: 'light',
+      onToggleTheme: () => {},
+      searchHistoryCount: 1,
+      savedCount: 2,
+      kalodataStatus: { connected: false, keySource: 'none', maskedKey: null, balance: null },
+      kalodataLimits: { maxSpendCredits: null, minBalanceReserve: null, trackedSpentCredits: 0 },
+      isKalodataPanelOpen: false,
+      onToggleKalodataPanel: () => {},
+      t: TRANSLATIONS.en,
+    })
+  );
+  assert.ok(!topBarHtml.includes('data-testid="studio-ai-language-switch"'));
+  assert.ok(topBarHtml.includes(TRANSLATIONS.en.nav.discover));
+
+  const studioProduct = makeProduct(true);
+  const studioCommonProps = {
+    product: studioProduct,
+    isSaved: false,
+    ideaPlans: {},
+    generatingIdeaIndex: null,
+    planErrorByIdea: {},
+    isEnrichingProduct: false,
+    isAnalyzingProduct: false,
+    enrichError: null,
+    analysisError: null,
+    cameFromHistory: false,
+    kalodataStatus: { connected: false, keySource: 'none' as const, maskedKey: null, balance: null },
+    kalodataLimits: { maxSpendCredits: null, minBalanceReserve: null, trackedSpentCredits: 0 },
+    t: TRANSLATIONS.en,
+    initialSubpage: 'ideas' as const,
+    onBack: () => {},
+    onToggleSave: () => {},
+    onGenerateIdeaPlan: () => {},
+    onFetchDeepInsights: async () => {},
+    onAnalyzeProduct: async () => {},
+    onOpenScoreDetails: () => {},
+    onToggleAiLanguage: () => {},
+  };
+
+  // AI reply in Myanmar while Studio UI chrome stays English
+  const studioMyAiHtml = renderToStaticMarkup(
+    React.createElement(VideoStudioView, {
+      ...studioCommonProps,
+      language: 'my',
+    })
+  );
+  assert.ok(studioMyAiHtml.includes('data-testid="studio-ai-language-switch"'));
+  assert.ok(studioMyAiHtml.includes(TRANSLATIONS.en.studio.subpages.ideas));
+  assert.ok(studioMyAiHtml.includes(TRANSLATIONS.en.studio.videoIdeas.secPsychologyTitle));
+  assert.ok(studioMyAiHtml.includes(TRANSLATIONS.en.studio.videoIdeas.secScriptTitle));
+  assert.ok(studioMyAiHtml.includes('lang="my"'));
+  assert.ok(
+    studioMyAiHtml.includes(
+      'မနက်အလုပ်နောက်ကျနေလည်း ၁၅ စက္ကန့်အတွင်း အင်္ကျီပြန့်စေမယ့် လက်တွေ့ပြကွက်'
+    )
+  );
+
+  // AI reply switched to English while Studio UI chrome stays English
+  const studioEnAiHtml = renderToStaticMarkup(
+    React.createElement(VideoStudioView, {
+      ...studioCommonProps,
+      language: 'en',
+    })
+  );
+  assert.ok(studioEnAiHtml.includes('data-testid="studio-ai-language-switch"'));
+  assert.ok(studioEnAiHtml.includes(TRANSLATIONS.en.studio.videoIdeas.secPsychologyTitle));
+  assert.ok(studioEnAiHtml.includes(TRANSLATIONS.en.studio.videoIdeas.secScriptTitle));
+  assert.ok(studioEnAiHtml.includes('lang="en"'));
+  assert.ok(
+    studioEnAiHtml.includes('15-Second Morning Rush Wrinkle-Free Demo for Myanmar Commuters')
+  );
+});
+
+
+
 

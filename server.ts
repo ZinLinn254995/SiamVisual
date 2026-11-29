@@ -1,8 +1,15 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import type { ProductItem, VideoIdeaConcept, VideoIdeasStrategyPack } from './src/types.ts';
+import type {
+  DeepVideoIdeaBlueprint,
+  ProductItem,
+  RankBoardSnapshot,
+  VideoIdeaConcept,
+  VideoIdeasStrategyPack,
+} from './src/types.ts';
 import {
   clearSessionKalodataKey,
   enrichSingleKalodataProduct,
@@ -19,6 +26,7 @@ import {
   explainExistingProducts,
   generateIdeaVideoPlan,
   generateTikTokSeoPackWithAi,
+  generateVisualProductionSheetWithAi,
   searchSilentVisualProducts,
   syncThailandRankBoard,
 } from './server/productService.ts';
@@ -31,6 +39,71 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+interface ServerRankBoardCacheFile {
+  latest?: RankBoardSnapshot;
+  last7Day?: RankBoardSnapshot;
+  last30Day?: RankBoardSnapshot;
+}
+
+const RANK_BOARD_CACHE_DIR = path.resolve(__dirname, '.siamvisual-cache');
+const RANK_BOARD_CACHE_FILE = path.join(RANK_BOARD_CACHE_DIR, 'rank-board-latest.json');
+let rankBoardServerCache: ServerRankBoardCacheFile | null = null;
+
+async function readServerRankBoardCache(): Promise<ServerRankBoardCacheFile> {
+  if (rankBoardServerCache) return rankBoardServerCache;
+  try {
+    const raw = await fs.readFile(RANK_BOARD_CACHE_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as ServerRankBoardCacheFile;
+    if (parsed && typeof parsed === 'object') {
+      rankBoardServerCache = parsed;
+      return parsed;
+    }
+  } catch {
+    // No disk cache yet
+  }
+  rankBoardServerCache = {};
+  return rankBoardServerCache;
+}
+
+async function writeServerRankBoardSnapshot(snapshot: RankBoardSnapshot): Promise<void> {
+  try {
+    const current = await readServerRankBoardCache();
+    const compactSnapshot: RankBoardSnapshot = {
+      ...snapshot,
+      products: snapshot.products.map((p) => ({
+        id: p.id,
+        thaiTitle: p.thaiTitle,
+        clearTitle: p.clearTitle,
+        whatItIs: p.whatItIs,
+        whySilentWorks: p.whySilentWorks,
+        category: p.category,
+        categoryLabel: p.categoryLabel,
+        ...(p.kalodataCategoryId ? { kalodataCategoryId: p.kalodataCategoryId } : {}),
+        shopName: p.shopName,
+        priceThb: p.priceThb,
+        commissionRate: p.commissionRate,
+        commissionThb: p.commissionThb,
+        visualTags: p.visualTags,
+        ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}),
+        ...(p.imageUrls && p.imageUrls.length > 0 ? { imageUrls: p.imageUrls.slice(0, 3) } : {}),
+        ...(p.productUrl ? { productUrl: p.productUrl } : {}),
+        ...(p.kalodataMetrics ? { kalodataMetrics: p.kalodataMetrics } : {}),
+        ...(p.aiEnriched ? { aiEnriched: true } : {}),
+      })),
+    };
+    const next: ServerRankBoardCacheFile = {
+      ...current,
+      latest: compactSnapshot,
+      [compactSnapshot.dateRange]: compactSnapshot,
+    };
+    rankBoardServerCache = next;
+    await fs.mkdir(RANK_BOARD_CACHE_DIR, { recursive: true });
+    await fs.writeFile(RANK_BOARD_CACHE_FILE, JSON.stringify(next), 'utf8');
+  } catch (err) {
+    console.warn('Could not persist Rank Board snapshot to disk cache:', err);
+  }
+}
 
 function parseOptionalNumber(val: unknown): number | null {
   if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
@@ -269,6 +342,28 @@ async function startServer() {
     }
   });
 
+  // Zero-credit restore of the latest persisted Thailand TikTok Shop Rank Board snapshot
+  app.get('/api/rank-board/latest', async (req, res) => {
+    try {
+      const cache = await readServerRankBoardCache();
+      const rawRange = typeof req.query?.dateRange === 'string' ? req.query.dateRange : '';
+      const requestedRange: 'last7Day' | 'last30Day' | null =
+        rawRange === 'last7Day' || rawRange === 'last30Day' ? rawRange : null;
+      const snapshot = requestedRange
+        ? cache[requestedRange] ?? null
+        : cache.latest ?? cache.last7Day ?? cache.last30Day ?? null;
+      res.json({
+        snapshot,
+        availableRanges: {
+          last7Day: Boolean(cache.last7Day),
+          last30Day: Boolean(cache.last30Day),
+        },
+      });
+    } catch {
+      res.json({ snapshot: null, availableRanges: { last7Day: false, last30Day: false } });
+    }
+  });
+
   // Explicit user-triggered Thailand TikTok Shop Product Rank Board sync (~0.4 cr: Top 100 Products + L1 Category Market)
   app.post('/api/rank-board/sync', async (req, res) => {
     try {
@@ -286,6 +381,9 @@ async function startServer() {
           estimatedCost: 0.4,
         },
       });
+      if (result.snapshot) {
+        await writeServerRankBoardSnapshot(result.snapshot);
+      }
       res.json(result);
     } catch (err) {
       const mapped = mapApiError(err);
@@ -444,13 +542,74 @@ async function startServer() {
 
       const userHint =
         typeof body?.userHint === 'string' ? body.userHint.trim().slice(0, 800) : '';
+      const productionMode =
+        body?.productionMode === 'ai_production' ? 'ai_production' : 'human_filming';
 
       await streamNdjsonAction(req, res, async (onProgress) => {
         const analysis = await analyzeProductWithAi(safeProduct, onProgress, {
           excludeIdeas,
           userHint: userHint || undefined,
+          productionMode,
         });
         return { analysis };
+      });
+    } catch (err) {
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      const mapped = mapApiError(err);
+      res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
+    }
+  });
+
+  // Part 2 (11-Lesson AI Visual Artist): Generate Copy-Paste-Ready 9:16 Keyframe Image & I2V Motion Prompts (0 Kalodata credits)
+  app.post('/api/products/visual-prompts', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const product = body?.product as ProductItem | undefined;
+      const idea = body?.idea as DeepVideoIdeaBlueprint | undefined;
+
+      if (
+        !product ||
+        typeof product !== 'object' ||
+        typeof product.thaiTitle !== 'string' ||
+        !product.thaiTitle.trim()
+      ) {
+        res.status(400).json({ error: 'Valid product details are required.' });
+        return;
+      }
+
+      if (
+        !idea ||
+        typeof idea !== 'object' ||
+        typeof idea.id !== 'string' ||
+        !idea.blueprint ||
+        typeof idea.blueprint !== 'object'
+      ) {
+        res.status(400).json({ error: 'Valid video idea blueprint is required.' });
+        return;
+      }
+
+      const safeProduct = sanitizeProductPayloadForAi(product, { forVideoPlan: true });
+      const referenceImageMode =
+        body?.referenceImageMode === 'pure_concept'
+          ? 'pure_concept'
+          : 'product_reference_attached';
+      const userHint =
+        typeof body?.userHint === 'string' ? body.userHint.trim().slice(0, 600) : '';
+
+      await streamNdjsonAction(req, res, async (onProgress) => {
+        const productionSheet = await generateVisualProductionSheetWithAi(
+          safeProduct,
+          idea,
+          onProgress,
+          {
+            referenceImageMode,
+            userHint: userHint || undefined,
+          }
+        );
+        return { productionSheet };
       });
     } catch (err) {
       if (res.headersSent) {

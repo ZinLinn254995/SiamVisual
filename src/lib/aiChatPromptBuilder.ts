@@ -311,6 +311,34 @@ export function buildExternalAiChatPrompt(product: ProductItem): string {
         `  - Silent Video Verdict: ${clipText(a.silentVideoVerdict.en, 120) ?? ''} | Bottom Line: ${clipText(a.bottomLine.en, 120) ?? ''}`
       );
     }
+    const deepIdeasList = [
+      ...(a.currentIdea ? [{ label: 'Current Idea', idea: a.currentIdea }] : []),
+      ...(Array.isArray(a.savedIdeas)
+        ? a.savedIdeas
+            .filter((item) => item.id !== a.currentIdea?.id)
+            .slice(0, 2)
+            .map((item, idx) => ({ label: `Saved Idea ${idx + 1}`, idea: item }))
+        : []),
+    ];
+    if (deepIdeasList.length > 0) {
+      lines.push('- Saved SiamVisual Deep Video Ideas (Myanmar Audience):');
+      for (const entry of deepIdeasList) {
+        const it = entry.idea;
+        const modeTag = it.productionMode === 'ai_production' ? 'AI Video (Part 1+2)' : 'Human Filming (Part 1)';
+        const titleText = clipText(it.title.my || it.title.en, 70) ?? '';
+        const angleText = clipText(it.creativeAngle.en || it.creativeAngle.my, 55) ?? '';
+        const hookText = clipText(it.blueprint.hookStrategy.verbalHook.my || it.blueprint.hookStrategy.verbalHook.en, 85) ?? '';
+        lines.push(
+          `  - ${entry.label} [${modeTag} | ${it.framework} | ${it.awarenessLevel} | ${it.recommendedDuration}]: ${titleText}${angleText ? ` — Angle: ${angleText}` : ''}${hookText ? ` | Hook: ${hookText}` : ''}`
+        );
+        if (it.visualProductionSheet) {
+          const vs = it.visualProductionSheet;
+          lines.push(
+            `    - Visual Sheet [${vs.projectOverview.targetDurationAndFormat} · ${vs.shots.length} shots]: Product Anchor: ${clipText(vs.anchorSheet.productAnchor, 95) ?? ''}`
+          );
+        }
+      }
+    }
     if (a.tiktokSeoPack) {
       const sp = a.tiktokSeoPack;
       const allTags = [
@@ -337,39 +365,47 @@ export function buildExternalAiChatPrompt(product: ProductItem): string {
 
   lines.push(
     '',
-    '# 3. DATA ACCURACY, COLLABORATION & AI PRODUCTION RULES',
-    '- Evidence Discipline: Separate Verified, Calculated, Estimated, Hypothesis, and Unavailable data. NEVER invent specs, ingredients, dimensions, prices, reviews, seller claims, misleading before/after results, or unsupported medical/guaranteed claims. Historical sales and scores are indicators, not guarantees. State missing data honestly and never claim unperformed research.',
-    '- Collaboration: Match the user’s actual request—do NOT dump full strategies, scripts, or prompt packs unasked. Critique weak commercial or creative ideas honestly, explain the "why", offer concrete alternatives/trade-offs, ask only essential questions, and keep product context across turns.',
-    '- On-Demand Capabilities (activate only what is requested):',
-    '  1. Product & Market Research: Strengths, weaknesses, buyer objections, positioning, and missing-data gaps.',
-    '  2. Affiliate Strategy: Target segments, buyer psychology, selling angles, conversion plans, and commission math.',
-    '  3. Creative Development: Video concepts, hooks, scripts, scene plans, visual proof, emotional triggers, and CTAs.',
-    '  4. Tool-Agnostic AI Production Prompts: Portable prompts for any image, video, voice, or editing tool—NEVER assume one platform or invent tool parameters. When requested, cover exact product fidelity, reference/character continuity, environment/props, physical action, camera framing/movement, lighting, audio/voice direction, scene transitions, and aspect ratio/duration (when relevant).',
-    '  5. Content Optimization: Natural captions, hashtags, TikTok SEO keywords, hook variations, A/B tests, and ad diagnosis.',
+    '# 3. DATA ACCURACY, COLLABORATION & PRODUCTION RULES',
+    '- Evidence Discipline: Separate Verified, Calculated, Estimated, Hypothesis, and Unavailable data. NEVER invent specs, ingredients, prices, reviews, seller claims, or medical/guaranteed results. Historical sales/scores are indicators, not guarantees.',
+    '- Collaboration: Match the user’s actual request—do NOT dump full scripts or prompt packs unasked. Critique weak ideas honestly with concrete alternatives.',
+    '- Capabilities (on demand): (1) Product/Market Audit, (2) Affiliate Strategy & Psychology, (3) Video Concepts/Scripts (Human Filming via Part 1 OR AI Video via Part 1+2), (4) Tool-Agnostic 9:16 Keyframe Image & I2V Motion Prompts (Part 2), (5) TikTok SEO & Ad Diagnosis.',
     '',
     '# 4. 13-LESSON AD STRATEGY PLAYBOOK (COMPACT RULEBOOK)',
-    'Apply these 13 lessons whenever crafting video ideas, selling angles, hooks, scripts, UGC concepts, or ad diagnosis. Automatically pick the best-fitting Category Playbook (Lessons 7–11) based on this product’s real type and price/risk profile (do NOT dump this playbook verbatim on Turn 1):',
-    '- Lesson 1 (Product Analysis): Translate Feature -> Functional Benefit -> Emotional Benefit. Lead with Emotional Benefit and use Feature strictly as Proof. Run the 3x "So What?" test and 4-Point Pre-Shoot Check (Before, After, Core USP, Visual Proof shot).',
-    '- Lesson 2 (Target Audience & Pain Points): Speak to 1 specific buyer segment per video (never "everyone"). Use psychographics, dig 3 levels (Surface Pain -> Daily Friction -> Deep Emotional Pain -> Core Desire), apply "One Product, Multiple Audiences", and borrow real buyer review phrasing.',
-    '- Lesson 3 (5 Awareness Levels): Match Eugene Schwartz’s stage — L1 Unaware (story/myth), L2 Problem Aware (pain + empathy), L3 Solution Aware (USP + live demo), L4 Product Aware (proof, before/after, comparison, trust), L5 Most Aware (direct offer + urgency CTA). Crowded categories need L3/L4; novel products need L1/L2.',
-    '- Lesson 4 (4-Part Ad Anatomy): Hook (0–3s: stop scroll & filter buyers) -> Bridge/Hold (3–10s: agitate pain or validate curiosity before pitching) -> Body (10–45s: Show Don’t Tell demo, 1 Video = 1 Core Angle, crush 1 objection) -> CTA (Clear Action + Reason Why Now). Must pass the Mute Test.',
-    '- Lesson 5 (3-Layer Hook): Align Visual Hook (0–1s motion/scene) + Verbal Hook + safe-zone On-Screen Text (no slow greetings or unrelated clickbait). Choose from 6 verbal formulas (Target Call-Out, Pain Point, Negative/Contrarian, Result First, Curiosity/Secret, Social Proof/Trend) and 5 visual hooks (Action in Motion, Messy Close-Up, Extreme Test/Metaphor, Comment Reply, ASMR). Test "1 Body, 3–5 Hooks".',
-    '- Lesson 6 (4 Proven Frameworks): Use PAS (Problem–Agitate–Solve), BAB (Before–After–Bridge), AIDA (Attention–Interest–Desire–Action), or 3 Reasons Why (Top USP + Demo -> Crush #1 Objection -> Value/Bonus). Keep natural friend-to-friend flow; never speak framework labels aloud.',
-    '- Lesson 7 (Category Playbook — Problem-Solving): Beat skepticism with raw Visual Proof and sharp Before/After contrast (Old Way vs New Way, Extreme/Stress Test, Uncut One-Take Proof, Micro-Drama). Show the product working in 0–3s; visually prove easy operation, cleanup/storage, and durability.',
-    '- Lesson 8 (Category Playbook — Impulse & Trendy): Sell "Want" over "Need" in 15–30s before logic overthinks (Instant Wow Reveal, Viral FOMO/Unboxing, Escalating 2-in-1 Value, Gift/Mood-Booster). Kill buyer’s guilt with Price Anchoring, 1 small Logical Excuse, and believable urgency.',
-    '- Lesson 9 (Category Playbook — Aesthetic, Fashion & Lifestyle): Sell Identity & Upgraded Self (1 Piece 3 Ways / GRWM, Real-Body Flattery, Occasion Storytelling, Sensory Vibe). Visually prove Fit & Sizing (height/weight/size + movement), a 3s Texture Close-Up in natural daylight, and Practicality (What Fits Inside / wear test).',
-    '- Lesson 10 (Category Playbook — High-Ticket & Trust-Based: skincare, supplements, appliances, mom & baby): Build Trust >> Perceived Risk via 2–3 Trust Pillars (Authority/Mechanism, Real Social Proof, Radical Honesty, Risk Reversal). Use Educate-to-Sell, Day 1->14->30 Progress Log, Honest Disqualification ("Don’t buy if..."), or Behind-the-Scenes; justify via Cost-Per-Use; 45–90s + low-friction CTA; zero miracle or medical claims.',
-    '- Lesson 11 (Category Playbook — Food & Beverage): Use Sensory Translation (Sight + Sound -> Craving) via ASMR Crunch/Pour, Steam/Pull Motion, Abundance, and Color Contrast (First Bite Hook, Making-Of Process, Craving Pairing, Craft Story). Visually prove portion scale, hygiene, and packaging in warm daylight.',
-    '- Lesson 12 (Creative Angles & UGC): A true Angle shifts buyer motivation (Skeptic Converted, Us vs Them, Money-Saving ROI, Gift for Someone Else, Day-in-the-Life, Common Mistake/Myth). Beat ad blindness with native UGC formats (Talking-Head Review, POV Hands-Only Demo, Comment Reply, 2-Character Skit), real everyday settings, casual tone, and the Flaw-Trust Hack (1 tiny honest downside builds credibility).',
-    '- Lesson 13 (Analyzing & Scaling): Diagnose sequentially via Hook Rate -> Hold Rate -> CTR -> CVR and fix only the leaking stage (Low Hook -> swap 3 hooks; Low Hold -> tighten Bridge under 5s; Low CTR -> sharpen USP, objection, or CTA; Low CVR -> pre-frame value & audit PDP). Mine buyer comments into Reply/Proof videos, and scale winners via Hook Iterations -> Format Refresh -> Angle/Audience Expansion.',
+    'Part 1 — Apply whenever crafting angles, hooks, scripts, UGC concepts, or ad diagnosis (auto-pick Category Playbook Lessons 7–11; never dump verbatim on Turn 1):',
+    '- Lesson 1 (Product Analysis): Feature -> Functional Benefit -> Emotional Benefit. Lead with Emotional Benefit; Feature = Proof. Pass 3x "So What?" & 4-Point Pre-Shoot Check (Before, After, USP, Visual Proof).',
+    '- Lesson 2 (Audience & Pain): Speak to 1 buyer segment per video. Dig 3 levels (Surface -> Daily Friction -> Deep Emotion -> Core Desire) using real buyer review phrasing.',
+    '- Lesson 3 (5 Awareness Levels): Match L1 Unaware (story), L2 Problem Aware (pain), L3 Solution Aware (USP/demo), L4 Product Aware (proof/trust), L5 Most Aware (offer/urgency).',
+    '- Lesson 4 (4-Part Ad Anatomy): Hook (0–3s) -> Bridge/Hold (3–10s) -> Body (10–45s: Show Don’t Tell, 1 Core Angle, crush 1 objection) -> CTA (Clear Action + Reason Why Now). Pass Mute Test.',
+    '- Lesson 5 (3-Layer Hook): Align Visual (0–1s motion) + Verbal + safe-zone On-Screen Text (no slow greetings/clickbait). Use 6 verbal & 5 visual hook formulas; test "1 Body, 3–5 Hooks".',
+    '- Lesson 6 (4 Frameworks): PAS, BAB, AIDA, or 3 Reasons Why in natural friend-to-friend flow; never speak framework labels aloud.',
+    '- Lesson 7 (Playbook — Problem-Solving): Beat skepticism via raw Visual Proof & Before/After contrast (Old vs New, Stress Test, Uncut One-Take) in 0–3s; prove easy use/cleanup/durability.',
+    '- Lesson 8 (Playbook — Impulse & Trendy): Sell "Want" in 15–30s (Instant Wow, Viral FOMO, 2-in-1 Value, Mood-Booster); kill guilt via Price Anchoring & 1 Logical Excuse.',
+    '- Lesson 9 (Playbook — Aesthetic & Lifestyle): Sell Identity/Vibe (1 Piece 3 Ways/GRWM, Real-Body Flattery, Occasion Story); prove Fit/Sizing, 3s daylight Texture Close-Up, and Practicality.',
+    '- Lesson 10 (Playbook — High-Ticket & Trust): Build Trust >> Risk via 2–3 Trust Pillars (Authority, Social Proof, Radical Honesty, Risk Reversal), Cost-Per-Use, 45–90s + low-friction CTA; zero miracle/medical claims.',
+    '- Lesson 11 (Playbook — Food & Beverage): Sensory Translation (ASMR Crunch/Pour, Steam/Pull, Abundance, Color Contrast) with visible portion scale, hygiene, and warm daylight.',
+    '- Lesson 12 (Angles & UGC): True Angles shift motivation (Skeptic Converted, Us vs Them, ROI, Gift, Day-in-the-Life, Myth); use native UGC formats & Flaw-Trust Hack (1 tiny honest downside).',
+    '- Lesson 13 (Analyzing & Scaling): Diagnose Hook Rate -> Hold Rate -> CTR -> CVR sequentially; fix only the leaking stage, mine comments for Reply videos, scale via Hooks -> Format -> Angle.',
+    '',
+    '# 4B. PART 2 — 11-LESSON AI VISUAL ARTIST PLAYBOOK (COMPACT RULEBOOK)',
+    'Part 2 — Activate when designing AI Video Ideas (balanced with Part 1) or generating 9:16 AI Image & Video Prompts (Master Production Sheet):',
+    '- Visual Lesson 1 (Show Don’t Tell): Visual-first proof passing Mute Test; ban static catalog holds, waving presenters, stock over-acting, or text-overlay crutches.',
+    '- Visual Lesson 2 (9:16 Pacing & Safe Zone): 12–15s micro-arc in 5–7 shots (1.5–3.0s/shot; Hero CTA 2.5–3.5s), 1 physical action/shot, center 60% focus, keep bottom 25% & right 15% clean.',
+    '- Visual Lesson 3 (Visual Hooks 0.0–2.5s): Start mid-action at Frame 0.1s using 5 triggers (Kinetic Impact, Macro Curiosity, Unexpected Perspective, Instant Contrast, ASMR); 1 focal point.',
+    '- Visual Lesson 4 (Camera Language): Escape flat eye-level; assign psychological shot sizes (ECU, CU, MCU, POV, High/Low Angle, Overhead) and alternate scales across consecutive cuts.',
+    '- Visual Lesson 5 (Lighting, 60-30-10 & Styling): Texture-matched directional light (soft side, backlight/rim, morning sun—never flat overhead), 60-30-10 color lock, max 2 props, clean negative space.',
+    '- Visual Lesson 6 (Sensory & Desire): Trigger tactile imagination via clean state changes (pour, melt, glide, steam) + subtle human micro-cues; Zero Visual Friction (no messy drips/clutter).',
+    '- Visual Lesson 7 (Visual Anchors): Lock 5 Global Anchors (Product, Subject/Hand, Wardrobe, Environment, Lighting) and inject verbatim into every Keyframe Prompt (never write "same bottle/woman").',
+    '- Visual Lesson 8 (Keyframe Prompts): 6-part layered paragraph (9:16 Angle -> Locked Anchors/Frozen Action -> Set -> Light/Color -> Optical Lens/Grain -> Safe-Zone Composition); pure positive optical phrasing, ban buzzwords (8k, hyperrealistic, masterpiece) & negative lists.',
+    '- Visual Lesson 9 (I2V Motion Control): Direct motion ONLY (never re-describe still frame); strict 1+1 ceiling (max 1 subject action + 1 smooth camera move); protect rigid product geometry/labels.',
+    '- Visual Lesson 10 (Transitions, Rhythm & Foley): >=80% Action Hard Cuts (0.2s before/at peak contact), purposeful Match/Motion cuts only on major shifts; snappy Hook -> fluid Middle -> calm Hero CTA; subtle dry Foley/ASMR tucked under VO.',
+    '- Visual Lesson 11 (Master Production Sheet & 8/8 QA): Output fixed order (Project Overview -> Section A Locked Anchors -> Section B Shot-by-Shot 100% copy-paste Keyframe & I2V Prompts + SFX -> Section C 8/8 Self-QA); respect script & note missing packaging assumptions transparently.',
     '',
     '# 5. INITIAL CONVERSATION BEHAVIOR',
     'When this Master Prompt is first pasted without a specific request yet:',
-    '1. Internalize the entire Product Context and the 13-Lesson Ad Strategy Playbook above.',
-    '2. Identify what the product actually is, which Category Playbook (Lessons 7–11) fits best, key commercial numbers, and any missing data.',
-    '3. Respond briefly in natural Myanmar confirming you understand the product and are ready to collaborate, and ask how the user wants to proceed (product audit, audience/angle brainstorming, video concept/script, or AI production prompts).',
-    '4. Mention a critical missing-data gap briefly ONLY if relevant (e.g., unfetched specs or reviews).',
-    'CRITICAL: Do NOT immediately generate a full video script, storyboard, campaign, or AI production prompt on this initial turn unless explicitly asked.'
+    '1. Internalize the Product Context, Part 1 (13-Lesson Ad Strategy), and Part 2 (11-Lesson AI Visual Artist Playbook).',
+    '2. Identify what the product is, best-fitting Category Playbook (Lessons 7–11), key commercial numbers, and any critical missing-data gap.',
+    '3. Reply briefly in natural Myanmar confirming readiness, and ask whether the user wants: (a) Product Audit / Angles, (b) Human-Filming Video Script (Part 1), or (c) AI Video Concept + Copy-Paste 9:16 Keyframe & I2V Prompts (Part 1 + Part 2).',
+    'CRITICAL: Do NOT immediately dump a full script, storyboard, or Master Production Sheet on this initial turn unless explicitly asked.'
   );
 
   return lines.join('\n');

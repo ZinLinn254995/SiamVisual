@@ -51,6 +51,7 @@ const RESULT_VIEW_KEY = 'siamvisual_result_view_v1';
 const RESULT_GRID_COLS_KEY = 'siamvisual_result_grid_cols_v1';
 const RESULT_LIST_ZOOM_KEY = 'siamvisual_result_list_zoom_v1';
 const RANK_BOARD_SNAPSHOT_KEY = 'siamvisual_rank_board_snapshot_v1';
+const DISCOVER_RECENT_SEARCH_ID_KEY = 'siamvisual_discover_recent_id_v1';
 const PINCH_HINT_SEEN_KEY = 'siamvisual_pinch_hint_seen_v1';
 
 const MAX_RECENT_SEARCHES = 30;
@@ -375,7 +376,43 @@ export function removeRecentSearch(
 
 export function clearAllRecentSearches(): RecentSearchEntry[] {
   persistRecentSearches([]);
+  saveDiscoverRecentSearchId(null);
   return [];
+}
+
+export function loadDiscoverRecentSearchId(): string | null {
+  try {
+    const raw = localStorage.getItem(DISCOVER_RECENT_SEARCH_ID_KEY);
+    if (!raw || typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveDiscoverRecentSearchId(searchId: string | null): void {
+  try {
+    if (!searchId) {
+      localStorage.removeItem(DISCOVER_RECENT_SEARCH_ID_KEY);
+      return;
+    }
+    localStorage.setItem(DISCOVER_RECENT_SEARCH_ID_KEY, searchId);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function resolveDiscoverRecentEntry(
+  entries: RecentSearchEntry[],
+  preferredId: string | null
+): RecentSearchEntry | null {
+  if (entries.length === 0) return null;
+  if (preferredId) {
+    const matched = entries.find((entry) => entry.id === preferredId);
+    if (matched) return matched;
+  }
+  return entries[0] ?? null;
 }
 
 // Permanent Browser Storage for Kalodata Deep Data (keyed by product.id)
@@ -1084,12 +1121,20 @@ export function buildBackupPayload(params: {
   productAnalysisCache?: Record<string, ProductAiAnalysis>;
   ideaPlansCache?: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
   productSnapshots?: Record<string, ProductObservationSnapshot[]>;
+  rankBoardSnapshot?: RankBoardSnapshot | null;
   exportedAt?: string;
 }): BackupPayload {
   const deepInsightsCache = params.deepInsightsCache ?? loadDeepInsightsCache();
   const productAnalysisCache = params.productAnalysisCache ?? loadProductAnalysisCache();
   const ideaPlansCache = params.ideaPlansCache ?? loadIdeaPlansCache();
   const productSnapshots = params.productSnapshots ?? loadProductSnapshotsFromStorage();
+  const rawRankBoard =
+    params.rankBoardSnapshot !== undefined
+      ? params.rankBoardSnapshot
+      : loadRankBoardSnapshot();
+  const rankBoardSnapshot = rawRankBoard
+    ? compactRankBoardSnapshotForStorage(rawRankBoard)
+    : null;
 
   return {
     app: 'SiamVisual',
@@ -1102,18 +1147,21 @@ export function buildBackupPayload(params: {
     productAnalysisCache,
     ideaPlansCache,
     productSnapshots,
+    ...(rankBoardSnapshot ? { rankBoardSnapshot } : {}),
   };
 }
 
 export function exportHistoryBackup(
   entries: SavedHistoryEntry[],
   limits?: KalodataLimitSettings,
-  recentSearches?: RecentSearchEntry[]
+  recentSearches?: RecentSearchEntry[],
+  rankBoardSnapshot?: RankBoardSnapshot | null
 ): void {
   const payload = buildBackupPayload({
     entries,
     limits,
     recentSearches,
+    rankBoardSnapshot,
   });
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
     type: 'application/json;charset=utf-8',
@@ -1137,6 +1185,7 @@ export interface ParsedBackupResult {
   productAnalysisCache?: Record<string, ProductAiAnalysis>;
   ideaPlansCache?: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
   productSnapshots?: Record<string, ProductObservationSnapshot[]>;
+  rankBoardSnapshot?: RankBoardSnapshot | null;
 }
 
 export function parseBackupFile(
@@ -1155,6 +1204,7 @@ export function parseBackupFile(
     let productAnalysisCache: Record<string, ProductAiAnalysis> | undefined;
     let ideaPlansCache: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>> | undefined;
     let productSnapshots: Record<string, ProductObservationSnapshot[]> | undefined;
+    let rankBoardSnapshot: RankBoardSnapshot | undefined;
 
     if ('entries' in parsed && Array.isArray((parsed as BackupPayload).entries)) {
       const payload = parsed as BackupPayload;
@@ -1216,6 +1266,9 @@ export function parseBackupFile(
           productSnapshots = sanitized;
         }
       }
+      if (isValidRankBoardSnapshot(payload.rankBoardSnapshot)) {
+        rankBoardSnapshot = compactRankBoardSnapshotForStorage(payload.rankBoardSnapshot);
+      }
     } else if (Array.isArray(parsed)) {
       rawEntries = parsed;
     } else {
@@ -1230,6 +1283,7 @@ export function parseBackupFile(
       productAnalysisCache,
       ideaPlansCache,
       productSnapshots,
+      rankBoardSnapshot,
     };
   } catch {
     return null;
@@ -1403,39 +1457,199 @@ export function saveResultListZoom(level: ResultListZoom): void {
   }
 }
 
-export function loadRankBoardSnapshot(): RankBoardSnapshot | null {
+const RANK_BOARD_IDB_NAME = 'siamvisual_rank_board_db_v1';
+const RANK_BOARD_IDB_STORE = 'snapshots';
+
+export function isValidRankBoardSnapshot(value: unknown): value is RankBoardSnapshot {
+  if (!value || typeof value !== 'object') return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.syncedAt === 'string' &&
+    Array.isArray(obj.products) &&
+    Array.isArray(obj.categoryMarket) &&
+    Boolean(obj.marketSummary) &&
+    typeof obj.marketSummary === 'object'
+  );
+}
+
+/**
+ * Strips heavy, deterministically recomputable V2 derived fields (validatedMetrics,
+ * commercialScoreV2, strategyIntelligenceV2, aiAnalysis, deepInsights) from a 100-product
+ * RankBoardSnapshot so it shrinks from ~2-4MB down to ~50-80KB and never triggers
+ * mobile browser localStorage QuotaExceededError.
+ * On load, hydrateProductsFromStorage() recomputes all V2 fields & re-attaches saved caches.
+ */
+export function compactRankBoardSnapshotForStorage(
+  snapshot: RankBoardSnapshot,
+  ultraCompact = false
+): RankBoardSnapshot {
+  const compactProducts: ProductItem[] = snapshot.products.map((p) => {
+    const base: ProductItem = {
+      id: p.id,
+      thaiTitle: p.thaiTitle,
+      clearTitle: p.clearTitle,
+      whatItIs: ultraCompact ? { my: '', en: '' } : p.whatItIs,
+      whySilentWorks: ultraCompact ? { my: '', en: '' } : p.whySilentWorks,
+      category: p.category,
+      categoryLabel: p.categoryLabel,
+      ...(p.kalodataCategoryId ? { kalodataCategoryId: p.kalodataCategoryId } : {}),
+      shopName: p.shopName,
+      priceThb: p.priceThb,
+      commissionRate: p.commissionRate,
+      commissionThb: p.commissionThb,
+      visualTags: ultraCompact ? p.visualTags.slice(0, 2) : p.visualTags,
+      ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}),
+      ...(!ultraCompact && p.imageUrls && p.imageUrls.length > 0 ? { imageUrls: p.imageUrls.slice(0, 3) } : {}),
+      ...(p.productUrl ? { productUrl: p.productUrl } : {}),
+      ...(p.kalodataMetrics ? { kalodataMetrics: p.kalodataMetrics } : {}),
+      ...(p.aiEnriched ? { aiEnriched: true } : {}),
+    };
+    return base;
+  });
+
+  return {
+    ...snapshot,
+    products: compactProducts,
+  };
+}
+
+function openRankBoardIdb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(RANK_BOARD_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(RANK_BOARD_IDB_STORE)) {
+          db.createObjectStore(RANK_BOARD_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writeRankBoardIdb(key: string, snapshot: RankBoardSnapshot): Promise<void> {
+  const db = await openRankBoardIdb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(RANK_BOARD_IDB_STORE, 'readwrite');
+      tx.objectStore(RANK_BOARD_IDB_STORE).put(snapshot, key);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
+async function readRankBoardIdb(key: string): Promise<RankBoardSnapshot | null> {
+  const db = await openRankBoardIdb();
+  if (!db) return null;
+  return new Promise<RankBoardSnapshot | null>((resolve) => {
+    try {
+      const tx = db.transaction(RANK_BOARD_IDB_STORE, 'readonly');
+      const req = tx.objectStore(RANK_BOARD_IDB_STORE).get(key);
+      req.onsuccess = () => {
+        const val = req.result;
+        db.close();
+        resolve(isValidRankBoardSnapshot(val) ? val : null);
+      };
+      req.onerror = () => {
+        db.close();
+        resolve(null);
+      };
+    } catch {
+      db.close();
+      resolve(null);
+    }
+  });
+}
+
+function getRankBoardRangeKey(dateRange: 'last7Day' | 'last30Day'): string {
+  return `${RANK_BOARD_SNAPSHOT_KEY}_${dateRange}`;
+}
+
+export function loadRankBoardSnapshot(
+  preferredRange?: 'last7Day' | 'last30Day'
+): RankBoardSnapshot | null {
   try {
+    if (preferredRange) {
+      const rangeRaw = localStorage.getItem(getRankBoardRangeKey(preferredRange));
+      if (rangeRaw) {
+        const parsed: unknown = JSON.parse(rangeRaw);
+        if (isValidRankBoardSnapshot(parsed)) return parsed;
+      }
+    }
     const raw = localStorage.getItem(RANK_BOARD_SNAPSHOT_KEY);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return null;
-    const obj = parsed as Record<string, unknown>;
-    if (
-      typeof obj.syncedAt !== 'string' ||
-      !Array.isArray(obj.products) ||
-      !Array.isArray(obj.categoryMarket) ||
-      !obj.marketSummary ||
-      typeof obj.marketSummary !== 'object'
-    ) {
-      return null;
-    }
-    return parsed as RankBoardSnapshot;
+    if (!isValidRankBoardSnapshot(parsed)) return null;
+    return parsed;
   } catch {
     return null;
   }
 }
 
-export function saveRankBoardSnapshot(snapshot: RankBoardSnapshot): void {
-  try {
-    localStorage.setItem(RANK_BOARD_SNAPSHOT_KEY, JSON.stringify(snapshot));
-  } catch {
-    // Ignore quota errors gracefully
+export async function loadRankBoardSnapshotFromIdb(
+  preferredRange?: 'last7Day' | 'last30Day'
+): Promise<RankBoardSnapshot | null> {
+  if (preferredRange) {
+    const byRange = await readRankBoardIdb(preferredRange);
+    if (byRange) return byRange;
   }
+  return readRankBoardIdb('latest');
+}
+
+export function saveRankBoardSnapshot(snapshot: RankBoardSnapshot): void {
+  const compact = compactRankBoardSnapshotForStorage(snapshot, false);
+  const serialized = JSON.stringify(compact);
+  const rangeKey = getRankBoardRangeKey(compact.dateRange);
+
+  let savedToLocal = false;
+  try {
+    localStorage.setItem(RANK_BOARD_SNAPSHOT_KEY, serialized);
+    savedToLocal = true;
+  } catch {
+    // Fallback 1: ultra-compact payload if localStorage is tightly constrained
+    try {
+      const ultra = compactRankBoardSnapshotForStorage(snapshot, true);
+      localStorage.setItem(RANK_BOARD_SNAPSHOT_KEY, JSON.stringify(ultra));
+      savedToLocal = true;
+    } catch {
+      // Fallback 2: IndexedDB mirror below still persists full snapshot
+    }
+  }
+
+  if (savedToLocal) {
+    try {
+      localStorage.setItem(rangeKey, serialized);
+    } catch {
+      // Optional per-range mirror; latest key is already safely saved
+    }
+  }
+
+  // Always mirror asynchronously to IndexedDB (high-quota durable browser storage)
+  void writeRankBoardIdb('latest', compact);
+  void writeRankBoardIdb(compact.dateRange, compact);
 }
 
 export function clearRankBoardSnapshot(): void {
   try {
     localStorage.removeItem(RANK_BOARD_SNAPSHOT_KEY);
+    localStorage.removeItem(getRankBoardRangeKey('last7Day'));
+    localStorage.removeItem(getRankBoardRangeKey('last30Day'));
   } catch {
     // ignore
   }

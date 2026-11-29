@@ -2,15 +2,14 @@ import type { RefObject } from 'react';
 import { BarChart3, Bookmark, CheckCircle2, Clock, Compass, KeyRound, Moon, Sun } from 'lucide-react';
 import type { Translations } from '../i18n';
 import type { KalodataLimitSettings, KalodataStatus, Language, Theme } from '../types';
-import { LanguageSwitch } from './LanguageSwitch';
 
 export type ActiveTab = 'discover' | 'rank_board' | 'search_history' | 'studio' | 'history';
 
 interface TopBarProps {
   activeTab: ActiveTab;
   onNavigate: (tab: 'discover' | 'rank_board' | 'search_history' | 'history') => void;
-  language: Language;
-  onToggleLanguage: () => void;
+  language?: Language;
+  onToggleLanguage?: () => void;
   theme: Theme;
   onToggleTheme: () => void;
   searchHistoryCount: number;
@@ -36,8 +35,6 @@ function formatCompactCredits(n: number): string {
 export function TopBar({
   activeTab,
   onNavigate,
-  language,
-  onToggleLanguage,
   theme,
   onToggleTheme,
   searchHistoryCount,
@@ -202,8 +199,6 @@ export function TopBar({
               </>
             )}
           </button>
-
-          <LanguageSwitch language={language} onToggle={onToggleLanguage} />
 
           <button
             type="button"

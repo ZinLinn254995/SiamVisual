@@ -3,15 +3,23 @@ import {
   Bookmark,
   BookmarkCheck,
   Check,
+  Clapperboard,
   Copy,
   Loader2,
   RefreshCw,
   Sparkles,
   Trash2,
+  Video,
   X,
 } from 'lucide-react';
 import type { Translations } from '../i18n';
-import type { DeepVideoIdeaBlueprint, Language } from '../types';
+import type {
+  DeepVideoIdeaBlueprint,
+  Language,
+  VideoProductionMode,
+  VisualReferenceImageMode,
+} from '../types';
+import { VisualProductionSheetPanel } from './VisualProductionSheetPanel';
 
 export function buildDeepIdeaCopyText(
   idea: DeepVideoIdeaBlueprint,
@@ -21,7 +29,10 @@ export function buildDeepIdeaCopyText(
 ): string {
   const vi = t.studio.videoIdeas;
   const bp = idea.blueprint;
+  const modeTag =
+    idea.productionMode === 'ai_production' ? vi.modeAiTag : vi.modeHumanTag;
   const metaParts = [
+    modeTag,
     idea.creativeAngle[language],
     idea.targetMyanmarAudience[language],
     vi.frameworks[idea.framework],
@@ -77,11 +88,20 @@ interface VideoIdeasSectionProps {
   savedIdeas: DeepVideoIdeaBlueprint[];
   isAnalyzingProduct: boolean;
   analysisError: string | null;
+  isGeneratingVisualPrompts?: boolean;
+  visualPromptsError?: string | null;
   isOffline: boolean;
   language: Language;
   copiedKey: string | null;
   t: Translations;
-  onAnalyzeProduct: (userHint?: string) => Promise<void>;
+  onAnalyzeProduct: (
+    userHint?: string,
+    productionMode?: VideoProductionMode
+  ) => Promise<void>;
+  onGenerateVisualPrompts?: (
+    idea: DeepVideoIdeaBlueprint,
+    options?: { referenceImageMode?: VisualReferenceImageMode; userHint?: string }
+  ) => Promise<void>;
   onToggleSaveIdea?: (idea: DeepVideoIdeaBlueprint) => void;
   onDeleteSavedIdea?: (ideaId: string) => void;
   onCopyText: (key: string, text: string) => void;
@@ -96,16 +116,22 @@ export function VideoIdeasSection({
   savedIdeas,
   isAnalyzingProduct,
   analysisError,
+  isGeneratingVisualPrompts = false,
+  visualPromptsError = null,
   isOffline,
   language,
   copiedKey,
   t,
   onAnalyzeProduct,
+  onGenerateVisualPrompts,
   onToggleSaveIdea,
   onDeleteSavedIdea,
   onCopyText,
 }: VideoIdeasSectionProps) {
   const [selectedIdeaId, setSelectedIdeaId] = useState<string | null>(null);
+  const [productionMode, setProductionMode] = useState<VideoProductionMode>(
+    () => currentIdea?.productionMode ?? 'human_filming'
+  );
   const [ideaHint, setIdeaHint] = useState('');
   const hintTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -131,9 +157,10 @@ export function VideoIdeasSection({
     el.style.overflowY = contentHeight > MAX_HINT_HEIGHT_PX ? 'auto' : 'hidden';
   }, []);
 
-  // Reset hint when switching to a different product
+  // Reset hint and sync mode when switching to a different product
   useEffect(() => {
     setIdeaHint('');
+    setProductionMode(currentIdea?.productionMode ?? 'human_filming');
   }, [productTitle]);
 
   // Keep textarea height synced to line count (1-line default, capped at MAX_HINT_HEIGHT_PX)
@@ -150,10 +177,13 @@ export function VideoIdeasSection({
   // Whenever a brand-new idea is generated, jump back to display it immediately
   useEffect(() => {
     setSelectedIdeaId(null);
+    if (currentIdea?.productionMode) {
+      setProductionMode(currentIdea.productionMode);
+    }
   }, [currentIdea?.id]);
 
   const triggerGenerateWithHint = () => {
-    void onAnalyzeProduct(ideaHint);
+    void onAnalyzeProduct(ideaHint, productionMode);
   };
 
   const activeIdea: DeepVideoIdeaBlueprint | null =
@@ -173,6 +203,7 @@ export function VideoIdeasSection({
 
   const metaParts = activeIdea
     ? [
+        activeIdea.productionMode === 'ai_production' ? vi.modeAiTag : vi.modeHumanTag,
         activeIdea.creativeAngle[language],
         activeIdea.targetMyanmarAudience[language],
         vi.frameworks[activeIdea.framework],
@@ -243,6 +274,78 @@ export function VideoIdeasSection({
           )}
         </div>
 
+        {/* Step 1: Choose Production Mode (Human Filming vs AI Video Creation) */}
+        <div className="space-y-1.5">
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            {vi.productionModeLabel}
+          </p>
+          <div
+            role="radiogroup"
+            aria-label={vi.productionModeLabel}
+            className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={productionMode === 'human_filming'}
+              data-testid="production-mode-human"
+              disabled={isAnalyzingProduct}
+              onClick={() => setProductionMode('human_filming')}
+              className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-60 flex items-start gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                productionMode === 'human_filming'
+                  ? 'border-teal-600 dark:border-teal-400 bg-teal-50/55 dark:bg-teal-950/35'
+                  : 'border-slate-200 dark:border-slate-700/90 bg-white dark:bg-[#131B24] hover:border-slate-300 dark:hover:border-slate-600'
+              }`}
+            >
+              <Video
+                className={`w-4 h-4 mt-0.5 shrink-0 ${
+                  productionMode === 'human_filming'
+                    ? 'text-teal-600 dark:text-teal-400'
+                    : 'text-slate-400 dark:text-slate-500'
+                }`}
+              />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                  {vi.modeHumanLabel}
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                  {vi.modeHumanSub}
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              aria-checked={productionMode === 'ai_production'}
+              data-testid="production-mode-ai"
+              disabled={isAnalyzingProduct}
+              onClick={() => setProductionMode('ai_production')}
+              className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-60 flex items-start gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                productionMode === 'ai_production'
+                  ? 'border-teal-600 dark:border-teal-400 bg-teal-50/55 dark:bg-teal-950/35'
+                  : 'border-slate-200 dark:border-slate-700/90 bg-white dark:bg-[#131B24] hover:border-slate-300 dark:hover:border-slate-600'
+              }`}
+            >
+              <Clapperboard
+                className={`w-4 h-4 mt-0.5 shrink-0 ${
+                  productionMode === 'ai_production'
+                    ? 'text-teal-600 dark:text-teal-400'
+                    : 'text-slate-400 dark:text-slate-500'
+                }`}
+              />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                  {vi.modeAiLabel}
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                  {vi.modeAiSub}
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+
         {/* Auto-growing 1-line Hint Textbox + Generate / Try Another CTA */}
         <div className="flex flex-col sm:flex-row sm:items-end gap-2">
           <div className="relative flex-1 min-w-0">
@@ -259,7 +362,9 @@ export function VideoIdeasSection({
                   triggerGenerateWithHint();
                 }
               }}
-              placeholder={vi.hintPlaceholder}
+              placeholder={
+                productionMode === 'ai_production' ? vi.aiHintPlaceholder : vi.hintPlaceholder
+              }
               aria-label={vi.hintAriaLabel}
               maxLength={800}
               className={`block w-full min-h-[38px] max-h-[132px] resize-none overflow-y-auto no-scrollbar rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 pl-3 ${
@@ -448,6 +553,7 @@ export function VideoIdeasSection({
       {!isAnalyzingProduct && activeIdea && (
         <article
           data-testid="deep-video-idea-blueprint"
+          lang={language === 'my' ? 'my' : 'en'}
           className="border-t border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/90"
         >
           {/* Idea Title & Inline Metadata Strip */}
@@ -652,6 +758,21 @@ export function VideoIdeasSection({
               {activeIdea.blueprint.productionAndTesting[language]}
             </p>
           </div>
+
+          {/* 07. AI Image & Video Prompt Generator (Part 2 · Lesson 11 Master Production Sheet) */}
+          <VisualProductionSheetPanel
+            key={activeIdea.id}
+            idea={activeIdea}
+            productTitle={productTitle}
+            isGeneratingVisualPrompts={isGeneratingVisualPrompts}
+            visualPromptsError={visualPromptsError}
+            isOffline={isOffline}
+            language={language}
+            copiedKey={copiedKey}
+            t={t}
+            onGenerateVisualPrompts={onGenerateVisualPrompts}
+            onCopyText={onCopyText}
+          />
         </article>
       )}
     </section>

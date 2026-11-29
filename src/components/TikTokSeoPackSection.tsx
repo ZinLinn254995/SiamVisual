@@ -380,6 +380,7 @@ export function TikTokSeoPackSection({
       {!isGeneratingSeoPack && seoPack && (
         <article
           data-testid="tiktok-seo-pack-blueprint"
+          lang={language === 'my' ? 'my' : 'en'}
           className="border-t border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/90"
         >
           {/* Winning Language & Strategy Rationale */}

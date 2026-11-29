@@ -172,6 +172,13 @@ export function ProductCard({
           )
       : product.categoryLabel.en || product.categoryLabel.my;
 
+  const is30dWindow =
+    metrics?.dateRange === 'last30Day' || validated?.dateRange === 'last30Day';
+  const formatPeriodLabel = (label: string) =>
+    is30dWindow
+      ? label.replace(/7d/g, '30d').replace(/၇ ရက်/g, '၃၀ ရက်').replace(/7 ရက်/g, '30 ရက်')
+      : label;
+
   const hasSalesVol =
     typeof metrics?.salesVolume7d === 'number' && Number.isFinite(metrics.salesVolume7d);
   const hasVideoRev =
@@ -387,7 +394,7 @@ export function ProductCard({
         <>
           <div className="min-w-0">
             <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-              {t.card.sales7d}
+              {formatPeriodLabel(t.card.sales7d)}
             </div>
             <div className="mt-0.5 text-xs sm:text-sm font-semibold font-mono-num tabular-nums text-slate-800 dark:text-slate-200 truncate select-text">
               {salesVolText}
@@ -396,7 +403,7 @@ export function ProductCard({
 
           <div className="min-w-0">
             <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-              {hasVideoRev ? t.card.videoRev7d : t.card.revenue7d}
+              {formatPeriodLabel(hasVideoRev ? t.card.videoRev7d : t.card.revenue7d)}
             </div>
             <div className="mt-0.5 text-xs sm:text-sm font-semibold font-mono-num tabular-nums text-slate-800 dark:text-slate-200 truncate select-text">
               {revenueText}

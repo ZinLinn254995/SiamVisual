@@ -233,11 +233,12 @@ test('Simplified SiamVisual views omit InfoTooltip clutter and retain primary co
     assert.ok(!studioIdeasHtml.includes(t.studio.analysisSubtitle));
     assert.ok(studioIdeasHtml.includes(t.studio.analysisBtn));
 
-    const studioPromptHtml = renderToStaticMarkup(
-      React.createElement(VideoStudioView, { ...studioProps, initialSubpage: 'prompt' })
+    const studioDataHtml = renderToStaticMarkup(
+      React.createElement(VideoStudioView, { ...studioProps, initialSubpage: 'data' })
     );
-    assert.ok(!studioPromptHtml.includes('role="tooltip"'));
-    assert.ok(studioPromptHtml.includes(t.studio.chatPrompt.copyBtn));
+    assert.ok(!studioDataHtml.includes('role="tooltip"'));
+    assert.ok(studioDataHtml.includes(t.studio.deepToggleTitle));
+    assert.ok(studioDataHtml.includes(t.studio.chatPrompt.copyBtn));
   }
 });
 

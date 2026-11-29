@@ -682,16 +682,12 @@ describe('Phase 5 — UI Migration & Product Intelligence V2 Release', () => {
     );
     assert.ok(!studioDataHtml.includes(TRANSLATIONS.en.v2.confidenceLabel));
     assert.ok(studioDataHtml.includes(TRANSLATIONS.en.studio.deepToggleTitle));
+    assert.ok(studioDataHtml.includes(TRANSLATIONS.en.studio.chatPrompt.copyBtn));
 
     const studioIdeasHtml = renderToStaticMarkup(
       React.createElement(VideoStudioView, { ...studioBaseProps, initialSubpage: 'ideas' })
     );
     assert.ok(studioIdeasHtml.includes(TRANSLATIONS.en.studio.analysisBtn));
-
-    const studioPromptHtml = renderToStaticMarkup(
-      React.createElement(VideoStudioView, { ...studioBaseProps, initialSubpage: 'prompt' })
-    );
-    assert.ok(studioPromptHtml.includes(TRANSLATIONS.en.studio.chatPrompt.copyBtn));
 
     const historyHtml = renderToStaticMarkup(
       React.createElement(HistoryView, {

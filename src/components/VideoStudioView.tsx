@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Circle,
   Copy,
   Database,
   ExternalLink,
@@ -12,7 +14,6 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { Translations } from '../i18n';
-import { translateCategoryNameToMyanmar } from '../lib/categoryTranslations';
 import { getKalodataProductUrl, getTikTokShopProductUrl } from '../lib/tiktokLink';
 import type {
   DeepVideoIdeaBlueprint,
@@ -25,6 +26,8 @@ import type {
   SeoLanguagePreference,
   VideoAdPlan,
   VideoIdeaIndex,
+  VideoProductionMode,
+  VisualReferenceImageMode,
 } from '../types';
 import { ensureProductV2Intelligence } from '../lib/productIntelligenceView.ts';
 import {
@@ -33,13 +36,14 @@ import {
 } from '../lib/searchScoreEngine.ts';
 import { AiChatPromptCard } from './AiChatPromptCard';
 import { BottomSheet } from './BottomSheet';
+import { LanguageSwitch } from './LanguageSwitch';
 import { ProductImageGallery } from './ProductImageGallery';
 import { ScoreRing } from './ScoreRing';
 import { TikTokSeoPackSection } from './TikTokSeoPackSection';
 import { VideoIdeasSection } from './VideoIdeasSection';
 import { useBackHistoryLayer } from '../lib/backHistory';
 
-export type StudioSubpage = 'data' | 'ideas' | 'seo' | 'prompt';
+export type StudioSubpage = 'data' | 'ideas' | 'seo';
 export type StudioIdeasTab = 'idea_0' | 'idea_1' | 'idea_2' | 'summary' | 'seo';
 export type StudioIdeaPlanSection = 'script' | 'prompts' | 'seo';
 
@@ -52,9 +56,11 @@ interface VideoStudioViewProps {
   isEnrichingProduct: boolean;
   isAnalyzingProduct: boolean;
   isGeneratingSeoPack?: boolean;
+  isGeneratingVisualPrompts?: boolean;
   enrichError: string | null;
   analysisError: string | null;
   seoPackError?: string | null;
+  visualPromptsError?: string | null;
   cameFromHistory: boolean;
   returnTab?: 'discover' | 'rank_board' | 'history';
   language: Language;
@@ -71,7 +77,14 @@ interface VideoStudioViewProps {
   onToggleSave: (product: ProductItem) => void;
   onGenerateIdeaPlan: (ideaIndex: VideoIdeaIndex, forceFresh: boolean) => void | Promise<void>;
   onFetchDeepInsights: (options: ProductEnrichOptions) => Promise<void>;
-  onAnalyzeProduct: (userHint?: string) => Promise<void>;
+  onAnalyzeProduct: (
+    userHint?: string,
+    productionMode?: VideoProductionMode
+  ) => Promise<void>;
+  onGenerateVisualPrompts?: (
+    idea: DeepVideoIdeaBlueprint,
+    options?: { referenceImageMode?: VisualReferenceImageMode; userHint?: string }
+  ) => Promise<void>;
   onGenerateSeoPack?: (options?: {
     languagePreference?: SeoLanguagePreference;
     userHint?: string;
@@ -79,6 +92,7 @@ interface VideoStudioViewProps {
   onToggleSaveIdea?: (idea: DeepVideoIdeaBlueprint) => void;
   onDeleteSavedIdea?: (ideaId: string) => void;
   onOpenScoreDetails: (product: ProductItem) => void;
+  onToggleAiLanguage?: () => void;
   onNotifyToast?: (text: string, tone?: 'neutral' | 'error') => void;
 }
 
@@ -115,9 +129,11 @@ export function VideoStudioView({
   isEnrichingProduct,
   isAnalyzingProduct,
   isGeneratingSeoPack = false,
+  isGeneratingVisualPrompts = false,
   enrichError,
   analysisError,
   seoPackError = null,
+  visualPromptsError = null,
   cameFromHistory,
   returnTab,
   language,
@@ -132,15 +148,33 @@ export function VideoStudioView({
   onToggleSave,
   onFetchDeepInsights,
   onAnalyzeProduct,
+  onGenerateVisualPrompts,
   onGenerateSeoPack,
   onToggleSaveIdea,
   onDeleteSavedIdea,
   onOpenScoreDetails,
+  onToggleAiLanguage,
   onNotifyToast,
 }: VideoStudioViewProps) {
+  const [localAiLanguage, setLocalAiLanguage] = useState<Language>(language);
+  const effectiveAiLanguage: Language = onToggleAiLanguage ? language : localAiLanguage;
+  const handleToggleAiLanguage = () => {
+    if (onToggleAiLanguage) {
+      onToggleAiLanguage();
+    } else {
+      setLocalAiLanguage((prev) => (prev === 'my' ? 'en' : 'my'));
+    }
+  };
+
+  useEffect(() => {
+    setLocalAiLanguage(language);
+  }, [language]);
+
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const tabBarSentinelRef = useRef<HTMLSpanElement | null>(null);
+  const tabBarRef = useRef<HTMLDivElement | null>(null);
 
   const deep = product.deepInsights;
   const metrics = product.kalodataMetrics;
@@ -162,6 +196,18 @@ export function VideoStudioView({
   const hasFetchedDetailsLayer = Boolean(hasSavedDetails || deep?.fetchedDetails);
   const hasFetchedSpecsLayer = Boolean(hasSavedSpecs || deep?.fetchedSpecs);
   const hasFetchedCommentsLayer = Boolean(hasSavedComments || deep?.fetchedComments);
+  const fetchedLayerCount =
+    Number(hasFetchedDetailsLayer) +
+    Number(hasFetchedSpecsLayer) +
+    Number(hasFetchedCommentsLayer);
+
+  const is30dMetrics =
+    metrics?.dateRange === 'last30Day' || product.validatedMetrics?.dateRange === 'last30Day';
+  const periodTag = is30dMetrics ? '30d' : '7d';
+  const formatPeriodLabel = (label: string) =>
+    is30dMetrics
+      ? label.replace(/7d/g, '30d').replace(/၇ ရက်/g, '၃၀ ရက်').replace(/7 ရက်/g, '30 ရက်')
+      : label;
 
   const hasSalesMetrics = Boolean(
     (typeof metrics?.salesVolume7d === 'number' && Number.isFinite(metrics.salesVolume7d)) ||
@@ -225,6 +271,7 @@ export function VideoStudioView({
     generatingIdeaIndex !== null ||
     isAnalyzingProduct ||
     isGeneratingSeoPack ||
+    isGeneratingVisualPrompts ||
     isEnrichingProduct;
 
   useEffect(() => {
@@ -350,19 +397,19 @@ export function VideoStudioView({
       `Shop: ${product.shopName}`,
     ];
     if (typeof metrics?.salesVolume7d === 'number') {
-      lines.push(`7d Units Sold: ${metrics.salesVolume7d.toLocaleString()}`);
+      lines.push(`${periodTag} Units Sold: ${metrics.salesVolume7d.toLocaleString()}`);
     }
     if (typeof metrics?.revenueThb7d === 'number') {
-      lines.push(`7d Total Revenue: ฿${Math.round(metrics.revenueThb7d).toLocaleString()}`);
+      lines.push(`${periodTag} Total Revenue: ฿${Math.round(metrics.revenueThb7d).toLocaleString()}`);
     }
     if (typeof metrics?.videoRevenueThb7d === 'number') {
-      lines.push(`7d Video Revenue: ฿${Math.round(metrics.videoRevenueThb7d).toLocaleString()}`);
+      lines.push(`${periodTag} Video Revenue: ฿${Math.round(metrics.videoRevenueThb7d).toLocaleString()}`);
     }
     if (typeof metrics?.liveRevenueThb7d === 'number') {
-      lines.push(`7d Live Revenue: ฿${Math.round(metrics.liveRevenueThb7d).toLocaleString()}`);
+      lines.push(`${periodTag} Live Revenue: ฿${Math.round(metrics.liveRevenueThb7d).toLocaleString()}`);
     }
     if (typeof metrics?.revenueGrowthRate === 'number') {
-      lines.push(`7d Growth Rate: ${formatGrowthRate(metrics.revenueGrowthRate)}`);
+      lines.push(`${periodTag} Growth Rate: ${formatGrowthRate(metrics.revenueGrowthRate)}`);
     }
     if (typeof metrics?.creatorCount === 'number') {
       lines.push(`Active Creators: ${metrics.creatorCount.toLocaleString()}`);
@@ -433,15 +480,7 @@ export function VideoStudioView({
               {t.v2.searchScore.grades[searchScore.grade]}
             </span>
             <span aria-hidden="true">·</span>
-            <span>
-              {language === 'my'
-                ? product.categoryLabel.my && /[\u1000-\u109F]/.test(product.categoryLabel.my)
-                  ? product.categoryLabel.my
-                  : translateCategoryNameToMyanmar(
-                      product.categoryLabel.en || product.categoryLabel.my
-                    )
-                : product.categoryLabel.en || product.categoryLabel.my}
-            </span>
+            <span>{product.categoryLabel.en || product.categoryLabel.my}</span>
             <span aria-hidden="true">·</span>
             <span className="select-text">{product.shopName}</span>
           </div>
@@ -465,11 +504,7 @@ export function VideoStudioView({
               />
             </button>
 
-            <h1
-              className={`font-display text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 select-text ${
-                language === 'my' ? 'leading-[1.5]' : 'leading-snug'
-              }`}
-            >
+            <h1 className="font-display text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 select-text leading-snug">
               {product.thaiTitle}
             </h1>
           </div>
@@ -519,12 +554,8 @@ export function VideoStudioView({
                 href={kalodataProductUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                title={
-                  language === 'my' ? 'Kalodata ပစ္စည်းစာမျက်နှာဖွင့်မယ်' : 'Open Product on Kalodata'
-                }
-                aria-label={
-                  language === 'my' ? 'Kalodata ပစ္စည်းစာမျက်နှာဖွင့်မယ်' : 'Open Product on Kalodata'
-                }
+                title="Open Product on Kalodata"
+                aria-label="Open Product on Kalodata"
                 className="h-9 sm:h-7 px-3 sm:px-2.5 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
               >
                 <span>Kalodata</span>
@@ -556,68 +587,99 @@ export function VideoStudioView({
         </div>
       </div>
 
-      {/* Sticky Studio Subpage Navigation Bar (4 Subpages: Deep Data · Video Ideas · TikTok SEO · AI Prompt) */}
-      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(3.75rem+env(safe-area-inset-top))] mobile-landscape-studio-sticky z-20 mt-3 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 bg-[#F8FAFC]/95 dark:bg-[#0B1117]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
-        <div
-          role="tablist"
-          aria-label="Studio workspace sections"
-          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x overscroll-x-contain pl-0.5 pr-4 sm:pr-0"
-        >
-          {(
-            [
-              { key: 'data', label: t.studio.subpages.data, ready: hasAnyDeepData },
-              {
-                key: 'ideas',
-                label: t.studio.subpages.ideas,
-                ready: hasAnyDeepIdea,
-              },
-              {
-                key: 'seo',
-                label: t.studio.subpages.seo,
-                ready: hasSeoPack,
-              },
-              { key: 'prompt', label: t.studio.subpages.prompt, ready: false },
-            ] as Array<{ key: StudioSubpage; label: string; ready: boolean }>
-          ).map((tab) => {
-            const isActive = activeSubpage === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => {
-                  setActiveSubpage(tab.key);
-                  if (typeof window !== 'undefined' && window.scrollY > 180) {
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }
-                }}
-                className={`min-h-[40px] sm:min-h-[36px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                  isActive
-                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 shadow-xs'
-                    : 'bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <span>{tab.label}</span>
-                {tab.ready && (
-                  <span
-                    aria-hidden="true"
-                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                      isActive ? 'bg-teal-400 dark:bg-teal-600' : 'bg-teal-500'
-                    }`}
-                  />
-                )}
-              </button>
-            );
-          })}
+      {/* Sticky Studio Subpage Navigation Bar (3 Subpages + AI Output MY/EN Switch) */}
+      <span ref={tabBarSentinelRef} aria-hidden="true" className="block h-0" />
+      <div
+        ref={tabBarRef}
+        className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(3.75rem+env(safe-area-inset-top))] mobile-landscape-studio-sticky z-20 mt-3 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 bg-[#F8FAFC]/95 dark:bg-[#0B1117]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div
+            role="tablist"
+            aria-label="Studio workspace sections"
+            className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x overscroll-x-contain pl-0.5 pr-2"
+          >
+            {(
+              [
+                { key: 'data', label: t.studio.subpages.data, ready: hasAnyDeepData },
+                {
+                  key: 'ideas',
+                  label: t.studio.subpages.ideas,
+                  ready: hasAnyDeepIdea,
+                },
+                {
+                  key: 'seo',
+                  label: t.studio.subpages.seo,
+                  ready: hasSeoPack,
+                },
+              ] as Array<{ key: StudioSubpage; label: string; ready: boolean }>
+            ).map((tab) => {
+              const isActive = activeSubpage === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => {
+                    setActiveSubpage(tab.key);
+                    if (typeof window !== 'undefined' && tabBarSentinelRef.current) {
+                      const stickyStyles = tabBarRef.current
+                        ? window.getComputedStyle(tabBarRef.current)
+                        : null;
+                      const stickyTop = stickyStyles ? parseFloat(stickyStyles.top) || 0 : 0;
+                      const stickyMarginTop = stickyStyles
+                        ? parseFloat(stickyStyles.marginTop) || 0
+                        : 0;
+                      const tabTopY = Math.max(
+                        0,
+                        Math.round(
+                          tabBarSentinelRef.current.getBoundingClientRect().top +
+                            window.scrollY +
+                            stickyMarginTop -
+                            stickyTop
+                        )
+                      );
+                      if (window.scrollY > tabTopY + 4) {
+                        window.scrollTo({ top: tabTopY, behavior: 'smooth' });
+                      }
+                    }
+                  }}
+                  className={`min-h-[40px] sm:min-h-[36px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                    isActive
+                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 shadow-xs'
+                      : 'bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {tab.ready && (
+                    <span
+                      aria-hidden="true"
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        isActive ? 'bg-teal-400 dark:bg-teal-600' : 'bg-teal-500'
+                      }`}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0 pl-1">
+            <span className="hidden md:inline text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              AI Reply
+            </span>
+            <LanguageSwitch language={effectiveAiLanguage} onToggle={handleToggleAiLanguage} />
+          </div>
         </div>
       </div>
 
-      {/* Subpage 1: Optional Single-Product Kalodata Deep Enrichment Card */}
+      {/* Subpage 1: Unified Kalodata Deep Data + AI Chat Prompt Workspace */}
       {activeSubpage === 'data' && (
+        <>
         <div className="mt-3.5 rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 overflow-hidden">
           <div className="px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-900/40 transition-colors">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
               <Database className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
               <button
                 type="button"
@@ -627,6 +689,18 @@ export function VideoStudioView({
               >
                 {t.studio.deepToggleTitle}
               </button>
+              <span
+                data-testid="deep-layer-summary"
+                className={`text-xs font-semibold font-mono-num whitespace-nowrap ${
+                  fetchedLayerCount === 3
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : fetchedLayerCount > 0
+                      ? 'text-teal-700 dark:text-teal-400'
+                      : 'text-slate-400 dark:text-slate-500'
+                }`}
+              >
+                {t.studio.deepLayerSummary(fetchedLayerCount, 3)}
+              </span>
             </div>
             <button
               type="button"
@@ -650,9 +724,17 @@ export function VideoStudioView({
             <div className="px-3.5 sm:px-4 pb-3.5 pt-2.5 border-t border-slate-100 dark:border-slate-800/90 space-y-3">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {/* Product Details */}
-                <div className="flex flex-col justify-between gap-2.5 p-3.5 sm:p-3 min-h-[48px] rounded-lg border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 sm:gap-2 min-w-0">
+                <div
+                  data-testid="deep-opt-card-details"
+                  data-fetched={hasFetchedDetailsLayer ? 'true' : 'false'}
+                  className={`flex flex-col justify-between gap-2.5 p-3.5 sm:p-3 min-h-[48px] rounded-lg border transition-colors ${
+                    hasFetchedDetailsLayer
+                      ? 'border-teal-300/80 dark:border-teal-800/60 bg-teal-50/45 dark:bg-teal-950/20'
+                      : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5 sm:gap-2 min-w-0">
                       <input
                         id="deep-opt-details"
                         type="checkbox"
@@ -660,17 +742,46 @@ export function VideoStudioView({
                         onChange={(e) =>
                           setEnrichOpts((prev) => ({ ...prev, includeDetails: e.target.checked }))
                         }
-                        className="h-5 w-5 sm:h-4 sm:w-4 accent-teal-600 shrink-0 cursor-pointer"
+                        className="mt-0.5 h-5 w-5 sm:h-4 sm:w-4 accent-teal-600 shrink-0 cursor-pointer"
                       />
-                      <label
-                        htmlFor="deep-opt-details"
-                        className="text-xs font-semibold text-slate-900 dark:text-slate-100 cursor-pointer"
-                      >
-                        {t.studio.deepOptDetailTitle}
-                      </label>
+                      <div className="min-w-0">
+                        <label
+                          htmlFor="deep-opt-details"
+                          className="block text-xs font-semibold text-slate-900 dark:text-slate-100 cursor-pointer leading-snug"
+                        >
+                          {t.studio.deepOptDetailTitle}
+                        </label>
+                        <div className="mt-1 flex items-center gap-1 text-[11px] font-medium">
+                          {hasFetchedDetailsLayer ? (
+                            <>
+                              <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                              <span className="text-teal-700 dark:text-teal-300">
+                                {hasSavedDetails
+                                  ? t.studio.deepLayerFetched
+                                  : t.studio.deepLayerFetchedEmpty}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <Circle className="w-3 h-3 text-slate-300 dark:text-slate-600 shrink-0" />
+                              <span className="text-slate-400 dark:text-slate-500">
+                                {t.studio.deepLayerNotFetched}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <span className="font-mono-num text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0">
-                      ~{SINGLE_DETAIL_COST} cr
+                    <span
+                      className={`font-mono-num text-xs whitespace-nowrap shrink-0 ${
+                        hasFetchedDetailsLayer && !enrichOpts.includeDetails
+                          ? 'text-[11px] font-medium text-slate-400 dark:text-slate-500'
+                          : 'font-semibold text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {hasFetchedDetailsLayer && !enrichOpts.includeDetails
+                        ? t.studio.deepLayerRefetchHint
+                        : `~${SINGLE_DETAIL_COST} cr`}
                     </span>
                   </div>
                   {enrichOpts.includeDetails && (
@@ -704,8 +815,16 @@ export function VideoStudioView({
                 </div>
 
                 {/* Selling Specs */}
-                <div className="flex items-center justify-between gap-3 p-3.5 sm:p-3 min-h-[48px] rounded-lg border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700">
-                  <div className="flex items-center gap-2.5 sm:gap-2 min-w-0">
+                <div
+                  data-testid="deep-opt-card-specs"
+                  data-fetched={hasFetchedSpecsLayer ? 'true' : 'false'}
+                  className={`flex items-start justify-between gap-3 p-3.5 sm:p-3 min-h-[48px] rounded-lg border transition-colors ${
+                    hasFetchedSpecsLayer
+                      ? 'border-teal-300/80 dark:border-teal-800/60 bg-teal-50/45 dark:bg-teal-950/20'
+                      : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5 sm:gap-2 min-w-0">
                     <input
                       id="deep-opt-specs"
                       type="checkbox"
@@ -713,23 +832,60 @@ export function VideoStudioView({
                       onChange={(e) =>
                         setEnrichOpts((prev) => ({ ...prev, includeSpecs: e.target.checked }))
                       }
-                      className="h-5 w-5 sm:h-4 sm:w-4 accent-teal-600 shrink-0 cursor-pointer"
+                      className="mt-0.5 h-5 w-5 sm:h-4 sm:w-4 accent-teal-600 shrink-0 cursor-pointer"
                     />
-                    <label
-                      htmlFor="deep-opt-specs"
-                      className="text-xs font-semibold text-slate-900 dark:text-slate-100 cursor-pointer"
-                    >
-                      {t.studio.deepOptSpecsTitle}
-                    </label>
+                    <div className="min-w-0">
+                      <label
+                        htmlFor="deep-opt-specs"
+                        className="block text-xs font-semibold text-slate-900 dark:text-slate-100 cursor-pointer leading-snug"
+                      >
+                        {t.studio.deepOptSpecsTitle}
+                      </label>
+                      <div className="mt-1 flex items-center gap-1 text-[11px] font-medium">
+                        {hasFetchedSpecsLayer ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                            <span className="text-teal-700 dark:text-teal-300">
+                              {hasSavedSpecs
+                                ? t.studio.deepLayerFetched
+                                : t.studio.deepLayerFetchedEmpty}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Circle className="w-3 h-3 text-slate-300 dark:text-slate-600 shrink-0" />
+                            <span className="text-slate-400 dark:text-slate-500">
+                              {t.studio.deepLayerNotFetched}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <span className="font-mono-num text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0">
-                    ~{SINGLE_SPECS_COST} cr
+                  <span
+                    className={`font-mono-num text-xs whitespace-nowrap shrink-0 ${
+                      hasFetchedSpecsLayer && !enrichOpts.includeSpecs
+                        ? 'text-[11px] font-medium text-slate-400 dark:text-slate-500'
+                        : 'font-semibold text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {hasFetchedSpecsLayer && !enrichOpts.includeSpecs
+                      ? t.studio.deepLayerRefetchHint
+                      : `~${SINGLE_SPECS_COST} cr`}
                   </span>
                 </div>
 
                 {/* Buyer Reviews */}
-                <div className="flex items-center justify-between gap-3 p-3.5 sm:p-3 min-h-[48px] rounded-lg border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700">
-                  <div className="flex items-center gap-2.5 sm:gap-2 min-w-0">
+                <div
+                  data-testid="deep-opt-card-comments"
+                  data-fetched={hasFetchedCommentsLayer ? 'true' : 'false'}
+                  className={`flex items-start justify-between gap-3 p-3.5 sm:p-3 min-h-[48px] rounded-lg border transition-colors ${
+                    hasFetchedCommentsLayer
+                      ? 'border-teal-300/80 dark:border-teal-800/60 bg-teal-50/45 dark:bg-teal-950/20'
+                      : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5 sm:gap-2 min-w-0">
                     <input
                       id="deep-opt-comments"
                       type="checkbox"
@@ -737,17 +893,46 @@ export function VideoStudioView({
                       onChange={(e) =>
                         setEnrichOpts((prev) => ({ ...prev, includeComments: e.target.checked }))
                       }
-                      className="h-5 w-5 sm:h-4 sm:w-4 accent-teal-600 shrink-0 cursor-pointer"
+                      className="mt-0.5 h-5 w-5 sm:h-4 sm:w-4 accent-teal-600 shrink-0 cursor-pointer"
                     />
-                    <label
-                      htmlFor="deep-opt-comments"
-                      className="text-xs font-semibold text-slate-900 dark:text-slate-100 cursor-pointer"
-                    >
-                      {t.studio.deepOptCommentsTitle}
-                    </label>
+                    <div className="min-w-0">
+                      <label
+                        htmlFor="deep-opt-comments"
+                        className="block text-xs font-semibold text-slate-900 dark:text-slate-100 cursor-pointer leading-snug"
+                      >
+                        {t.studio.deepOptCommentsTitle}
+                      </label>
+                      <div className="mt-1 flex items-center gap-1 text-[11px] font-medium">
+                        {hasFetchedCommentsLayer ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                            <span className="text-teal-700 dark:text-teal-300">
+                              {hasSavedComments
+                                ? t.studio.deepLayerFetched
+                                : t.studio.deepLayerFetchedEmpty}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Circle className="w-3 h-3 text-slate-300 dark:text-slate-600 shrink-0" />
+                            <span className="text-slate-400 dark:text-slate-500">
+                              {t.studio.deepLayerNotFetched}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <span className="font-mono-num text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0">
-                    ~{SINGLE_COMMENTS_COST} cr
+                  <span
+                    className={`font-mono-num text-xs whitespace-nowrap shrink-0 ${
+                      hasFetchedCommentsLayer && !enrichOpts.includeComments
+                        ? 'text-[11px] font-medium text-slate-400 dark:text-slate-500'
+                        : 'font-semibold text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {hasFetchedCommentsLayer && !enrichOpts.includeComments
+                      ? t.studio.deepLayerRefetchHint
+                      : `~${SINGLE_COMMENTS_COST} cr`}
                   </span>
                 </div>
               </div>
@@ -814,13 +999,74 @@ export function VideoStudioView({
                 </button>
               </div>
 
+              {/* Clean inline 3-layer fetched checklist (always visible even when options drawer is collapsed) */}
+              <div
+                data-testid="deep-layer-checklist"
+                className="px-3.5 sm:px-4 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 dark:border-slate-800/90 text-[11px]"
+              >
+                {(
+                  [
+                    {
+                      key: 'details',
+                      label: t.studio.deepOptDetailTitle,
+                      fetched: hasFetchedDetailsLayer,
+                      hasContent: hasSavedDetails,
+                    },
+                    {
+                      key: 'specs',
+                      label: t.studio.deepOptSpecsTitle,
+                      fetched: hasFetchedSpecsLayer,
+                      hasContent: hasSavedSpecs,
+                    },
+                    {
+                      key: 'comments',
+                      label: t.studio.deepOptCommentsTitle,
+                      fetched: hasFetchedCommentsLayer,
+                      hasContent: hasSavedComments,
+                    },
+                  ] as const
+                ).map((layer) => (
+                  <span key={layer.key} className="inline-flex items-center gap-1">
+                    {layer.fetched ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                    ) : (
+                      <Circle className="w-3 h-3 text-slate-300 dark:text-slate-600 shrink-0" />
+                    )}
+                    <span
+                      className={
+                        layer.fetched
+                          ? 'font-semibold text-slate-800 dark:text-slate-200'
+                          : 'font-medium text-slate-400 dark:text-slate-500'
+                      }
+                    >
+                      {layer.label}:
+                    </span>
+                    <span
+                      className={
+                        layer.fetched
+                          ? layer.hasContent
+                            ? 'font-medium text-teal-700 dark:text-teal-300'
+                            : 'font-medium text-slate-500 dark:text-slate-400'
+                          : 'text-slate-400 dark:text-slate-500'
+                      }
+                    >
+                      {layer.fetched
+                        ? layer.hasContent
+                          ? t.studio.deepLayerFetched
+                          : t.studio.deepLayerFetchedEmpty
+                        : t.studio.deepLayerNotFetched}
+                    </span>
+                  </span>
+                ))}
+              </div>
+
               {(hasAnyMetricsData || (hasFetchedDetailsLayer && product.shopName)) && (
                 <div className="px-3.5 sm:px-4 py-2.5 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 border-b border-slate-100 dark:border-slate-800/90">
                   {typeof metrics?.salesVolume7d === 'number' &&
                     Number.isFinite(metrics.salesVolume7d) && (
                       <div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {t.studio.analysisMetricSales7d}
+                          {formatPeriodLabel(t.studio.analysisMetricSales7d)}
                         </div>
                         <div className="mt-0.5 text-sm font-mono-num font-semibold text-slate-900 dark:text-slate-100">
                           {metrics.salesVolume7d.toLocaleString()}
@@ -833,7 +1079,7 @@ export function VideoStudioView({
                     Number.isFinite(metrics.revenueThb7d) && (
                       <div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {t.studio.analysisMetricRevenue7d}
+                          {formatPeriodLabel(t.studio.analysisMetricRevenue7d)}
                         </div>
                         <div className="mt-0.5 text-sm font-mono-num font-semibold text-slate-900 dark:text-slate-100">
                           ฿{Math.round(metrics.revenueThb7d).toLocaleString()}
@@ -845,7 +1091,7 @@ export function VideoStudioView({
                     Number.isFinite(metrics.videoRevenueThb7d) && (
                       <div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {t.studio.analysisMetricVideoRev7d}
+                          {formatPeriodLabel(t.studio.analysisMetricVideoRev7d)}
                         </div>
                         <div className="mt-0.5 text-sm font-mono-num font-semibold text-teal-700 dark:text-teal-400">
                           ฿{Math.round(metrics.videoRevenueThb7d).toLocaleString()}
@@ -857,7 +1103,7 @@ export function VideoStudioView({
                     Number.isFinite(metrics.liveRevenueThb7d) && (
                       <div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {t.studio.deepMetricLiveRev7d}
+                          {formatPeriodLabel(t.studio.deepMetricLiveRev7d)}
                         </div>
                         <div className="mt-0.5 text-sm font-mono-num font-semibold text-slate-900 dark:text-slate-100">
                           ฿{Math.round(metrics.liveRevenueThb7d).toLocaleString()}
@@ -926,12 +1172,9 @@ export function VideoStudioView({
                 </div>
               )}
 
-              {(Boolean(deep.highlights && deep.highlights.length > 0) ||
-                Boolean(deep.painPoints && deep.painPoints.length > 0) ||
-                Boolean(deep.usageScenarios && deep.usageScenarios.length > 0) ||
-                Boolean(deep.description)) && (
+              {(hasFetchedDetailsLayer || hasFetchedSpecsLayer || hasFetchedCommentsLayer) && (
                 <div className="px-3.5 sm:px-4 py-3 space-y-3 text-xs">
-                  {deep.highlights && deep.highlights.length > 0 && (
+                  {deep.highlights && deep.highlights.length > 0 ? (
                     <div>
                       <div className="font-semibold text-slate-800 dark:text-slate-200">
                         {t.studio.deepHighlightsLabel}
@@ -942,9 +1185,18 @@ export function VideoStudioView({
                         ))}
                       </ul>
                     </div>
-                  )}
+                  ) : hasFetchedSpecsLayer ? (
+                    <div>
+                      <div className="font-semibold text-slate-800 dark:text-slate-200">
+                        {t.studio.deepHighlightsLabel}
+                      </div>
+                      <p className="mt-1 text-slate-500 dark:text-slate-400">
+                        {t.studio.deepNoSpecsReturned}
+                      </p>
+                    </div>
+                  ) : null}
 
-                  {hasSavedComments && (
+                  {hasSavedComments ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {deep.painPoints && deep.painPoints.length > 0 && (
                         <div>
@@ -971,9 +1223,18 @@ export function VideoStudioView({
                         </div>
                       )}
                     </div>
-                  )}
+                  ) : hasFetchedCommentsLayer ? (
+                    <div>
+                      <div className="font-semibold text-slate-800 dark:text-slate-200">
+                        {t.studio.deepOptCommentsTitle}
+                      </div>
+                      <p className="mt-1 text-slate-500 dark:text-slate-400">
+                        {t.studio.deepNoCommentsReturned}
+                      </p>
+                    </div>
+                  ) : null}
 
-                  {deep.description && (
+                  {deep.description ? (
                     <div>
                       <div className="font-semibold text-slate-800 dark:text-slate-200">
                         {t.studio.deepDescLabel}
@@ -995,15 +1256,26 @@ export function VideoStudioView({
                         )}
                       </div>
                     </div>
-                  )}
+                  ) : hasFetchedDetailsLayer ? (
+                    <div>
+                      <div className="font-semibold text-slate-800 dark:text-slate-200">
+                        {t.studio.deepDescLabel}
+                      </div>
+                      <p className="mt-1 text-slate-500 dark:text-slate-400">
+                        {t.studio.deepNoDescReturned}
+                      </p>
+                    </div>
+                  ) : null}
                 </div>
               )}
             </div>
           )}
         </div>
+        <AiChatPromptCard product={product} t={t} onNotifyToast={onNotifyToast} />
+        </>
       )}
 
-      {/* Subpage 2: Single Deep Myanmar-Audience Video Idea (Save / Try Another) */}
+      {/* Subpage 2: Single Deep Myanmar-Audience Video Idea (Save / Try Another + AI Visual Prompts) */}
       {activeSubpage === 'ideas' && (
         <VideoIdeasSection
           productTitle={product.thaiTitle}
@@ -1011,11 +1283,14 @@ export function VideoStudioView({
           savedIdeas={savedIdeas}
           isAnalyzingProduct={isAnalyzingProduct}
           analysisError={analysisError}
+          isGeneratingVisualPrompts={isGeneratingVisualPrompts}
+          visualPromptsError={visualPromptsError}
           isOffline={isOffline}
-          language={language}
+          language={effectiveAiLanguage}
           copiedKey={copiedKey}
           t={t}
           onAnalyzeProduct={onAnalyzeProduct}
+          onGenerateVisualPrompts={onGenerateVisualPrompts}
           onToggleSaveIdea={onToggleSaveIdea}
           onDeleteSavedIdea={onDeleteSavedIdea}
           onCopyText={copyText}
@@ -1030,17 +1305,12 @@ export function VideoStudioView({
           isGeneratingSeoPack={isGeneratingSeoPack}
           seoPackError={seoPackError}
           isOffline={isOffline}
-          language={language}
+          language={effectiveAiLanguage}
           copiedKey={copiedKey}
           t={t}
           onGenerateSeoPack={onGenerateSeoPack ?? (async () => {})}
           onCopyText={copyText}
         />
-      )}
-
-      {/* Subpage 4: Universal Copy Prompt for Any AI Chat */}
-      {activeSubpage === 'prompt' && (
-        <AiChatPromptCard product={product} t={t} onNotifyToast={onNotifyToast} />
       )}
 
       {/* Busy-State Back / Leave Confirmation Dialog */}

@@ -69,16 +69,17 @@ function EnglishFlag({ active }: { active: boolean }) {
 export function LanguageSwitch({ language, onToggle }: LanguageSwitchProps) {
   const isEnglish = language === 'en';
   const ariaLabel = isEnglish
-    ? 'Current language: English. Switch to Myanmar'
-    : 'လက်ရှိဘာသာစကား: မြန်မာ။ English သို့ ပြောင်းရန် နှိပ်ပါ';
+    ? 'AI output language: English. Switch to Myanmar'
+    : 'AI output language: Myanmar. Switch to English';
   const titleText = isEnglish
-    ? 'English — Click to switch to မြန်မာ'
-    : 'မြန်မာ — English သို့ ပြောင်းရန် နှိပ်ပါ';
+    ? 'AI Output: English — Click to switch to Myanmar'
+    : 'AI Output: Myanmar — Click to switch to English';
 
   return (
     <button
       type="button"
       role="switch"
+      data-testid="studio-ai-language-switch"
       aria-checked={isEnglish}
       aria-label={ariaLabel}
       title={titleText}

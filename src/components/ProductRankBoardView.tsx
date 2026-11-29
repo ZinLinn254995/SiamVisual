@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { type RefObject, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowRight,
@@ -42,6 +42,7 @@ const RANK_BOARD_PAGE_SIZE = 10;
 interface ProductRankBoardViewProps {
   snapshot: RankBoardSnapshot | null;
   dateRange: SearchDateRange;
+  cachedRanges?: { last7Day: boolean; last30Day: boolean };
   isSyncing: boolean;
   syncError: string | null;
   limitWarning: string | null;
@@ -50,6 +51,11 @@ interface ProductRankBoardViewProps {
   language: Language;
   nowMs: number;
   initialSubpage?: RankBoardSubpage;
+  headerAnchorRef?: RefObject<HTMLElement | null>;
+  showCompactBar?: boolean;
+  isHeaderHidden?: boolean;
+  headerHeight?: number;
+  headerSafeTop?: number;
   t: Translations;
   onChangeDateRange: (next: SearchDateRange) => void;
   onSync: (targetRange?: SearchDateRange) => void;
@@ -175,6 +181,7 @@ function getScoreTierSymbol(score: number | null): string {
 export function ProductRankBoardView({
   snapshot,
   dateRange,
+  cachedRanges,
   isSyncing,
   syncError,
   limitWarning,
@@ -182,6 +189,11 @@ export function ProductRankBoardView({
   savedProductIds,
   language,
   initialSubpage = 'rankings',
+  headerAnchorRef,
+  showCompactBar = false,
+  isHeaderHidden = false,
+  headerHeight = 60,
+  headerSafeTop = 0,
   t,
   onChangeDateRange,
   onSync,
@@ -190,6 +202,25 @@ export function ProductRankBoardView({
   onToggleSaveProduct,
 }: ProductRankBoardViewProps) {
   const rb = t.rankBoard;
+
+  // Strictly match displayed data to the selected timeframe so 7d and 30d can never bleed into each other
+  const matchingSnapshot =
+    snapshot && snapshot.dateRange === dateRange ? snapshot : null;
+  const activePeriodTag = dateRange === 'last30Day' ? '30d' : '7d';
+  const activePeriodUpper = dateRange === 'last30Day' ? '30D' : '7D';
+  const otherRange: SearchDateRange =
+    dateRange === 'last30Day' ? 'last7Day' : 'last30Day';
+  const otherPeriodTag = otherRange === 'last30Day' ? '30d' : '7d';
+  const hasOtherCachedRange = Boolean(
+    cachedRanges?.[otherRange] || (snapshot && snapshot.dateRange === otherRange)
+  );
+  const periodRevenueLabel = `${activePeriodTag} ${rb.colRevenue}`;
+  const periodUnitsLabel = `${activePeriodTag} ${rb.colUnits}`;
+
+  // Scroll-driven compact bar geometry (matches Discover CompactFilterBar 1:1)
+  const isCompactVisible = Boolean(showCompactBar && matchingSnapshot && !isSyncing);
+  const dockedY = Math.max(0, headerHeight - headerSafeTop);
+  const compactTranslateY = isCompactVisible ? (isHeaderHidden ? 0 : dockedY) : dockedY;
 
   // Subpage & pagination + cross-filtering state (0 cr — strictly client-side over synced snapshot)
   const [activeSubpage, setActiveSubpage] = useState<RankBoardSubpage>(initialSubpage);
@@ -204,14 +235,14 @@ export function ProductRankBoardView({
   const activeScrubPointerIdRef = useRef<number | null>(null);
 
   const allComputedRows = useMemo<ComputedRankProductRow[]>(() => {
-    if (!snapshot) return [];
-    return snapshot.products.map((product, idx) => computeRankProductRow(product, idx));
-  }, [snapshot]);
+    if (!matchingSnapshot) return [];
+    return matchingSnapshot.products.map((product, idx) => computeRankProductRow(product, idx));
+  }, [matchingSnapshot]);
 
   const selectedCategory = useMemo<RankBoardCategoryMarketItem | null>(() => {
-    if (!snapshot || !selectedCategoryId) return null;
-    return snapshot.categoryMarket.find((c) => c.id === selectedCategoryId) ?? null;
-  }, [snapshot, selectedCategoryId]);
+    if (!matchingSnapshot || !selectedCategoryId) return null;
+    return matchingSnapshot.categoryMarket.find((c) => c.id === selectedCategoryId) ?? null;
+  }, [matchingSnapshot, selectedCategoryId]);
 
   const filteredRows = useMemo(
     () =>
@@ -261,9 +292,9 @@ export function ProductRankBoardView({
   );
 
   const maxCategoryShare = useMemo(() => {
-    if (!snapshot || snapshot.categoryMarket.length === 0) return 100;
-    return Math.max(1, ...snapshot.categoryMarket.map((c) => c.marketSharePct));
-  }, [snapshot]);
+    if (!matchingSnapshot || matchingSnapshot.categoryMarket.length === 0) return 100;
+    return Math.max(1, ...matchingSnapshot.categoryMarket.map((c) => c.marketSharePct));
+  }, [matchingSnapshot]);
 
   // Keep inspector focused on tapped dot or default to top filtered scatter row
   const inspectedRow = useMemo<ComputedRankProductRow | null>(() => {
@@ -318,7 +349,7 @@ export function ProductRankBoardView({
   // Donut Chart geometry (r = 62, circumference = 2 * pi * 62 ≈ 389.56)
   const donutRadius = 62;
   const donutCircumference = 2 * Math.PI * donutRadius;
-  const summary = snapshot?.marketSummary ?? null;
+  const summary = matchingSnapshot?.marketSummary ?? null;
   const videoPct = summary?.videoSharePct ?? 0;
   const livePct = summary?.liveSharePct ?? 0;
   const shopPct = summary?.shopSharePct ?? 0;
@@ -361,70 +392,302 @@ export function ProductRankBoardView({
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-5 space-y-3.5">
-      <h1 className="sr-only">{rb.title}</h1>
-      {/* Action Bar: 7d / 30d Segmented Switch + Manual Sync Button */}
-      <section className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 p-2.5 sm:p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div
-            role="group"
-            aria-label="Rank Board timeframe"
-            className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80"
-          >
-            <button
-              type="button"
-              disabled={isSyncing}
-              onClick={() => onChangeDateRange('last7Day')}
-              aria-pressed={dateRange === 'last7Day'}
-              className={`h-9 px-3 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                dateRange === 'last7Day'
-                  ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              {rb.timeframe7d}
-            </button>
-            <button
-              type="button"
-              disabled={isSyncing}
-              onClick={() => onChangeDateRange('last30Day')}
-              aria-pressed={dateRange === 'last30Day'}
-              className={`h-9 px-3 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                dateRange === 'last30Day'
-                  ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              {rb.timeframe30d}
-            </button>
-          </div>
+    <div className="max-w-6xl mx-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5 space-y-3">
+      {/* Scroll-Driven Compact Rank Board Header Bar (pushes out TopBar on scroll, matching Discover CompactFilterBar) */}
+      {matchingSnapshot && (
+        <div
+          aria-hidden={!isCompactVisible}
+          style={{ transform: `translate3d(0, ${compactTranslateY}px, 0)` }}
+          className={`fixed top-0 inset-x-0 z-[29] pt-[env(safe-area-inset-top)] h-[calc(52px+env(safe-area-inset-top))] mobile-landscape-compact-bar border-b border-slate-200/85 dark:border-slate-800/90 bg-[#F8FAFC]/95 dark:bg-[#0B1117]/95 backdrop-blur-md transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform ${
+            isCompactVisible
+              ? 'opacity-100 pointer-events-auto shadow-[0_4px_16px_-10px_rgba(15,23,42,0.16)] dark:shadow-[0_4px_16px_-10px_rgba(0,0,0,0.45)]'
+              : 'opacity-0 pointer-events-none'
+          }`}
+        >
+          <div className="max-w-6xl mx-auto px-3 sm:px-6 h-full flex items-center justify-between gap-2">
+            <span className="font-display text-xs sm:text-sm font-semibold text-slate-900 dark:text-white tracking-tight truncate min-w-0">
+              <span className="sm:hidden">Rank Board</span>
+              <span className="hidden sm:inline">{rb.title}</span>
+            </span>
 
-          <button
-            type="button"
-            disabled={isSyncing}
-            onClick={() => onSync(dateRange)}
-            className="h-10 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-          >
-            <RefreshCw className={`w-4 h-4 shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span>{isSyncing ? rb.syncingBtn : rb.syncBtn(RANK_BOARD_SYNC_COST)}</span>
-          </button>
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <div
+                role="group"
+                aria-label="Rank Board timeframe"
+                className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80"
+              >
+                <button
+                  type="button"
+                  tabIndex={isCompactVisible ? 0 : -1}
+                  disabled={isSyncing}
+                  onClick={() => onChangeDateRange('last7Day')}
+                  aria-pressed={dateRange === 'last7Day'}
+                  className={`h-8 px-2 sm:px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                    dateRange === 'last7Day'
+                      ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <span className="sm:hidden">7d</span>
+                  <span className="hidden sm:inline">{rb.timeframe7d}</span>
+                  {(cachedRanges?.last7Day || snapshot?.dateRange === 'last7Day') && (
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full bg-teal-500 dark:bg-teal-400"
+                    />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  tabIndex={isCompactVisible ? 0 : -1}
+                  disabled={isSyncing}
+                  onClick={() => onChangeDateRange('last30Day')}
+                  aria-pressed={dateRange === 'last30Day'}
+                  className={`h-8 px-2 sm:px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                    dateRange === 'last30Day'
+                      ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <span className="sm:hidden">30d</span>
+                  <span className="hidden sm:inline">{rb.timeframe30d}</span>
+                  {(cachedRanges?.last30Day || snapshot?.dateRange === 'last30Day') && (
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full bg-teal-500 dark:bg-teal-400"
+                    />
+                  )}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                tabIndex={isCompactVisible ? 0 : -1}
+                disabled={isSyncing}
+                onClick={() => onSync(dateRange)}
+                className="h-9 px-2.5 sm:px-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
+                <span className="sm:hidden font-mono-num tabular-nums">
+                  {isSyncing ? '...' : `~${RANK_BOARD_SYNC_COST}cr`}
+                </span>
+                <span className="hidden sm:inline">
+                  {isSyncing
+                    ? rb.syncingBtn
+                    : `Update ${activePeriodTag} (~${RANK_BOARD_SYNC_COST} cr)`}
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
+      )}
 
-        {limitWarning && (
-          <div className="mt-3 px-3.5 py-2.5 rounded-xl border border-amber-200/90 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 text-xs font-medium text-amber-800 dark:text-amber-300">
-            {limitWarning}
+      {/* Empty State (before first Update Sync of ANY timeframe): Single unified card */}
+      {!isSyncing && !matchingSnapshot && !hasOtherCachedRange ? (
+        <section className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 px-5 py-7 sm:px-8 sm:py-9 max-w-xl mx-auto mt-1 text-center">
+          <h1 className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-white tracking-tight">
+            {rb.title}
+          </h1>
+
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            <div
+              role="group"
+              aria-label="Rank Board timeframe"
+              className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80"
+            >
+              <button
+                type="button"
+                onClick={() => onChangeDateRange('last7Day')}
+                aria-pressed={dateRange === 'last7Day'}
+                className={`h-9 px-3 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                  dateRange === 'last7Day'
+                    ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                {rb.timeframe7d}
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeDateRange('last30Day')}
+                aria-pressed={dateRange === 'last30Day'}
+                className={`h-9 px-3 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                  dateRange === 'last30Day'
+                    ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                {rb.timeframe30d}
+              </button>
+            </div>
+
+            {!kalodataStatus.connected ? (
+              <button
+                type="button"
+                onClick={onOpenConnectPanel}
+                className="h-10 px-5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+              >
+                {t.nav.connectApiShort}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={Boolean(limitWarning)}
+                onClick={() => onSync(dateRange)}
+                className="h-10 px-5 rounded-xl bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+              >
+                <RefreshCw className="w-4 h-4 shrink-0" />
+                <span>{rb.emptyCtaBtn(RANK_BOARD_SYNC_COST)}</span>
+              </button>
+            )}
           </div>
-        )}
-        {syncError && !isSyncing && (
-          <div className="mt-3 px-3.5 py-2.5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 text-xs text-red-700 dark:text-red-300">
-            {syncError}
+
+          {limitWarning && (
+            <div className="mt-4 px-3.5 py-2.5 rounded-xl border border-amber-200/90 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 text-xs font-medium text-amber-800 dark:text-amber-300 text-left">
+              {limitWarning}
+            </div>
+          )}
+          {syncError && (
+            <div className="mt-4 px-3.5 py-2.5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 text-xs text-red-700 dark:text-red-300 text-left">
+              {syncError}
+            </div>
+          )}
+        </section>
+      ) : (
+        /* Populated / Switching / Loading Header Action Bar: Title + Timeframe Switch + Update Sync */
+        <section
+          ref={headerAnchorRef}
+          className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 px-3 sm:px-3.5 py-2.5 sm:py-2"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 min-w-0">
+            <h1 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white tracking-tight truncate min-w-0">
+              {rb.title}
+            </h1>
+
+            <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto min-w-0">
+              <div
+                role="group"
+                aria-label="Rank Board timeframe"
+                className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shrink-0"
+              >
+                <button
+                  type="button"
+                  disabled={isSyncing}
+                  onClick={() => onChangeDateRange('last7Day')}
+                  aria-pressed={dateRange === 'last7Day'}
+                  className={`h-8 px-2.5 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                    dateRange === 'last7Day'
+                      ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <span className="sm:hidden">7d</span>
+                  <span className="hidden sm:inline">{rb.timeframe7d}</span>
+                  {(cachedRanges?.last7Day || snapshot?.dateRange === 'last7Day') && (
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full bg-teal-500 dark:bg-teal-400"
+                    />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={isSyncing}
+                  onClick={() => onChangeDateRange('last30Day')}
+                  aria-pressed={dateRange === 'last30Day'}
+                  className={`h-8 px-2.5 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                    dateRange === 'last30Day'
+                      ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <span className="sm:hidden">30d</span>
+                  <span className="hidden sm:inline">{rb.timeframe30d}</span>
+                  {(cachedRanges?.last30Day || snapshot?.dateRange === 'last30Day') && (
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full bg-teal-500 dark:bg-teal-400"
+                    />
+                  )}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={isSyncing}
+                onClick={() => onSync(dateRange)}
+                className="h-9 px-3 sm:px-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
+                <span>
+                  {isSyncing
+                    ? rb.syncingBtn
+                    : matchingSnapshot
+                      ? `Update ${activePeriodTag} (~${RANK_BOARD_SYNC_COST} cr)`
+                      : `Sync ${activePeriodTag} (~${RANK_BOARD_SYNC_COST} cr)`}
+                </span>
+              </button>
+            </div>
           </div>
-        )}
-      </section>
+
+          {limitWarning && (
+            <div className="mt-2.5 px-3 py-2 rounded-lg border border-amber-200/90 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 text-xs font-medium text-amber-800 dark:text-amber-300">
+              {limitWarning}
+            </div>
+          )}
+          {syncError && !isSyncing && (
+            <div className="mt-2.5 px-3 py-2 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 text-xs text-red-700 dark:text-red-300">
+              {syncError}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Unsynced Timeframe Prompt: Shown when user switches to a timeframe that hasn't been synced yet */}
+      {!isSyncing && !matchingSnapshot && hasOtherCachedRange && (
+        <section className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 px-5 py-7 sm:px-8 sm:py-8 text-center">
+          <h2 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white tracking-tight">
+            {dateRange === 'last30Day'
+              ? 'No 30-Day (30d) Rank Board data synced yet'
+              : 'No 7-Day (7d) Rank Board data synced yet'}
+          </h2>
+          <p className="mt-1.5 text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+            {`Switching timeframes does not auto-spend credits. Sync now to fetch fresh ${activePeriodTag} data, or return to your saved ${otherPeriodTag} board.`}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            {!kalodataStatus.connected ? (
+              <button
+                type="button"
+                onClick={onOpenConnectPanel}
+                className="h-10 px-5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+              >
+                {t.nav.connectApiShort}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={Boolean(limitWarning)}
+                onClick={() => onSync(dateRange)}
+                className="h-10 px-5 rounded-xl bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+              >
+                <RefreshCw className="w-4 h-4 shrink-0" />
+                <span>{`Sync ${activePeriodTag} Data (~${RANK_BOARD_SYNC_COST} cr)`}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onChangeDateRange(otherRange)}
+              className="h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+            >
+              {`View Saved ${otherPeriodTag} Board`}
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Loading Skeleton State (1:1 Executive Dashboard structure) */}
       {isSyncing && (
-        <div className="space-y-5" aria-busy="true" aria-live="polite">
+        <div className="space-y-4" aria-busy="true" aria-live="polite">
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 text-center">
             {rb.loadingNote}
           </p>
@@ -448,33 +711,8 @@ export function ProductRankBoardView({
         </div>
       )}
 
-      {/* Empty State (before first Update Sync) */}
-      {!isSyncing && !snapshot && (
-        <section className="py-12 flex justify-center">
-          {!kalodataStatus.connected ? (
-            <button
-              type="button"
-              onClick={onOpenConnectPanel}
-              className="h-11 px-5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-            >
-              {t.nav.connectApiShort}
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={Boolean(limitWarning)}
-              onClick={() => onSync(dateRange)}
-              className="h-11 px-6 rounded-xl bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-            >
-              <RefreshCw className="w-4 h-4 shrink-0" />
-              <span>{rb.emptyCtaBtn(RANK_BOARD_SYNC_COST)}</span>
-            </button>
-          )}
-        </section>
-      )}
-
       {/* Executive Dashboard Body */}
-      {!isSyncing && snapshot && summary && (
+      {!isSyncing && matchingSnapshot && summary && (
         <>
           {/* 1. 4-Column Market KPI Strip */}
           <section
@@ -484,7 +722,7 @@ export function ProductRankBoardView({
             {/* KPI 1: Top 100 Total GMV */}
             <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 p-3 flex flex-col justify-between">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                {rb.kpiGmvTitle}
+                {`${rb.kpiGmvTitle} · ${activePeriodUpper}`}
               </div>
               <div className="mt-1 font-mono-num tabular-nums text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white">
                 {formatCompactThb(summary.totalRevenueThb)}
@@ -494,7 +732,7 @@ export function ProductRankBoardView({
             {/* KPI 2: Total Units Sold */}
             <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 p-3 flex flex-col justify-between">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                {rb.kpiUnitsTitle}
+                {`${rb.kpiUnitsTitle} · ${activePeriodUpper}`}
               </div>
               <div className="mt-1 font-mono-num tabular-nums text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white">
                 {formatCompactCount(summary.totalSalesVolume)}
@@ -734,90 +972,169 @@ export function ProductRankBoardView({
               </div>
             </div>
 
-            {/* Right Card: Category Market Share Progress Bars */}
+            {/* Right Card: Category Market Share Breakdown (No Nested Scroll) */}
             <div className="lg:col-span-7 rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 flex flex-col justify-between">
-              <div>
-                <h2 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100">
-                  {rb.categorySectionTitle}
-                </h2>
+              {(() => {
+                const topCategories = matchingSnapshot.categoryMarket.slice(0, 10);
+                const barPalette = [
+                  'bg-teal-600 dark:bg-teal-400',
+                  'bg-sky-600 dark:bg-sky-400',
+                  'bg-indigo-500 dark:bg-indigo-400',
+                  'bg-amber-500 dark:bg-amber-400',
+                  'bg-emerald-600 dark:bg-emerald-400',
+                  'bg-slate-400 dark:bg-slate-500',
+                ];
+                const totalDisplayedShare = topCategories.reduce(
+                  (acc, item) => acc + Math.max(0, item.marketSharePct),
+                  0
+                );
+                const otherSharePct = Math.max(0, 100 - totalDisplayedShare);
 
-                {/* Progress Bar Rows */}
-                <div className="mt-2.5 space-y-1 max-h-[230px] overflow-y-auto overscroll-contain pr-1">
-                  {snapshot.categoryMarket.slice(0, 10).map((cat, idx) => {
-                    const isSelected = selectedCategoryId === cat.id;
-                    const relativeWidth = Math.max(
-                      4,
-                      Math.min(100, (cat.marketSharePct / maxCategoryShare) * 100)
-                    );
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => handleToggleCategoryFilter(cat.id)}
-                        className={`w-full min-h-[40px] text-left px-2.5 py-1.5 rounded-lg border transition-all active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                          isSelected
-                            ? 'border-teal-500/90 bg-teal-50/70 dark:bg-teal-950/40'
-                            : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/45'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono-num text-[11px] text-slate-500 dark:text-slate-400 w-4 shrink-0">
-                              {idx + 1}.
-                            </span>
-                            <span className="font-medium text-slate-800 dark:text-slate-100 truncate">
-                              {cat.label[language]}
-                            </span>
-                            {isSelected && (
-                              <Check className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2.5 font-mono-num tabular-nums shrink-0">
-                            {cat.revenueThb !== null && (
-                              <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">
-                                {formatCompactThb(cat.revenueThb)}
-                              </span>
-                            )}
-                            <span className="text-xs font-semibold text-slate-900 dark:text-white w-11 text-right">
-                              {cat.marketSharePct.toFixed(1)}%
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="mt-1.5 flex items-center gap-2.5">
-                          <div className="flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-300 ${
-                                isSelected
-                                  ? 'bg-teal-600 dark:bg-teal-400'
-                                  : idx === 0
-                                    ? 'bg-teal-600/85 dark:bg-teal-400/90'
-                                    : 'bg-slate-500/70 dark:bg-slate-400/70'
-                              }`}
-                              style={{ width: `${relativeWidth}%` }}
-                            />
-                          </div>
-                          <span className="text-[10px] font-mono-num tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
-                            {rb.categoryTop100Count(cat.productCountInTop100)}
+                return (
+                  <div>
+                    {/* Header Row */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-baseline gap-2 min-w-0">
+                        <h2 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {rb.categorySectionTitle}
+                        </h2>
+                        {topCategories.length > 0 && (
+                          <span className="font-mono-num tabular-nums text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
+                            Top {topCategories.length}
                           </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                        )}
+                      </div>
+
+                      {selectedCategory && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCategoryId(null)}
+                          className="text-[11px] font-semibold text-teal-700 dark:text-teal-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                        >
+                          {rb.clearAllFilters}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Stacked Proportional Market Share Strip */}
+                    {topCategories.length > 0 && (
+                      <div
+                        aria-hidden="true"
+                        className="mt-3 h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800/90 overflow-hidden flex gap-0.5 p-0.5"
+                      >
+                        {topCategories.map((cat, idx) => {
+                          const colorClass = barPalette[Math.min(idx, barPalette.length - 1)];
+                          const isSelected = selectedCategoryId === cat.id;
+                          const isDimmed = Boolean(selectedCategoryId && !isSelected);
+                          const widthPct =
+                            totalDisplayedShare > 0
+                              ? Math.max(
+                                  1.5,
+                                  (cat.marketSharePct /
+                                    Math.max(100, totalDisplayedShare)) *
+                                    100
+                                )
+                              : 0;
+                          return (
+                            <div
+                              key={cat.id}
+                              style={{ width: `${widthPct}%` }}
+                              className={`h-full first:rounded-l-full last:rounded-r-full transition-opacity duration-200 ${colorClass} ${
+                                isDimmed ? 'opacity-25' : 'opacity-100'
+                              }`}
+                            />
+                          );
+                        })}
+                        {otherSharePct >= 1 && (
+                          <div
+                            style={{ width: `${otherSharePct}%` }}
+                            className={`h-full last:rounded-r-full bg-slate-300/70 dark:bg-slate-700/70 transition-opacity duration-200 ${
+                              selectedCategoryId ? 'opacity-20' : 'opacity-100'
+                            }`}
+                          />
+                        )}
+                      </div>
+                    )}
+
+                    {/* Clean 2-Column Category Grid (No Nested Scroll) */}
+                    <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {topCategories.map((cat, idx) => {
+                        const isSelected = selectedCategoryId === cat.id;
+                        const isDimmed = Boolean(selectedCategoryId && !isSelected);
+                        const accentBar = barPalette[Math.min(idx, barPalette.length - 1)];
+                        const relativeWidth = Math.max(
+                          5,
+                          Math.min(100, (cat.marketSharePct / maxCategoryShare) * 100)
+                        );
+
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => handleToggleCategoryFilter(cat.id)}
+                            className={`group w-full text-left px-3 py-2 rounded-lg border transition-all duration-150 active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                              isSelected
+                                ? 'border-teal-500/90 bg-teal-50/70 dark:bg-teal-950/40'
+                                : 'border-slate-200/70 dark:border-slate-800/90 bg-slate-50/45 dark:bg-slate-900/35 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/45'
+                            } ${isDimmed ? 'opacity-65 hover:opacity-100' : ''}`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span
+                                  aria-hidden="true"
+                                  className={`w-2 h-2 rounded-xs shrink-0 ${accentBar}`}
+                                />
+                                <span className="font-mono-num tabular-nums text-[11px] font-medium text-slate-400 dark:text-slate-500 shrink-0">
+                                  {idx + 1}.
+                                </span>
+                                <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                                  {cat.label[language]}
+                                </span>
+                                {isSelected && (
+                                  <Check className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                                )}
+                              </div>
+                              <span className="font-mono-num tabular-nums text-xs font-bold text-slate-900 dark:text-white shrink-0">
+                                {cat.marketSharePct.toFixed(1)}%
+                              </span>
+                            </div>
+
+                            <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-200/70 dark:bg-slate-800 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-300 ${
+                                  isSelected ? 'bg-teal-600 dark:bg-teal-400' : accentBar
+                                }`}
+                                style={{ width: `${relativeWidth}%` }}
+                              />
+                            </div>
+
+                            <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] font-mono-num tabular-nums text-slate-500 dark:text-slate-400">
+                              <span className="truncate">
+                                {cat.revenueThb !== null ? formatCompactThb(cat.revenueThb) : '—'}
+                              </span>
+                              <span className="whitespace-nowrap shrink-0">
+                                {rb.categoryTop100Count(cat.productCountInTop100)}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {selectedCategory && (
-                <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800/90 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-teal-700 dark:text-teal-400">
+                <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/90 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-teal-700 dark:text-teal-400 truncate">
                     <Layers className="w-3.5 h-3.5 shrink-0" />
-                    <span>{selectedCategory.label[language]}</span>
+                    <span className="truncate">{selectedCategory.label[language]}</span>
                   </span>
                   <button
                     type="button"
                     onClick={() => setSelectedCategoryId(null)}
-                    className="font-semibold text-teal-700 dark:text-teal-400 hover:underline whitespace-nowrap cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                    className="font-semibold text-teal-700 dark:text-teal-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                   >
                     {rb.clearAllFilters}
                   </button>
@@ -1094,7 +1411,7 @@ export function ProductRankBoardView({
                       <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
                         <div className="p-2 rounded-lg bg-white dark:bg-[#131B24] border border-slate-200/75 dark:border-slate-800">
                           <div className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            {rb.colRevenue}
+                            {periodRevenueLabel}
                           </div>
                           <div className="mt-0.5 font-mono-num tabular-nums font-bold text-slate-900 dark:text-white">
                             {formatCompactThb(inspectedRow.revenueThb)}
@@ -1270,8 +1587,8 @@ export function ProductRankBoardView({
                     value={sortBy}
                     options={[
                       { value: 'rank', label: rb.colRank },
-                      { value: 'revenue', label: rb.colRevenue },
-                      { value: 'sales', label: rb.colUnits },
+                      { value: 'revenue', label: periodRevenueLabel },
+                      { value: 'sales', label: periodUnitsLabel },
                       { value: 'commission', label: rb.colCommission },
                       { value: 'payout', label: rb.colPayout },
                       { value: 'videoShare', label: 'Video %' },
@@ -1358,8 +1675,8 @@ export function ProductRankBoardView({
                             { key: 'rank' as const, label: rb.colRank, align: 'text-left w-12 pl-5' },
                             { key: null, label: rb.colProduct, align: 'text-left' },
                             { key: null, label: rb.colPrice, align: 'text-right w-24' },
-                            { key: 'revenue' as const, label: rb.colRevenue, align: 'text-right w-36' },
-                            { key: 'sales' as const, label: rb.colUnits, align: 'text-right w-24' },
+                            { key: 'revenue' as const, label: periodRevenueLabel, align: 'text-right w-36' },
+                            { key: 'sales' as const, label: periodUnitsLabel, align: 'text-right w-24' },
                             { key: 'commission' as const, label: rb.colCommission, align: 'text-right w-24' },
                             { key: 'payout' as const, label: rb.colPayout, align: 'text-right w-24' },
                             { key: 'videoShare' as const, label: rb.colChannels, align: 'text-left w-36' },
@@ -1615,7 +1932,7 @@ export function ProductRankBoardView({
 
                         <div className="mt-3 grid grid-cols-3 gap-2 text-xs font-mono-num tabular-nums">
                           <div className="p-2 rounded-lg bg-slate-50 dark:bg-[#0E151D] border border-slate-200/60 dark:border-slate-800">
-                            <div className="text-[10px] font-sans text-slate-500 dark:text-slate-400">{rb.colRevenue}</div>
+                            <div className="text-[10px] font-sans text-slate-500 dark:text-slate-400">{periodRevenueLabel}</div>
                             <div className="font-semibold text-slate-900 dark:text-white select-text">
                               {formatCompactThb(row.revenueThb)}
                             </div>

@@ -47,7 +47,8 @@
     -webkit-touch-callout: default;
   }
 
-  html[data-lang="my"] body {
+  html[data-lang="my"] body,
+  [lang="my"] {
     line-height: 1.72;
   }
 

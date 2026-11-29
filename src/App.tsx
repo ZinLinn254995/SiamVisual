@@ -3,15 +3,12 @@ import {
   AlertTriangle,
   ArrowDown,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Columns3,
   LayoutGrid,
   Link2,
   List,
   RefreshCw,
   Search,
-  SlidersHorizontal,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -21,7 +18,6 @@ import { CompactFilterBar } from './components/CompactFilterBar';
 import { DiscoveryFilterBar } from './components/DiscoveryFilterBar';
 import { HistoryView } from './components/HistoryView';
 import { KalodataBar } from './components/KalodataBar';
-import { PaginationBar } from './components/PaginationBar';
 import { ProductCard } from './components/ProductCard';
 import { ProductRankBoardView, RANK_BOARD_SYNC_COST } from './components/ProductRankBoardView';
 import { ScoreDetailDialog } from './components/ScoreDetailDialog';
@@ -69,12 +65,14 @@ import {
   hydrateProductsFromStorage,
   loadCachedCategories,
   loadDeepInsightsCache,
+  loadDiscoverRecentSearchId,
   loadIdeaPlansCache,
   loadKalodataLimits,
   loadLanguagePreference,
   loadPinchHintSeen,
   loadProductAnalysisCache,
   loadRankBoardSnapshot,
+  loadRankBoardSnapshotFromIdb,
   loadRecentSearches,
   loadResultGridCols,
   loadResultListZoom,
@@ -92,8 +90,10 @@ import {
   persistRecentSearches,
   removeHistoryEntry,
   removeRecentSearch,
+  resolveDiscoverRecentEntry,
   saveCachedCategories,
   saveDeepInsightForProduct,
+  saveDiscoverRecentSearchId,
   saveIdeaPlanForProduct,
   saveKalodataLimits,
   saveLanguagePreference,
@@ -110,8 +110,10 @@ import {
   upsertRecentSearch,
 } from './lib/storage';
 import type {
+  AiVisualProductionSheet,
   BilingualText,
   CardDensity,
+  DeepVideoIdeaBlueprint,
   KalodataCategoryItem,
   KalodataCreditBalance,
   KalodataLimitSettings,
@@ -136,6 +138,8 @@ import type {
   Theme,
   VideoAdPlan,
   VideoIdeaIndex,
+  VideoProductionMode,
+  VisualReferenceImageMode,
 } from './types';
 
 const LEAN_SEARCH_COST = 0.2;
@@ -245,7 +249,8 @@ async function parseApiStreamOrJson<T>(
 }
 
 export default function App() {
-  const [language, setLanguage] = useState<Language>(() => loadLanguagePreference());
+  const uiLanguage: Language = 'en';
+  const [aiOutputLanguage, setAiOutputLanguage] = useState<Language>(() => loadLanguagePreference());
   const [theme, setTheme] = useState<Theme>(() => loadThemePreference());
   const [activeTab, setActiveTab] = useState<ActiveTab>('discover');
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -277,13 +282,16 @@ export default function App() {
   const [recentSearches, setRecentSearches] = useState<RecentSearchEntry[]>(() =>
     loadRecentSearches()
   );
-  const initialLatestSearch = recentSearches[0] ?? null;
+  const [discoverRecentId, setDiscoverRecentId] = useState<string | null>(() =>
+    loadDiscoverRecentSearchId()
+  );
+  const initialDiscoverSearch = resolveDiscoverRecentEntry(recentSearches, discoverRecentId);
 
   const [activeRecentId, setActiveRecentId] = useState<string | null>(
-    () => initialLatestSearch?.id ?? null
+    () => initialDiscoverSearch?.id ?? null
   );
   const [restoredFromBrowser, setRestoredFromBrowser] = useState<boolean>(
-    () => Boolean(initialLatestSearch)
+    () => Boolean(initialDiscoverSearch)
   );
 
   // Search controls start clean with recommended defaults (100 items · 7d · Monetizable)
@@ -292,11 +300,15 @@ export default function App() {
   const [searchPageSize, setSearchPageSize] = useState<SearchPageSizeOption>(
     DEFAULT_SEARCH_PAGE_SIZE
   );
-  const [searchDateRange, setSearchDateRange] = useState<SearchDateRangeOption>(
-    DEFAULT_SEARCH_DATE_RANGE
+  const [searchDateRange, setSearchDateRange] = useState<SearchDateRangeOption>(() =>
+    initialDiscoverSearch?.products[0]?.kalodataMetrics?.dateRange === 'last30Day'
+      ? 'last30Day'
+      : DEFAULT_SEARCH_DATE_RANGE
   );
   const headerRef = useRef<HTMLElement | null>(null);
   const searchSectionRef = useRef<HTMLElement | null>(null);
+  const categoryChipsAnchorRef = useRef<HTMLDivElement | null>(null);
+  const rankBoardHeaderAnchorRef = useRef<HTMLElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState<number>(60);
   const [headerSafeTop, setHeaderSafeTop] = useState<number>(0);
   const [showCompactBar, setShowCompactBar] = useState<boolean>(false);
@@ -337,27 +349,26 @@ export default function App() {
     [productSnapshots, evaluationNowMs]
   );
 
-  // Home Search Results always initialize with the latest Recent History (0 cr)
-  const [hasSearched, setHasSearched] = useState<boolean>(() => Boolean(initialLatestSearch));
+  // Home Search Results initialize with the user's chosen (or latest) Recent History (0 cr)
+  const [hasSearched, setHasSearched] = useState<boolean>(() => Boolean(initialDiscoverSearch));
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [products, setProducts] = useState<ProductItem[]>(() =>
     sortProductsByV2Overall(
-      hydrateProductsFromStorage(initialLatestSearch?.products ?? [], { nowMs: evaluationNowMs }),
+      hydrateProductsFromStorage(initialDiscoverSearch?.products ?? [], { nowMs: evaluationNowMs }),
       { nowMs: evaluationNowMs }
     )
   );
   const [discoveryFilter, setDiscoveryFilter] = useState<DiscoveryFilterState>(() =>
-    initialLatestSearch?.mode === 'single_link'
+    initialDiscoverSearch?.mode === 'single_link'
       ? { ...DEFAULT_DISCOVERY_FILTER_STATE, sortMode: 'search_score_desc' }
       : RECOMMENDED_DISCOVERY_FILTER_STATE
   );
   const [currentSearchPage, setCurrentSearchPage] = useState<number>(1);
-  const [discoverPage, setDiscoverPage] = useState<number>(1);
   const [hasMorePages, setHasMorePages] = useState<boolean>(false);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [lastSearchMode, setLastSearchMode] = useState<'rank' | 'single_link'>(
-    () => initialLatestSearch?.mode ?? 'rank'
+    () => initialDiscoverSearch?.mode ?? 'rank'
   );
   const [scoreDialogProduct, setScoreDialogProduct] = useState<ProductItem | null>(null);
 
@@ -374,9 +385,11 @@ export default function App() {
   const [isEnrichingProduct, setIsEnrichingProduct] = useState(false);
   const [isAnalyzingProduct, setIsAnalyzingProduct] = useState(false);
   const [isGeneratingSeoPack, setIsGeneratingSeoPack] = useState(false);
+  const [isGeneratingVisualPrompts, setIsGeneratingVisualPrompts] = useState(false);
   const [enrichError, setEnrichError] = useState<string | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [seoPackError, setSeoPackError] = useState<string | null>(null);
+  const [visualPromptsError, setVisualPromptsError] = useState<string | null>(null);
   const [cameFromHistory, setCameFromHistory] = useState(false);
   const [studioReturnTab, setStudioReturnTab] = useState<'discover' | 'rank_board' | 'history'>(
     'discover'
@@ -420,8 +433,180 @@ export default function App() {
   const [rankBoardDateRange, setRankBoardDateRange] = useState<SearchDateRange>(
     () => rankBoardSnapshot?.dateRange ?? 'last7Day'
   );
+  const rankBoardDateRangeRef = useRef<SearchDateRange>(rankBoardDateRange);
+  rankBoardDateRangeRef.current = rankBoardDateRange;
+  const userSwitchedRankBoardRangeRef = useRef(false);
+  const [rankBoardCachedRanges, setRankBoardCachedRanges] = useState<{
+    last7Day: boolean;
+    last30Day: boolean;
+  }>(() => ({
+    last7Day: loadRankBoardSnapshot('last7Day')?.dateRange === 'last7Day',
+    last30Day: loadRankBoardSnapshot('last30Day')?.dateRange === 'last30Day',
+  }));
   const [isSyncingRankBoard, setIsSyncingRankBoard] = useState(false);
   const [rankBoardError, setRankBoardError] = useState<string | null>(null);
+
+  // Resilient 3-layer restore on startup (0 cr): if localStorage was empty or older,
+  // hydrate from IndexedDB or the server's persisted Rank Board disk cache.
+  useEffect(() => {
+    let cancelled = false;
+    const parseSyncedTime = (snap: RankBoardSnapshot | null | undefined): number => {
+      if (!snap?.syncedAt) return 0;
+      const ms = Date.parse(snap.syncedAt);
+      return Number.isFinite(ms) ? ms : 0;
+    };
+
+    const applyIfNewer = (candidate: RankBoardSnapshot | null | undefined) => {
+      if (cancelled || !candidate || !Array.isArray(candidate.products)) return;
+      setRankBoardCachedRanges((prev) => ({
+        ...prev,
+        [candidate.dateRange]: true,
+      }));
+      if (
+        userSwitchedRankBoardRangeRef.current &&
+        candidate.dateRange !== rankBoardDateRangeRef.current
+      ) {
+        return;
+      }
+      setRankBoardSnapshot((prev) => {
+        if (
+          prev &&
+          prev.dateRange === candidate.dateRange &&
+          parseSyncedTime(prev) >= parseSyncedTime(candidate)
+        ) {
+          return prev;
+        }
+        if (prev && !userSwitchedRankBoardRangeRef.current && parseSyncedTime(prev) >= parseSyncedTime(candidate)) {
+          return prev;
+        }
+        const nowMs = Date.now();
+        const hydrated: RankBoardSnapshot = {
+          ...candidate,
+          products: hydrateProductsFromStorage(candidate.products, { nowMs }),
+        };
+        saveRankBoardSnapshot(hydrated);
+        if (!userSwitchedRankBoardRangeRef.current) {
+          rankBoardDateRangeRef.current = hydrated.dateRange;
+          setRankBoardDateRange(hydrated.dateRange);
+        }
+        return hydrated;
+      });
+    };
+
+    void (async () => {
+      try {
+        const [idbLatest, idb7d, idb30d] = await Promise.all([
+          loadRankBoardSnapshotFromIdb(),
+          loadRankBoardSnapshotFromIdb('last7Day'),
+          loadRankBoardSnapshotFromIdb('last30Day'),
+        ]);
+        if (!cancelled) {
+          setRankBoardCachedRanges((prev) => ({
+            last7Day: prev.last7Day || idb7d?.dateRange === 'last7Day',
+            last30Day: prev.last30Day || idb30d?.dateRange === 'last30Day',
+          }));
+        }
+        applyIfNewer(idbLatest);
+      } catch {
+        // ignore IndexedDB fallback errors
+      }
+      try {
+        const res = await fetch('/api/rank-board/latest');
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          snapshot?: RankBoardSnapshot | null;
+          availableRanges?: { last7Day?: boolean; last30Day?: boolean };
+        };
+        if (!cancelled && data?.availableRanges) {
+          setRankBoardCachedRanges((prev) => ({
+            last7Day: prev.last7Day || Boolean(data.availableRanges?.last7Day),
+            last30Day: prev.last30Day || Boolean(data.availableRanges?.last30Day),
+          }));
+        }
+        applyIfNewer(data?.snapshot);
+      } catch {
+        // offline or server unavailable; local cache already active
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function handleChangeRankBoardDateRange(nextRange: SearchDateRange) {
+    userSwitchedRankBoardRangeRef.current = true;
+    rankBoardDateRangeRef.current = nextRange;
+    setRankBoardDateRange(nextRange);
+    setRankBoardError(null);
+
+    const localMatch = loadRankBoardSnapshot(nextRange);
+    if (localMatch && localMatch.dateRange === nextRange) {
+      const nowMs = Date.now();
+      setRankBoardSnapshot({
+        ...localMatch,
+        products: hydrateProductsFromStorage(localMatch.products, { nowMs }),
+      });
+      setRankBoardCachedRanges((prev) => ({ ...prev, [nextRange]: true }));
+      return;
+    }
+
+    // Never leave the opposite timeframe's numbers rendered under the newly selected tab
+    setRankBoardSnapshot(null);
+
+    void (async () => {
+      try {
+        const idbMatch = await loadRankBoardSnapshotFromIdb(nextRange);
+        if (
+          idbMatch &&
+          idbMatch.dateRange === nextRange &&
+          rankBoardDateRangeRef.current === nextRange
+        ) {
+          const nowMs = Date.now();
+          const hydrated: RankBoardSnapshot = {
+            ...idbMatch,
+            products: hydrateProductsFromStorage(idbMatch.products, { nowMs }),
+          };
+          setRankBoardSnapshot(hydrated);
+          saveRankBoardSnapshot(hydrated);
+          setRankBoardCachedRanges((prev) => ({ ...prev, [nextRange]: true }));
+          return;
+        }
+      } catch {
+        // continue to server cache fallback
+      }
+      try {
+        const res = await fetch(`/api/rank-board/latest?dateRange=${encodeURIComponent(nextRange)}`);
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          snapshot?: RankBoardSnapshot | null;
+          availableRanges?: { last7Day?: boolean; last30Day?: boolean };
+        };
+        if (data?.availableRanges) {
+          setRankBoardCachedRanges((prev) => ({
+            last7Day: prev.last7Day || Boolean(data.availableRanges?.last7Day),
+            last30Day: prev.last30Day || Boolean(data.availableRanges?.last30Day),
+          }));
+        }
+        if (
+          data?.snapshot &&
+          data.snapshot.dateRange === nextRange &&
+          rankBoardDateRangeRef.current === nextRange
+        ) {
+          const nowMs = Date.now();
+          const hydrated: RankBoardSnapshot = {
+            ...data.snapshot,
+            products: hydrateProductsFromStorage(data.snapshot.products, { nowMs }),
+          };
+          setRankBoardSnapshot(hydrated);
+          saveRankBoardSnapshot(hydrated);
+          setRankBoardCachedRanges((prev) => ({ ...prev, [nextRange]: true }));
+        }
+      } catch {
+        // offline or server unavailable; unsynced timeframe prompt remains cleanly shown
+      }
+    })();
+  }
 
   // Local history state
   const [history, setHistory] = useState<SavedHistoryEntry[]>(() => loadSavedHistory());
@@ -465,7 +650,7 @@ export default function App() {
     };
   }, []);
 
-  const t = TRANSLATIONS[language];
+  const t = TRANSLATIONS.en;
 
   const linkInfo = useMemo(() => inspectQueryLink(query), [query]);
 
@@ -594,10 +779,13 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-lang', language);
-    document.documentElement.lang = language === 'my' ? 'my' : 'en';
-    saveLanguagePreference(language);
-  }, [language]);
+    document.documentElement.setAttribute('data-lang', 'en');
+    document.documentElement.lang = 'en';
+  }, []);
+
+  useEffect(() => {
+    saveLanguagePreference(aiOutputLanguage);
+  }, [aiOutputLanguage]);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -699,12 +887,17 @@ export default function App() {
     };
   }, []);
 
-  // Scroll-driven handoff on Discover results + mobile/tablet bottom nav scroll-hide across tabs:
-  // - Discover results: scrolling down hides TopBar -> CompactFilterBar & hides Bottom Nav (<1024px).
+  // Scroll-driven handoff on Discover results & Rank Board + mobile/tablet bottom nav scroll-hide:
+  // - Discover results & Rank Board: scrolling down pushes out TopBar -> Compact Bar & hides Bottom Nav (<1024px).
   // - Other tabs (<1024px): scrolling down hides Bottom Nav for cleaner viewport, scroll up reveals it.
   useEffect(() => {
-    const canShowCompact =
+    const canShowDiscoverCompact =
       activeTab === 'discover' && hasSearched && products.length > 0 && !isKalodataPanelOpen;
+    const canShowRankBoardCompact =
+      activeTab === 'rank_board' &&
+      Boolean(rankBoardSnapshot && rankBoardSnapshot.dateRange === rankBoardDateRange) &&
+      !isKalodataPanelOpen;
+    const canShowCompact = canShowDiscoverCompact || canShowRankBoardCompact;
     const isSmallViewport = viewportTier !== 'desktop';
     const hasOpenModal =
       isKalodataPanelOpen ||
@@ -743,10 +936,15 @@ export default function App() {
       lastY = currentY;
 
       if (canShowCompact) {
-        const sectionEl = searchSectionRef.current;
-        const rectBottom = sectionEl ? sectionEl.getBoundingClientRect().bottom : 999;
+        // Anchor handoff to the active tab's in-flow bar so the sticky compact bar NEVER duplicates it.
+        const anchorEl = canShowRankBoardCompact
+          ? rankBoardHeaderAnchorRef.current
+          : (categoryChipsAnchorRef.current ?? searchSectionRef.current);
+        const rectBottom = anchorEl ? anchorEl.getBoundingClientRect().bottom : 999;
+        const liveHeaderH = headerRef.current?.getBoundingClientRect().height ?? headerHeight;
+        const exitThreshold = headerHiddenRef.current ? 32 : Math.max(36, liveHeaderH + 24);
 
-        if (!compactActiveRef.current && rectBottom <= 10 && currentY > 24) {
+        if (!compactActiveRef.current && rectBottom <= 4 && currentY > 24) {
           compactActiveRef.current = true;
           setShowCompactBar(true);
           if (diff >= 0) {
@@ -762,7 +960,7 @@ export default function App() {
           return;
         }
 
-        if (compactActiveRef.current && (rectBottom >= 36 || currentY <= 12)) {
+        if (compactActiveRef.current && (rectBottom >= exitThreshold || currentY <= 12)) {
           compactActiveRef.current = false;
           headerHiddenRef.current = false;
           bottomNavHiddenRef.current = false;
@@ -859,6 +1057,8 @@ export default function App() {
     activeTab,
     hasSearched,
     products.length,
+    rankBoardSnapshot,
+    rankBoardDateRange,
     isKalodataPanelOpen,
     isSearchDrawerOpen,
     scoreDialogProduct,
@@ -866,12 +1066,18 @@ export default function App() {
     viewportTier,
   ]);
 
-  // If category filtering shrinks the result grid enough that the inline filters come back into view, exit compact mode cleanly
+  // If filtering shrinks the viewport content enough that the inline bar comes back into view, exit compact mode cleanly
   useEffect(() => {
     if (!compactActiveRef.current) return;
     const raf = window.requestAnimationFrame(() => {
-      const rectBottom = searchSectionRef.current?.getBoundingClientRect().bottom ?? 999;
-      if (rectBottom >= 36 || window.scrollY <= 12) {
+      const anchorEl =
+        activeTab === 'rank_board'
+          ? rankBoardHeaderAnchorRef.current
+          : (categoryChipsAnchorRef.current ?? searchSectionRef.current);
+      const rectBottom = anchorEl ? anchorEl.getBoundingClientRect().bottom : 999;
+      const liveHeaderH = headerRef.current?.getBoundingClientRect().height ?? headerHeight;
+      const exitThreshold = headerHiddenRef.current ? 32 : Math.max(36, liveHeaderH + 24);
+      if (rectBottom >= exitThreshold || window.scrollY <= 12) {
         compactActiveRef.current = false;
         headerHiddenRef.current = false;
         bottomNavHiddenRef.current = false;
@@ -881,7 +1087,7 @@ export default function App() {
       }
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [selectedCateIds]);
+  }, [activeTab, selectedCateIds, products.length, discoveryFilter, rankBoardSnapshot, rankBoardDateRange, headerHeight]);
 
   function showToast(text: string, tone: 'neutral' | 'error' = 'neutral') {
     if (toastTimerRef.current !== null) {
@@ -914,7 +1120,6 @@ export default function App() {
   }
 
   function handleToggleCategory(cateId: string) {
-    setDiscoverPage(1);
     if (!cateId) {
       // "All" clears individual multi-category selections
       setSelectedCateIds([]);
@@ -950,8 +1155,26 @@ export default function App() {
       creditsUsed: params.creditsUsed,
     };
     setRecentSearches((prev) => upsertRecentSearch(prev, entry));
+    setDiscoverRecentId(entry.id);
+    saveDiscoverRecentSearchId(entry.id);
     setActiveRecentId(entry.id);
     setRestoredFromBrowser(false);
+  }
+
+  function formatRecentEntryShortTitle(entry: RecentSearchEntry): string {
+    const cateNames = entry.cateLabels.map((lbl) => lbl.en || lbl.my).filter(Boolean);
+    if (entry.mode === 'single_link') {
+      return entry.products[0]?.clearTitle.en || entry.products[0]?.clearTitle.my || entry.query;
+    }
+    if (entry.query.trim()) {
+      return cateNames.length > 0
+        ? `${entry.query.trim()} · ${cateNames.join(', ')}`
+        : entry.query.trim();
+    }
+    if (cateNames.length > 0) {
+      return cateNames.join(', ');
+    }
+    return t.recent.defaultBestLabel;
   }
 
   function loadRecentEntryIntoHome(entry: RecentSearchEntry) {
@@ -963,15 +1186,28 @@ export default function App() {
     );
     setProducts(hydrated);
     setSelectedCateIds([]);
-    setDiscoverPage(1);
     setDiscoveryFilter(
       resolveAppliedDiscoveryFilterAfterSearch(entry.mode, RECOMMENDED_DISCOVERY_FILTER_STATE)
     );
     setLastSearchMode(entry.mode);
+    const entryRange =
+      entry.products[0]?.kalodataMetrics?.dateRange === 'last30Day' ||
+      entry.products[0]?.validatedMetrics?.dateRange === 'last30Day'
+        ? 'last30Day'
+        : 'last7Day';
+    setSearchDateRange(entryRange);
     setRestoredFromBrowser(true);
     setHasSearched(true);
     setSearchError(null);
     setActiveRecentId(entry.id);
+  }
+
+  function handleSelectDiscoverRecent(entry: RecentSearchEntry) {
+    setDiscoverRecentId(entry.id);
+    saveDiscoverRecentSearchId(entry.id);
+    tabScrollPositionsRef.current.discover = 0;
+    loadRecentEntryIntoHome(entry);
+    showToast(t.searchHistoryPage.selectedForDiscoverToast(formatRecentEntryShortTitle(entry)), 'neutral');
   }
 
   function handleOpenSearchHistoryEntry(entry: RecentSearchEntry) {
@@ -988,23 +1224,27 @@ export default function App() {
     setEvaluationNowMs(nowMs);
     setRecentSearches((prev) => {
       const next = removeRecentSearch(prev, searchId);
+      const nextDiscoverId =
+        discoverRecentId === searchId ? (next[0]?.id ?? null) : discoverRecentId;
+      if (discoverRecentId === searchId) {
+        setDiscoverRecentId(nextDiscoverId);
+        saveDiscoverRecentSearchId(nextDiscoverId);
+      }
       if (activeRecentId === searchId) {
-        const nextLatest = next[0] ?? null;
-        if (nextLatest) {
+        const nextFallback = resolveDiscoverRecentEntry(next, nextDiscoverId);
+        if (nextFallback) {
           setProducts(
             sortProductsByV2Overall(
-              hydrateProductsFromStorage(nextLatest.products, { nowMs }),
+              hydrateProductsFromStorage(nextFallback.products, { nowMs }),
               { nowMs }
             )
           );
-          setDiscoverPage(1);
-          setLastSearchMode(nextLatest.mode);
+          setLastSearchMode(nextFallback.mode);
           setRestoredFromBrowser(true);
           setHasSearched(true);
-          setActiveRecentId(nextLatest.id);
+          setActiveRecentId(nextFallback.id);
         } else {
           setProducts([]);
-          setDiscoverPage(1);
           setHasSearched(false);
           setRestoredFromBrowser(false);
           setActiveRecentId(null);
@@ -1016,11 +1256,12 @@ export default function App() {
 
   function handleClearRecentSearches() {
     setRecentSearches(clearAllRecentSearches());
+    setDiscoverRecentId(null);
+    saveDiscoverRecentSearchId(null);
     setActiveRecentId(null);
     setRestoredFromBrowser(false);
     setProducts([]);
     setSelectedCateIds([]);
-    setDiscoverPage(1);
     setSearchError(null);
     setHasSearched(false);
   }
@@ -1051,7 +1292,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ apiKey }),
       });
-      const data = await parseApiJson<KalodataStatus & { error?: string }>(response, language);
+      const data = await parseApiJson<KalodataStatus & { error?: string }>(response, uiLanguage);
       if (!response.ok) {
         setKalodataConnectError(data.error || 'Could not verify Kalodata API key.');
         return false;
@@ -1073,7 +1314,7 @@ export default function App() {
   async function handleDisconnectKalodata(): Promise<void> {
     try {
       const response = await fetch('/api/kalodata/connect', { method: 'DELETE' });
-      const data = await parseApiJson<KalodataStatus>(response, language);
+      const data = await parseApiJson<KalodataStatus>(response, uiLanguage);
       setKalodataStatus(data);
       showToast(t.kalodata.disconnectedToast, 'neutral');
     } catch {
@@ -1092,7 +1333,7 @@ export default function App() {
       const data = await parseApiJson<{
         balance?: KalodataCreditBalance;
         error?: string;
-      }>(response, language);
+      }>(response, uiLanguage);
       if (!response.ok) {
         showToast(data.error || 'Could not refresh balance.', 'error');
         return;
@@ -1141,7 +1382,7 @@ export default function App() {
         creditsUsed?: number | null;
         balance?: KalodataCreditBalance | null;
         error?: string;
-      }>(response, language);
+      }>(response, uiLanguage);
       if (!response.ok) {
         throw new Error(data.error || 'Could not sync live categories.');
       }
@@ -1204,7 +1445,7 @@ export default function App() {
         balance?: KalodataCreditBalance | null;
         code?: string;
         error?: string;
-      }>(response, language);
+      }>(response, uiLanguage);
 
       if (!response.ok || !data.snapshot) {
         if (data.code === 'KALODATA_NOT_CONNECTED') {
@@ -1231,7 +1472,9 @@ export default function App() {
         products: hydratedProducts,
       };
       setRankBoardSnapshot(nextSnapshot);
+      rankBoardDateRangeRef.current = nextSnapshot.dateRange;
       setRankBoardDateRange(nextSnapshot.dateRange);
+      setRankBoardCachedRanges((prev) => ({ ...prev, [nextSnapshot.dateRange]: true }));
       saveRankBoardSnapshot(nextSnapshot);
 
       if (data.balance) {
@@ -1374,7 +1617,7 @@ export default function App() {
         hasMore?: boolean;
         code?: string;
         error?: string;
-      }>(response, language);
+      }>(response, uiLanguage);
 
       if (!response.ok) {
         if (data.code === 'KALODATA_NOT_CONNECTED') {
@@ -1454,9 +1697,6 @@ export default function App() {
       }
 
       setProducts(finalProducts);
-      if (!isAppend) {
-        setDiscoverPage(1);
-      }
       setCurrentSearchPage(resolvedPage);
       setHasMorePages(nextHasMore);
       setLastSearchMode(resolvedMode);
@@ -1531,10 +1771,7 @@ export default function App() {
     const targetProductId = product.id;
     const concept = product.aiAnalysis?.videoIdeasPack?.concepts?.[ideaIndex];
     if (!concept) {
-      const missingErr =
-        language === 'my'
-          ? `Video Idea ${ideaIndex + 1} အချက်အလက် မတွေ့သေးပါ — ဦးစွာ Video Ideas ဖန်တီးပေးပါ။`
-          : `Video Idea ${ideaIndex + 1} is not ready yet. Please generate Video Ideas first.`;
+      const missingErr = `Video Idea ${ideaIndex + 1} is not ready yet. Please generate Video Ideas first.`;
       setPlanErrorByIdea((prev) => ({ ...prev, [ideaIndex]: missingErr }));
       return;
     }
@@ -1579,7 +1816,7 @@ export default function App() {
         signal: controller.signal,
       });
 
-      const data = await parseApiStreamOrJson<{ plan?: VideoAdPlan }>(response, language);
+      const data = await parseApiStreamOrJson<{ plan?: VideoAdPlan }>(response, uiLanguage);
       if (!data.plan) {
         throw new Error('Unable to generate video plan right now.');
       }
@@ -1606,10 +1843,7 @@ export default function App() {
         if (err instanceof Error && err.name === 'AbortError') {
           setPlanErrorByIdea((prev) => ({
             ...prev,
-            [ideaIndex]:
-              language === 'my'
-                ? 'AI Video Plan ဖန်တီးချိန် ကြာသွားပါသည် — ထပ်မံကြိုးစားပေးပါ။'
-                : 'AI video generation timed out. Please try again.',
+            [ideaIndex]: 'AI video generation timed out. Please try again.',
           }));
         } else {
           setPlanErrorByIdea((prev) => ({
@@ -1660,7 +1894,7 @@ export default function App() {
         creditsUsed?: number | null;
         balance?: KalodataCreditBalance | null;
         error?: string;
-      }>(response, language);
+      }>(response, uiLanguage);
       if (!response.ok || !data.deepInsights) {
         throw new Error(data.error || 'Could not fetch Kalodata deep data.');
       }
@@ -1769,7 +2003,10 @@ export default function App() {
   }
 
   // Build ONE deeply engineered Myanmar-audience Video Idea (excludes previous & saved angles)
-  async function handleAnalyzeProduct(userHint?: string) {
+  async function handleAnalyzeProduct(
+    userHint?: string,
+    productionMode: VideoProductionMode = 'human_filming'
+  ) {
     if (!selectedProduct || isAnalyzingProduct) return;
     if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
       setAnalysisError(t.kalodata.offlineNotice);
@@ -1779,6 +2016,8 @@ export default function App() {
     const targetProduct = selectedProduct;
     const targetProductId = targetProduct.id;
     const cleanUserHint = typeof userHint === 'string' ? userHint.trim().slice(0, 800) : '';
+    const resolvedMode: VideoProductionMode =
+      productionMode === 'ai_production' ? 'ai_production' : 'human_filming';
     const existingSavedIdeas = Array.isArray(targetProduct.aiAnalysis?.savedIdeas)
       ? targetProduct.aiAnalysis.savedIdeas
       : [];
@@ -1802,6 +2041,7 @@ export default function App() {
 
     setIsAnalyzingProduct(true);
     setAnalysisError(null);
+    setVisualPromptsError(null);
     const controller = new AbortController();
     const clientTimer = window.setTimeout(() => controller.abort(), 105000);
     try {
@@ -1811,13 +2051,14 @@ export default function App() {
         body: JSON.stringify({
           product: targetProduct,
           excludeIdeas,
+          productionMode: resolvedMode,
           ...(cleanUserHint ? { userHint: cleanUserHint } : {}),
         }),
         signal: controller.signal,
       });
       const data = await parseApiStreamOrJson<{ analysis?: ProductAiAnalysis }>(
         response,
-        language
+        uiLanguage
       );
       if (!data.analysis) {
         throw new Error('Unable to generate video idea right now.');
@@ -1852,11 +2093,7 @@ export default function App() {
     } catch (err) {
       if (selectedProductIdRef.current === targetProductId) {
         if (err instanceof Error && err.name === 'AbortError') {
-          setAnalysisError(
-            language === 'my'
-              ? 'AI Video Idea စဉ်းစားချိန် ကြာသွားပါသည် — ထပ်မံကြိုးစားပေးပါ။'
-              : 'AI Video Idea generation timed out. Please try again.'
-          );
+          setAnalysisError('AI Video Idea generation timed out. Please try again.');
         } else {
           setAnalysisError(
             err instanceof Error ? err.message : 'Unable to generate video idea right now.'
@@ -1867,6 +2104,108 @@ export default function App() {
       window.clearTimeout(clientTimer);
       if (selectedProductIdRef.current === targetProductId) {
         setIsAnalyzingProduct(false);
+      }
+    }
+  }
+
+  // Generate Part 2 (11-Lesson AI Visual Artist) copy-paste-ready Master Production Sheet from a Video Idea
+  async function handleGenerateVisualPrompts(
+    idea: DeepVideoIdeaBlueprint,
+    options?: { referenceImageMode?: VisualReferenceImageMode; userHint?: string }
+  ) {
+    if (!selectedProduct || isGeneratingVisualPrompts) return;
+    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      setVisualPromptsError(t.kalodata.offlineNotice);
+      showToast(t.kalodata.offlineNotice, 'error');
+      return;
+    }
+
+    const targetProduct = selectedProduct;
+    const targetProductId = targetProduct.id;
+    const referenceImageMode: VisualReferenceImageMode =
+      options?.referenceImageMode === 'pure_concept'
+        ? 'pure_concept'
+        : 'product_reference_attached';
+    const cleanUserHint =
+      typeof options?.userHint === 'string' ? options.userHint.trim().slice(0, 600) : '';
+
+    setIsGeneratingVisualPrompts(true);
+    setVisualPromptsError(null);
+    const controller = new AbortController();
+    const clientTimer = window.setTimeout(() => controller.abort(), 115000);
+
+    try {
+      const response = await fetch('/api/products/visual-prompts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          product: targetProduct,
+          idea,
+          referenceImageMode,
+          ...(cleanUserHint ? { userHint: cleanUserHint } : {}),
+        }),
+        signal: controller.signal,
+      });
+
+      const data = await parseApiStreamOrJson<{ productionSheet?: AiVisualProductionSheet }>(
+        response,
+        uiLanguage
+      );
+      if (!data.productionSheet) {
+        throw new Error('Unable to generate AI visual prompts right now.');
+      }
+
+      const sheet = data.productionSheet;
+      const attachSheet = (item: DeepVideoIdeaBlueprint): DeepVideoIdeaBlueprint =>
+        item.id === idea.id ? { ...item, visualProductionSheet: sheet } : item;
+
+      const existingAnalysis = targetProduct.aiAnalysis;
+      if (!existingAnalysis) {
+        return;
+      }
+
+      const nextAnalysis: ProductAiAnalysis = {
+        ...existingAnalysis,
+        ...(existingAnalysis.currentIdea
+          ? { currentIdea: attachSheet(existingAnalysis.currentIdea) }
+          : {}),
+        ...(Array.isArray(existingAnalysis.savedIdeas)
+          ? { savedIdeas: existingAnalysis.savedIdeas.map(attachSheet) }
+          : {}),
+      };
+
+      saveProductAnalysisForProduct(targetProductId, nextAnalysis);
+
+      const updatedProduct: ProductItem = {
+        ...targetProduct,
+        aiAnalysis: nextAnalysis,
+      };
+      setHistory((prev) => syncProductInSavedHistory(prev, updatedProduct));
+      setProducts((prev) => {
+        const nextList = prev.map((item) =>
+          item.id === updatedProduct.id ? updatedProduct : item
+        );
+        syncUpdatedProductsToActiveRecent(nextList);
+        return nextList;
+      });
+
+      if (selectedProductIdRef.current === targetProductId) {
+        setSelectedProduct(updatedProduct);
+      }
+    } catch (err) {
+      if (selectedProductIdRef.current === targetProductId) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          setVisualPromptsError('AI visual prompt generation timed out. Please try again.');
+        } else {
+          setVisualPromptsError(
+            err instanceof Error ? err.message : 'Unable to generate AI visual prompts right now.'
+          );
+        }
+      }
+    } finally {
+      window.clearTimeout(clientTimer);
+      if (selectedProductIdRef.current === targetProductId) {
+        setIsGeneratingVisualPrompts(false);
       }
     }
   }
@@ -1956,7 +2295,7 @@ export default function App() {
       });
       const data = await parseApiStreamOrJson<{ seoPack?: ProductTikTokSeoPack }>(
         response,
-        language
+        uiLanguage
       );
       if (!data.seoPack) {
         throw new Error('Unable to generate TikTok SEO Pack right now.');
@@ -2018,11 +2357,7 @@ export default function App() {
     } catch (err) {
       if (selectedProductIdRef.current === targetProductId) {
         if (err instanceof Error && err.name === 'AbortError') {
-          setSeoPackError(
-            language === 'my'
-              ? 'TikTok SEO Pack ထုတ်ချိန် ကြာသွားပါသည် — ထပ်မံကြိုးစားပေးပါ။'
-              : 'TikTok SEO Pack generation timed out. Please try again.'
-          );
+          setSeoPackError('TikTok SEO Pack generation timed out. Please try again.');
         } else {
           setSeoPackError(
             err instanceof Error ? err.message : 'Unable to generate TikTok SEO Pack right now.'
@@ -2089,9 +2424,11 @@ export default function App() {
     setEnrichError(null);
     setAnalysisError(null);
     setSeoPackError(null);
+    setVisualPromptsError(null);
     setIsEnrichingProduct(false);
     setIsAnalyzingProduct(false);
     setIsGeneratingSeoPack(false);
+    setIsGeneratingVisualPrompts(false);
     setCameFromHistory(false);
     setStudioReturnTab(sourceTab);
     setActiveTab('studio');
@@ -2111,9 +2448,11 @@ export default function App() {
     setEnrichError(null);
     setAnalysisError(null);
     setSeoPackError(null);
+    setVisualPromptsError(null);
     setIsEnrichingProduct(false);
     setIsAnalyzingProduct(false);
     setIsGeneratingSeoPack(false);
+    setIsGeneratingVisualPrompts(false);
     setCameFromHistory(true);
     setStudioReturnTab('history');
     setActiveTab('studio');
@@ -2121,7 +2460,7 @@ export default function App() {
   }
 
   function handleExportBackup() {
-    exportHistoryBackup(history, kalodataLimits, recentSearches);
+    exportHistoryBackup(history, kalodataLimits, recentSearches, rankBoardSnapshot);
     showToast(t.history.backupSuccess, 'neutral');
   }
 
@@ -2182,6 +2521,17 @@ export default function App() {
         setProductSnapshots(mergedSnapshots);
         cachesRestored = true;
       }
+      if (parsed.rankBoardSnapshot) {
+        const nowMs = Date.now();
+        const hydratedRankBoard: RankBoardSnapshot = {
+          ...parsed.rankBoardSnapshot,
+          products: hydrateProductsFromStorage(parsed.rankBoardSnapshot.products, { nowMs }),
+        };
+        setRankBoardSnapshot(hydratedRankBoard);
+        setRankBoardDateRange(hydratedRankBoard.dateRange);
+        saveRankBoardSnapshot(hydratedRankBoard);
+        cachesRestored = true;
+      }
       let searchesAdded = 0;
       if (parsed.recentSearches && parsed.recentSearches.length > 0) {
         const { merged: mergedSearches, addedCount: addedSearches } =
@@ -2219,12 +2569,18 @@ export default function App() {
   const isSingleLinkValid =
     linkInfo.isLinkOrId && (Boolean(linkInfo.productId) || linkInfo.isShortLink);
   const isLinkBroken = linkInfo.isLinkOrId && !linkInfo.productId && !linkInfo.isShortLink;
+  const preferredDiscoverEntry = useMemo(
+    () => resolveDiscoverRecentEntry(recentSearches, discoverRecentId),
+    [recentSearches, discoverRecentId]
+  );
   const activeRecentEntry = useMemo(
     () => recentSearches.find((entry) => entry.id === activeRecentId) ?? null,
     [recentSearches, activeRecentId]
   );
   const isViewingOlderHistory = Boolean(
-    activeRecentEntry && recentSearches[0] && activeRecentEntry.id !== recentSearches[0].id
+    activeRecentEntry &&
+      preferredDiscoverEntry &&
+      activeRecentEntry.id !== preferredDiscoverEntry.id
   );
 
   // Dual-purpose Category Chips:
@@ -2278,27 +2634,6 @@ export default function App() {
   );
 
   const displayedRankedEntries = discoveryFilterResult.entries;
-
-  const DISCOVER_PAGE_SIZE = 12;
-  const totalDiscoverPages = Math.max(
-    1,
-    Math.ceil(displayedRankedEntries.length / DISCOVER_PAGE_SIZE)
-  );
-  const safeDiscoverPage = Math.min(discoverPage, totalDiscoverPages);
-  const paginatedDiscoverEntries = useMemo(() => {
-    const start = (safeDiscoverPage - 1) * DISCOVER_PAGE_SIZE;
-    return displayedRankedEntries.slice(start, start + DISCOVER_PAGE_SIZE);
-  }, [displayedRankedEntries, safeDiscoverPage]);
-
-  function handleDiscoverPageChange(nextPage: number) {
-    setDiscoverPage(nextPage);
-    headerHiddenRef.current = false;
-    bottomNavHiddenRef.current = false;
-    setIsHeaderHidden(false);
-    setIsBottomNavHidden(false);
-    tabScrollPositionsRef.current.discover = 0;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
 
   const isRestoredDataStale = useMemo(() => {
     if (!restoredFromBrowser || !activeRecentEntry) return false;
@@ -2462,8 +2797,8 @@ export default function App() {
     !scoreDialogProduct &&
     !ptrConfirmScope &&
     (resultViewMode === 'list'
-      ? paginatedDiscoverEntries.length > 0
-      : paginatedDiscoverEntries.length > 1);
+      ? displayedRankedEntries.length > 0
+      : displayedRankedEntries.length > 1);
 
   const dismissPinchHint = () => {
     setShowPinchHint(false);
@@ -2963,10 +3298,10 @@ export default function App() {
 
           saveTabScrollPosition(activeTab);
 
-          if (tab === 'discover' && recentSearches[0] && !isSearching) {
-            // Home always defaults to showing the latest recent search
-            if (activeRecentId !== recentSearches[0].id) {
-              loadRecentEntryIntoHome(recentSearches[0]);
+          if (tab === 'discover' && preferredDiscoverEntry && !isSearching) {
+            // Home defaults to the user's chosen (or latest) recent search
+            if (activeRecentId !== preferredDiscoverEntry.id) {
+              loadRecentEntryIntoHome(preferredDiscoverEntry);
               tabScrollPositionsRef.current.discover = 0;
             }
           }
@@ -2978,8 +3313,6 @@ export default function App() {
           setIsHeaderHidden(false);
           setIsBottomNavHidden(false);
         }}
-        language={language}
-        onToggleLanguage={() => setLanguage((prev) => (prev === 'my' ? 'en' : 'my'))}
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         searchHistoryCount={recentSearches.length}
@@ -3019,7 +3352,7 @@ export default function App() {
           categories={populatedDiscoverCategories}
           selectedCateIds={selectedCateIds}
           categoryMatchCounts={categoryMatchCounts}
-          language={language}
+          language={uiLanguage}
           query={query}
           searchPageSize={searchPageSize}
           isSearching={isSearching}
@@ -3109,14 +3442,14 @@ export default function App() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.16 }}
-              className="max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-5"
+              className="max-w-6xl mx-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
             >
               <h1 className="sr-only">{t.discover.resultsHeading}</h1>
-              {/* Ultra-Clean Focused Search Area */}
-              <section ref={searchSectionRef} className="max-w-3xl mx-auto">
+              {/* Unified Full-Width Command Bar directly beneath Header */}
+              <section ref={searchSectionRef} className="w-full">
                 {/* Inline Connect Prompt ONLY when disconnected & drawer closed */}
                 {!kalodataStatus.connected && !isKalodataPanelOpen && (
-                  <div className="mb-3">
+                  <div className="mb-2.5">
                     <KalodataBar
                       status={kalodataStatus}
                       limits={kalodataLimits}
@@ -3132,22 +3465,112 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Focused Search Action Bar */}
-                <div className={`flex flex-wrap items-center gap-2.5 ${query.trim() ? 'justify-between' : 'justify-end'}`}>
-                  {query.trim() && (
-                    <div className="h-9 px-3 rounded-lg bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 inline-flex items-center gap-1.5 text-xs text-teal-700 dark:text-teal-400 min-w-0">
-                      {linkInfo.isLinkOrId && <Link2 className="w-3.5 h-3.5 shrink-0" />}
-                      <span className="truncate max-w-[180px] sm:max-w-[260px] font-medium">
-                        “{query.trim()}”
-                      </span>
+                {/* Single-Row Search Trigger + View Controls + Primary Search CTA */}
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsSearchDrawerOpen(true)}
+                      aria-label={t.search.searchButton}
+                      className="w-full h-10 sm:h-9 pl-3 pr-9 rounded-lg bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 inline-flex items-center gap-2 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                    >
+                      {linkInfo.isLinkOrId ? (
+                        <Link2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                      ) : (
+                        <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      )}
+                      {query.trim() ? (
+                        <span className="truncate text-xs sm:text-sm font-medium text-teal-700 dark:text-teal-400">
+                          “{query.trim()}”
+                        </span>
+                      ) : (
+                        <span className="truncate text-xs sm:text-sm text-slate-400 dark:text-slate-500">
+                          {t.search.placeholder}
+                        </span>
+                      )}
+                    </button>
+                    {query.trim() && (
                       <button
                         type="button"
                         onClick={() => setQuery('')}
                         aria-label={t.history.clearFilterAria}
-                        className="h-6 w-6 inline-flex items-center justify-center rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 active:scale-95 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                        className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 sm:h-7 sm:w-7 inline-flex items-center justify-center rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
+                    )}
+                  </div>
+
+                  {/* Tablet/Desktop Layout Controls inline with Search CTA (eliminates separate sparse row) */}
+                  {hasSearched && !isSearching && !searchError && filteredProducts.length > 0 && (
+                    <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleCycleResultDensity}
+                        aria-label={
+                          resultViewMode === 'grid'
+                            ? t.discover.gridColsLabel(effectiveGridCols)
+                            : listZoomLevel === 0
+                              ? `List · ${t.discover.microViewTag}`
+                              : listZoomLevel === 1
+                                ? `List · ${t.discover.listCompactTag}`
+                                : `List · ${t.discover.listDetailedTag}`
+                        }
+                        title={
+                          resultViewMode === 'grid'
+                            ? t.discover.gridColsLabel(effectiveGridCols)
+                            : t.discover.pinchZoomHint
+                        }
+                        className="lg:hidden h-9 px-2.5 rounded-lg border border-slate-200/85 dark:border-slate-700/75 bg-white dark:bg-[#131B24] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1 transition-all active:scale-95 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                      >
+                        <Columns3 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                        <span className="font-mono-num font-semibold">
+                          {resultViewMode === 'grid'
+                            ? `${effectiveGridCols}×`
+                            : listZoomLevel === 0
+                              ? t.discover.microViewTag
+                              : listZoomLevel === 1
+                                ? t.discover.listCompactTag
+                                : t.discover.listDetailedTag}
+                        </span>
+                      </button>
+
+                      <div
+                        role="group"
+                        aria-label="Result layout view"
+                        className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/75 dark:border-slate-700/70"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSelectViewMode('grid')}
+                          aria-pressed={resultViewMode === 'grid'}
+                          aria-label={t.discover.viewGrid}
+                          title={t.discover.viewGrid}
+                          className={`h-8 px-2.5 rounded-md text-xs font-medium inline-flex items-center gap-1 transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                            resultViewMode === 'grid'
+                              ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                          <span>Grid</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectViewMode('list')}
+                          aria-pressed={resultViewMode === 'list'}
+                          aria-label={t.discover.viewList}
+                          title={t.discover.viewList}
+                          className={`h-8 px-2.5 rounded-md text-xs font-medium inline-flex items-center gap-1 transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                            resultViewMode === 'list'
+                              ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          <List className="w-3.5 h-3.5 shrink-0" />
+                          <span>List</span>
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -3155,9 +3578,7 @@ export default function App() {
                     type="button"
                     disabled={isSearching}
                     onClick={() => setIsSearchDrawerOpen(true)}
-                    className={`${
-                      query.trim() ? '' : 'w-full sm:w-auto'
-                    } h-10 sm:h-9 px-4 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] duration-150 whitespace-nowrap shrink-0 disabled:opacity-55 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500`}
+                    className="h-10 sm:h-9 px-3.5 sm:px-4 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] duration-150 whitespace-nowrap shrink-0 disabled:opacity-55 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                   >
                     {isSingleLinkValid ? (
                       <Link2 className="w-4 h-4 shrink-0" />
@@ -3184,7 +3605,7 @@ export default function App() {
               </section>
 
               {/* Results / Loading / Error Area */}
-              <section className="mt-4 sm:mt-5">
+              <section className="mt-2.5">
                 {isSearching ? (
                   <div>
                     {resultViewMode === 'list' && !isSingleLinkValid ? (
@@ -3252,38 +3673,15 @@ export default function App() {
                 ) : hasSearched ? (
                   products.length > 0 ? (
                     <div>
-                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80 dark:border-slate-800">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center h-7 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 text-xs font-mono-num font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
-                            {isCategoryFilterActive
-                              ? `${filteredProducts.length} / ${products.length}`
-                              : displayedRankedEntries.length}
-                          </span>
-
-                          {totalDiscoverPages > 1 && (
-                            <div className="inline-flex items-center gap-0.5 h-7 px-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B24]">
-                              <button
-                                type="button"
-                                disabled={safeDiscoverPage <= 1}
-                                onClick={() => handleDiscoverPageChange(safeDiscoverPage - 1)}
-                                aria-label={t.pagination.prev}
-                                className="h-6 w-6 inline-flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                              >
-                                <ChevronLeft className="w-3.5 h-3.5" />
-                              </button>
-                              <span className="px-1.5 font-mono-num tabular-nums text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                                {t.pagination.pageOf(safeDiscoverPage, totalDiscoverPages)}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={safeDiscoverPage >= totalDiscoverPages}
-                                onClick={() => handleDiscoverPageChange(safeDiscoverPage + 1)}
-                                aria-label={t.pagination.next}
-                                className="h-6 w-6 inline-flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                              >
-                                <ChevronRight className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                      {/* Secondary Contextual Controls — rendered ONLY when active (zero empty spacer bar) */}
+                      {(isCategoryFilterActive ||
+                        (restoredFromBrowser && isRestoredDataStale && kalodataStatus.connected) ||
+                        (restoredFromBrowser && isViewingOlderHistory && preferredDiscoverEntry)) && (
+                        <div className="mb-2 flex flex-wrap items-center gap-2">
+                          {isCategoryFilterActive && (
+                            <span className="text-xs font-mono-num font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                              {`${filteredProducts.length} / ${products.length}`}
+                            </span>
                           )}
 
                           {isCategoryFilterActive && (
@@ -3291,7 +3689,6 @@ export default function App() {
                               type="button"
                               onClick={() => {
                                 setSelectedCateIds([]);
-                                setDiscoverPage(1);
                               }}
                               className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-teal-500 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                             >
@@ -3313,90 +3710,17 @@ export default function App() {
                             </button>
                           )}
 
-                          {restoredFromBrowser && isViewingOlderHistory && recentSearches[0] && (
+                          {restoredFromBrowser && isViewingOlderHistory && preferredDiscoverEntry && (
                             <button
                               type="button"
-                              onClick={() => loadRecentEntryIntoHome(recentSearches[0])}
+                              onClick={() => loadRecentEntryIntoHome(preferredDiscoverEntry)}
                               className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-teal-500 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                             >
                               {t.recent.backToLatestBtn}
                             </button>
                           )}
                         </div>
-
-                        {/* View Mode (List / Grid) & Mobile/Tablet Tactile Density Cycle Control */}
-                        {filteredProducts.length > 0 && (
-                          <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-                            <button
-                              type="button"
-                              onClick={handleCycleResultDensity}
-                              aria-label={
-                                resultViewMode === 'grid'
-                                  ? t.discover.gridColsLabel(effectiveGridCols)
-                                  : listZoomLevel === 0
-                                    ? `List · ${t.discover.microViewTag}`
-                                    : listZoomLevel === 1
-                                      ? `List · ${t.discover.listCompactTag}`
-                                      : `List · ${t.discover.listDetailedTag}`
-                              }
-                              title={
-                                resultViewMode === 'grid'
-                                  ? t.discover.gridColsLabel(effectiveGridCols)
-                                  : t.discover.pinchZoomHint
-                              }
-                              className="lg:hidden h-9 px-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#131B24] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1 transition-all active:scale-95 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                            >
-                              <Columns3 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-                              <span className="font-mono-num font-semibold">
-                                {resultViewMode === 'grid'
-                                  ? `${effectiveGridCols}×`
-                                  : listZoomLevel === 0
-                                    ? t.discover.microViewTag
-                                    : listZoomLevel === 1
-                                      ? t.discover.listCompactTag
-                                      : t.discover.listDetailedTag}
-                              </span>
-                            </button>
-
-                            <div
-                              role="group"
-                              aria-label="Result layout view"
-                              className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/75 dark:border-slate-700/70"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => handleSelectViewMode('grid')}
-                                aria-pressed={resultViewMode === 'grid'}
-                                aria-label={t.discover.viewGrid}
-                                title={t.discover.viewGrid}
-                                className={`h-8 px-2.5 rounded-md text-xs font-medium inline-flex items-center gap-1 transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                                  resultViewMode === 'grid'
-                                    ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
-                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                                }`}
-                              >
-                                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                                <span className="hidden sm:inline">Grid</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleSelectViewMode('list')}
-                                aria-pressed={resultViewMode === 'list'}
-                                aria-label={t.discover.viewList}
-                                title={t.discover.viewList}
-                                className={`h-8 px-2.5 rounded-md text-xs font-medium inline-flex items-center gap-1 transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                                  resultViewMode === 'list'
-                                    ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
-                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                                }`}
-                              >
-                                <List className="w-3.5 h-3.5 shrink-0" />
-                                <span className="hidden sm:inline">List</span>
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
+                      )}
 
                       {filteredProducts.length > 0 ? (
                         <div>
@@ -3404,17 +3728,87 @@ export default function App() {
                             <DiscoveryFilterBar
                               state={discoveryFilter}
                               counts={discoveryFilterResult.counts}
+                              dateRange={
+                                products[0]?.kalodataMetrics?.dateRange === 'last30Day' ||
+                                products[0]?.validatedMetrics?.dateRange === 'last30Day'
+                                  ? 'last30Day'
+                                  : 'last7Day'
+                              }
                               t={t}
                               onChange={(next) => {
                                 setDiscoveryFilter(next);
-                                setDiscoverPage(1);
                               }}
+                              rightSlot={
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={handleCycleResultDensity}
+                                    aria-label={
+                                      resultViewMode === 'grid'
+                                        ? t.discover.gridColsLabel(effectiveGridCols)
+                                        : listZoomLevel === 0
+                                          ? `List · ${t.discover.microViewTag}`
+                                          : listZoomLevel === 1
+                                            ? `List · ${t.discover.listCompactTag}`
+                                            : `List · ${t.discover.listDetailedTag}`
+                                    }
+                                    className="h-8 px-2 rounded-lg border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#131B24] text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1 active:scale-95 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                                  >
+                                    <Columns3 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                                    <span className="font-mono-num font-semibold">
+                                      {resultViewMode === 'grid'
+                                        ? `${effectiveGridCols}×`
+                                        : listZoomLevel === 0
+                                          ? t.discover.microViewTag
+                                          : listZoomLevel === 1
+                                            ? t.discover.listCompactTag
+                                            : t.discover.listDetailedTag}
+                                    </span>
+                                  </button>
+
+                                  <div
+                                    role="group"
+                                    aria-label="Result layout view"
+                                    className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/75 dark:border-slate-700/70"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSelectViewMode('grid')}
+                                      aria-pressed={resultViewMode === 'grid'}
+                                      aria-label={t.discover.viewGrid}
+                                      className={`h-7 px-2 rounded-md text-xs font-medium inline-flex items-center transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                                        resultViewMode === 'grid'
+                                          ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                                          : 'text-slate-600 dark:text-slate-400'
+                                      }`}
+                                    >
+                                      <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSelectViewMode('list')}
+                                      aria-pressed={resultViewMode === 'list'}
+                                      aria-label={t.discover.viewList}
+                                      className={`h-7 px-2 rounded-md text-xs font-medium inline-flex items-center transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                                        resultViewMode === 'list'
+                                          ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                                          : 'text-slate-600 dark:text-slate-400'
+                                      }`}
+                                    >
+                                      <List className="w-3.5 h-3.5 shrink-0" />
+                                    </button>
+                                  </div>
+                                </>
+                              }
                             />
                           )}
 
                           {/* Data-Only Category Chips Positioned Directly Above Result Products (0 cr local filter) */}
                           {populatedDiscoverCategories.length > 0 && (
-                            <div className="mb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x overscroll-x-contain flex-nowrap sm:flex-wrap pl-0.5 pr-4 sm:pr-0">
+                            <div
+                              ref={categoryChipsAnchorRef}
+                              className="mb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x overscroll-x-contain flex-nowrap sm:flex-wrap pl-0.5 pr-4 sm:pr-0"
+                            >
                               {populatedDiscoverCategories.map((cat) => {
                                 const isAll = !cat.id;
                                 const isSelected = isAll
@@ -3435,7 +3829,7 @@ export default function App() {
                                     }`}
                                   >
                                     {!isAll && isSelected && <Check className="w-3 h-3 shrink-0" />}
-                                    <span>{cat.label[language]}</span>
+                                    <span>{cat.label.en}</span>
                                     {matchCount > 0 && (
                                       <span
                                         className={`font-mono-num tabular-nums text-[11px] ${
@@ -3455,7 +3849,6 @@ export default function App() {
                                   type="button"
                                   onClick={() => {
                                     setSelectedCateIds([]);
-                                    setDiscoverPage(1);
                                   }}
                                   className="h-8 px-2 text-xs font-medium text-slate-600 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 underline whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded"
                                 >
@@ -3478,22 +3871,22 @@ export default function App() {
                                 className={
                                   resultViewMode === 'list'
                                     ? `flex flex-col ${activeListGapClass} ${
-                                        paginatedDiscoverEntries.length === 1
+                                        displayedRankedEntries.length === 1
                                           ? 'max-w-3xl mx-auto'
                                           : ''
                                       }`
-                                    : paginatedDiscoverEntries.length === 1
+                                    : displayedRankedEntries.length === 1
                                       ? 'grid grid-cols-1 max-w-md mx-auto gap-6'
                                       : activeGridLayoutClass
                                 }
                               >
-                                {paginatedDiscoverEntries.map((entry, index) => (
+                                {displayedRankedEntries.map((entry, index) => (
                                   <ProductCard
                                     key={entry.product.id}
                                     product={entry.product}
                                     intelligenceItem={entry}
                                     index={index}
-                                    language={language}
+                                    language={uiLanguage}
                                     isSaved={savedProductIds.has(entry.product.id)}
                                     viewMode={resultViewMode}
                                     density={cardDensity}
@@ -3505,14 +3898,6 @@ export default function App() {
                                   />
                                 ))}
                               </div>
-
-                              <PaginationBar
-                                currentPage={safeDiscoverPage}
-                                totalPages={totalDiscoverPages}
-                                t={t}
-                                onPageChange={handleDiscoverPageChange}
-                                className="mt-6"
-                              />
 
                               {/* Multi-Page Kalodata Rank Exploration Control */}
                               {lastSearchMode === 'rank' && hasMorePages && (
@@ -3555,7 +3940,6 @@ export default function App() {
                                     ...DEFAULT_DISCOVERY_FILTER_STATE,
                                     sortMode: 'search_score_desc',
                                   });
-                                  setDiscoverPage(1);
                                 }}
                                 className="h-10 px-4 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                               >
@@ -3581,7 +3965,6 @@ export default function App() {
                             type="button"
                             onClick={() => {
                               setSelectedCateIds([]);
-                              setDiscoverPage(1);
                             }}
                             className="h-10 px-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B24] hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                           >
@@ -3591,11 +3974,14 @@ export default function App() {
                       )}
                     </div>
                   ) : (
-                    <div className="py-14 flex items-center justify-center">
+                    <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 px-6 py-8 max-w-md mx-auto text-center">
+                      <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                        {t.discover.noResultsTitle}
+                      </p>
                       <button
                         type="button"
                         onClick={() => setIsSearchDrawerOpen(true)}
-                        className="h-10 px-5 rounded-xl bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                        className="mt-3.5 h-10 px-5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                       >
                         <Search className="w-4 h-4 shrink-0" />
                         <span>{t.search.searchButton}</span>
@@ -3603,11 +3989,14 @@ export default function App() {
                     </div>
                   )
                 ) : (
-                  <div className="py-14 flex items-center justify-center">
+                  <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 px-6 py-8 max-w-md mx-auto text-center">
+                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                      {t.discover.resultsHeading}
+                    </p>
                     <button
                       type="button"
                       onClick={() => setIsSearchDrawerOpen(true)}
-                      className="h-11 px-5 rounded-xl bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                      className="mt-3.5 h-10 px-5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                     >
                       <Search className="w-4 h-4 shrink-0" />
                       <span>{t.search.searchButton}</span>
@@ -3632,15 +4021,23 @@ export default function App() {
               <ProductRankBoardView
                 snapshot={rankBoardSnapshot}
                 dateRange={rankBoardDateRange}
+                cachedRanges={rankBoardCachedRanges}
                 isSyncing={isSyncingRankBoard}
                 syncError={rankBoardError}
                 limitWarning={rankBoardLimitWarning}
                 kalodataStatus={kalodataStatus}
                 savedProductIds={savedProductIds}
-                language={language}
+                language={uiLanguage}
                 nowMs={evaluationNowMs}
+                headerAnchorRef={rankBoardHeaderAnchorRef}
+                showCompactBar={
+                  activeTab === 'rank_board' && showCompactBar && !isKalodataPanelOpen
+                }
+                isHeaderHidden={isHeaderHidden}
+                headerHeight={headerHeight}
+                headerSafeTop={headerSafeTop}
                 t={t}
-                onChangeDateRange={setRankBoardDateRange}
+                onChangeDateRange={handleChangeRankBoardDateRange}
                 onSync={handleSyncRankBoard}
                 onOpenConnectPanel={() => setIsKalodataPanelOpen(true)}
                 onSelectProduct={(p) => handleSelectProduct(p, 'rank_board')}
@@ -3663,14 +4060,19 @@ export default function App() {
               <SearchHistoryView
                 entries={recentSearches}
                 activeRecentId={activeRecentId}
-                language={language}
+                discoverRecentId={preferredDiscoverEntry?.id ?? null}
+                language={uiLanguage}
                 t={t}
                 onOpenEntry={handleOpenSearchHistoryEntry}
+                onSelectDiscoverRecent={handleSelectDiscoverRecent}
                 onDeleteEntry={handleRemoveRecentSearch}
                 onClearAll={handleClearRecentSearches}
                 onGoDiscover={() => {
                   saveTabScrollPosition('search_history');
                   pendingTabScrollRestoreRef.current = 'discover';
+                  if (preferredDiscoverEntry && activeRecentId !== preferredDiscoverEntry.id) {
+                    loadRecentEntryIntoHome(preferredDiscoverEntry);
+                  }
                   setActiveTab('discover');
                 }}
               />
@@ -3694,12 +4096,14 @@ export default function App() {
                 isEnrichingProduct={isEnrichingProduct}
                 isAnalyzingProduct={isAnalyzingProduct}
                 isGeneratingSeoPack={isGeneratingSeoPack}
+                isGeneratingVisualPrompts={isGeneratingVisualPrompts}
                 enrichError={enrichError}
                 analysisError={analysisError}
                 seoPackError={seoPackError}
+                visualPromptsError={visualPromptsError}
                 cameFromHistory={cameFromHistory}
                 returnTab={studioReturnTab}
-                language={language}
+                language={aiOutputLanguage}
                 nowMs={evaluationNowMs}
                 kalodataStatus={kalodataStatus}
                 kalodataLimits={kalodataLimits}
@@ -3722,10 +4126,14 @@ export default function App() {
                 }}
                 onFetchDeepInsights={handleFetchProductDeepInsights}
                 onAnalyzeProduct={handleAnalyzeProduct}
+                onGenerateVisualPrompts={handleGenerateVisualPrompts}
                 onGenerateSeoPack={handleGenerateSeoPack}
                 onToggleSaveIdea={handleToggleSaveVideoIdea}
                 onDeleteSavedIdea={handleDeleteSavedVideoIdea}
                 onOpenScoreDetails={setScoreDialogProduct}
+                onToggleAiLanguage={() =>
+                  setAiOutputLanguage((prev) => (prev === 'my' ? 'en' : 'my'))
+                }
                 onNotifyToast={showToast}
               />
             </motion.div>
@@ -3745,7 +4153,7 @@ export default function App() {
               <HistoryView
                 entries={history}
                 recentSearchesCount={recentSearches.length}
-                language={language}
+                language={uiLanguage}
                 nowMs={evaluationNowMs}
                 t={t}
                 onOpenEntry={handleOpenHistoryEntry}
@@ -3775,7 +4183,7 @@ export default function App() {
         }}
         categories={categories}
         categoryMatchCounts={categoryMatchCounts}
-        language={language}
+        language={uiLanguage}
         isConnected={kalodataStatus.connected}
         isSearching={isSearching}
         isSyncingCategories={isSyncingCategories}
@@ -3793,49 +4201,11 @@ export default function App() {
       <ScoreDetailDialog
         product={scoreDialogProduct}
         snapshots={scoreDialogProduct ? productSnapshots[scoreDialogProduct.id] : undefined}
-        language={language}
+        language={uiLanguage}
         nowMs={evaluationNowMs}
         t={t}
         onClose={() => setScoreDialogProduct(null)}
       />
-
-      {/* Mobile/Tablet Floating Filter & Sort Pill while scrolling Discover results */}
-      <AnimatePresence>
-        {activeTab === 'discover' &&
-          hasSearched &&
-          products.length > 0 &&
-          showCompactBar &&
-          !isSearching &&
-          !isSearchDrawerOpen &&
-          !isKalodataPanelOpen &&
-          !scoreDialogProduct &&
-          !ptrConfirmScope && (
-            <motion.button
-              type="button"
-              initial={{ opacity: 0, y: 12, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 12, scale: 0.95 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              onClick={() => setIsSearchDrawerOpen(true)}
-              aria-label={t.discover.floatingFilterBtn}
-              className={`lg:hidden fixed right-4 ${
-                isBottomNavHidden
-                  ? 'bottom-[calc(1rem+env(safe-area-inset-bottom))]'
-                  : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))]'
-              } z-30 h-11 px-4 rounded-full bg-slate-900/95 dark:bg-slate-100/95 text-white dark:text-slate-950 border border-slate-700/50 dark:border-slate-300/60 shadow-lg backdrop-blur-md text-xs font-semibold inline-flex items-center gap-2 transition-[bottom,transform,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-              <span>{t.discover.floatingFilterBtn}</span>
-              {(discoveryFilterResult.counts.activeFilterCount > 0 ||
-                selectedCateIds.length > 0) && (
-                <span className="h-5 min-w-[20px] px-1.5 rounded-full bg-teal-500 text-slate-950 text-[11px] font-mono-num font-bold inline-flex items-center justify-center">
-                  {discoveryFilterResult.counts.activeFilterCount +
-                    (selectedCateIds.length > 0 ? 1 : 0)}
-                </span>
-              )}
-            </motion.button>
-          )}
-      </AnimatePresence>
 
       {/* Ephemeral Gallery Zoom HUD (shown briefly only while pinching / zooming grid) */}
       <AnimatePresence>

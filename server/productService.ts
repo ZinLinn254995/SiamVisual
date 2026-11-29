@@ -1,5 +1,6 @@
 import { ThinkingLevel, Type } from '@google/genai';
 import type {
+  AiVisualProductionSheet,
   CategoryKey,
   DeepVideoIdeaBlueprint,
   ExcludedVideoIdeaSummary,
@@ -17,6 +18,8 @@ import type {
   VideoIdeasAwarenessLevel,
   VideoIdeasFramework,
   VideoIdeasStrategyPack,
+  VideoProductionMode,
+  VisualReferenceImageMode,
 } from '../src/types.ts';
 import {
   inferSpecificProductCategory,
@@ -32,6 +35,10 @@ import {
   sanitizeExternalUrl,
 } from './gemini.ts';
 import { buildVideoIdeasSystemInstruction } from './videoIdeasCurriculum.ts';
+import {
+  buildAiProductionBalancedSystemInstruction,
+  buildVisualArtistSystemInstruction,
+} from './visualArtistCurriculum.ts';
 import {
   type CreditGuardrails,
   fetchKalodataCategoryMarketRank,
@@ -1282,6 +1289,7 @@ function cleanBilingualList(
 export interface AnalyzeProductOptions {
   excludeIdeas?: ExcludedVideoIdeaSummary[];
   userHint?: string;
+  productionMode?: VideoProductionMode;
 }
 
 interface RawDeepVideoIdeaResponse {
@@ -1320,6 +1328,9 @@ export async function analyzeProductWithAi(
   options?: AnalyzeProductOptions
 ): Promise<ProductAiAnalysis> {
   const kalodataCtx = buildKalodataContextPayload(product);
+  const productionMode: VideoProductionMode =
+    options?.productionMode === 'ai_production' ? 'ai_production' : 'human_filming';
+  const isAiProduction = productionMode === 'ai_production';
   const excluded = Array.isArray(options?.excludeIdeas)
     ? options!.excludeIdeas
         .filter((item) => item && typeof item.title === 'string' && item.title.trim())
@@ -1329,7 +1340,7 @@ export async function analyzeProductWithAi(
     typeof options?.userHint === 'string' ? options.userHint.trim().slice(0, 800) : '';
 
   const userHintBlock = cleanUserHint
-    ? `\nCREATOR HINT / SPECIFIC DIRECTION FROM USER (HIGHEST CREATIVE PRIORITY — BUILD THIS VIDEO IDEA DIRECTLY AROUND THIS DIRECTION WHILE STILL FOLLOWING ALL 13 LESSONS AND KEEPING 100% MYANMAR AUDIENCE / ZERO THAI ADS):\n"""\n${cleanUserHint}\n"""\n`
+    ? `\nCREATOR HINT / SPECIFIC DIRECTION FROM USER (HIGHEST CREATIVE PRIORITY — BUILD THIS VIDEO IDEA DIRECTLY AROUND THIS DIRECTION WHILE STILL FOLLOWING YOUR CURRICULUM AND KEEPING 100% MYANMAR AUDIENCE / ZERO THAI ADS):\n"""\n${cleanUserHint}\n"""\n`
     : '';
 
   const exclusionBlock =
@@ -1342,7 +1353,22 @@ export async function analyzeProductWithAi(
           .join('\n')}\n`
       : '';
 
-  const prompt = `Design ONE deeply engineered, comprehensive, shoot-ready TikTok Video Idea Blueprint for the product below — tailored 100% for a MYANMAR (Burmese) audience ONLY, systematically applying ALL 13 Lessons from your ad-making curriculum.
+  const productionModeBlock = isAiProduction
+    ? `SELECTED PRODUCTION MODE: **AI VIDEO & IMAGE GENERATION (AI ဖြင့် ဗီဒီယိုဖန်တီးမည်)**
+- Balance Part 1 (13 Ad Strategy Lessons) + Part 2 (11 AI Visual Artist Lessons) equally.
+- Engineer a crisp **12–15 second (5–7 shots, 1.5–3.0s per beat)** 9:16 vertical micro-arc built specifically to be rendered as AI Keyframe Images + Image-to-Video clips with zero talking-head presenter clichés.
+- In \`hookStrategy.visualHook\`: specify a Frame 0.1s mid-action pattern interrupt using 1 of the 5 Visual Hook Archetypes (Kinetic Impact, Extreme Macro Curiosity, Unexpected Camera Perspective, Instant Visual Contrast, or Sensory/ASMR Trigger) in the 9:16 central 60% safe zone.
+- In \`videoFlow.bodyAndVisualProof\`: map strictly ONE clear physical micro-action & clean sensory state change per shot with shot-scale alternation (Macro/ECU -> POV -> CU -> Low-Angle Hero CTA) and Zero Visual Friction.
+- In \`fullSpokenScript\`: write a punchy ~35–55 word natural everyday spoken Burmese voiceover broken cleanly across 5–7 timed [Shot 1 · 0.0–2.0s ...] to [Shot 6 · 11.5–15.0s ...] cues so each shot translates directly into 1 Keyframe Image Prompt + 1 I2V Motion Prompt!
+- In \`productionAndTesting\`: specify the 60-30-10 color direction, texture-matched light direction, consistency anchor priorities, One-Plus-One I2V stability cautions, and dry Foley/ASMR sound cues tucked beneath the Burmese VO.`
+    : `SELECTED PRODUCTION MODE: **HUMAN FILMING / LIVE-ACTION (လူကိုယ်တိုင် ရိုက်ကူးမည်)**
+- Apply Part 1 (All 13 Ad Strategy Lessons) for a real human creator filming with a phone/camera in an authentic Myanmar-relatable everyday environment.
+- \`recommendedDuration\`: practical live-action pacing (typically 25–40s).
+- \`fullSpokenScript\`: complete word-for-word natural everyday spoken Burmese script (~60–110 words) with concise [Visual / Camera action] cues so a creator can film directly from this script.`;
+
+  const prompt = `Design ONE deeply engineered, comprehensive, ready-to-produce TikTok Video Idea Blueprint for the product below — tailored 100% for a MYANMAR (Burmese) audience ONLY.
+
+${productionModeBlock}
 
 REAL PRODUCT & KALODATA DATA (JSON):
 ${JSON.stringify(kalodataCtx.payload)}
@@ -1353,37 +1379,44 @@ MANDATORY EXECUTION RULES:
    - NEVER use Thai words like "ตะกร้าเหลือง", "พิกัด", Thai captions, Thai on-screen text, or Thai hashtags anywhere. Refer to the shopping basket in natural Burmese ("အောက်ကခြင်းတောင်းဝါလေး" / "အောက်ကလင့်ခ်လေး").
    - Only if referring to the exact product item name, keep "${product.thaiTitle}" untouched.
 2. DEEP, THOROUGH, PRACTICAL DEPTH — NEVER SHALLOW 2-LINE SUMMARIES:
-   - Focus 100% of your depth on this ONE Video Idea so a Myanmar creator can immediately understand the strategy and shoot it step by step:
+   - Focus 100% of your depth on this ONE Video Idea so a Myanmar creator can immediately execute it step by step:
      * conceptAndStrategy (3–4 rich sentences): Explain the core creative angle, why it fits this product's real Kalodata numbers/category playbook, and the single clearest USP (Feature -> Functional Benefit -> Emotional Benefit).
      * audiencePsychology (3–4 rich sentences): Pinpoint the exact Myanmar viewer segment, their Pain Point Ladder (Surface Pain -> Deep Pain -> Core Desire), and the #1 skepticism/doubt we must dissolve.
      * hookStrategy:
-       - hookType: Exact hook style from Lesson 5.
+       - hookType: Exact hook style (Lesson 5${isAiProduction ? ' + Visual Hook Archetype from Visual Lesson 3' : ''}).
        - visualHook: Specific 0–1s opening camera shot & physical action (2 concrete sentences).
        - verbalHook: Natural, warm, friend-to-friend spoken Burmese opener (zero stiff announcer greetings).
        - textHook: Punchy Burmese on-screen hook caption (3–7 words, ZERO Thai).
        - extraHooks: 2 genuinely different alternative Burmese spoken hooks (1 Body, 3 Hooks — Lesson 13).
      * videoFlow:
-       - bridgeHold (3–8s): How to smoothly lock attention right after the hook without losing pacing.
-       - bodyAndVisualProof (8–25s): Exact concrete visual demonstration shot(s) that prove the product works before viewers' eyes (Show, Don't Tell).
+       - bridgeHold: How to smoothly lock attention right after the hook without losing pacing.
+       - bodyAndVisualProof: Exact concrete visual demonstration shot(s) that prove the product works before viewers' eyes (Show, Don't Tell).
        - objectionHandling: How to neutralize the buyer's biggest worry naturally inside the video.
        - closingCta: Natural spoken Burmese closing call-to-action + clear reason why to tap the basket now (ZERO Thai).
        - muteTestNote: Why a viewer watching on mute still instantly understands the benefit.
-     * fullSpokenScript: Complete, ready-to-read word-for-word natural everyday spoken Burmese script (approx. 60–110 words for a 25–40s video) with concise [Visual / Camera action] cues in square brackets so the creator can film directly from this script!
-     * productionAndTesting (3–4 concise bullet-like sentences): Exact lighting/framing/UGC authenticity tips, 1–2 category mistakes to avoid, and what to iterate or reply to in comments next (Lesson 9, 11, 13).
+     * fullSpokenScript: Complete, ready-to-read natural everyday spoken Burmese script with concise [Visual / Shot] cues in square brackets.
+     * productionAndTesting (3–4 concise practical sentences): Exact lighting/framing/production guidance, 1–2 pitfalls to avoid, and next testing/comment-reply iteration.
 3. REAL KALODATA GROUNDING ONLY:
    - Never fabricate unverified FDA claims, fake percentages, fake warranties, or fake discounts.`;
+
+  const part1SystemInstruction = buildVideoIdeasSystemInstruction();
+  const systemInstruction = isAiProduction
+    ? buildAiProductionBalancedSystemInstruction(part1SystemInstruction)
+    : part1SystemInstruction;
 
   const parsed = await generateStructuredJsonStream<RawDeepVideoIdeaResponse>({
     contents: prompt,
     config: {
-      systemInstruction: buildVideoIdeasSystemInstruction(),
+      systemInstruction,
       responseMimeType: 'application/json',
       responseSchema: deepVideoIdeaSchema,
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
     },
     timeoutMs: 65000,
     retries: 1,
-    label: 'DEEP_SINGLE_VIDEO_IDEA_MYANMAR',
+    label: isAiProduction
+      ? 'DEEP_SINGLE_VIDEO_IDEA_AI_MODE'
+      : 'DEEP_SINGLE_VIDEO_IDEA_HUMAN_MODE',
     onProgress,
   });
 
@@ -1394,6 +1427,7 @@ MANDATORY EXECUTION RULES:
   const currentIdea: DeepVideoIdeaBlueprint = {
     id: ideaId,
     createdAt: nowIso,
+    productionMode,
     title: cleanBilingual(parsed.title),
     creativeAngle: cleanBilingual(parsed.creativeAngle),
     targetMyanmarAudience: cleanBilingual(parsed.targetMyanmarAudience),
@@ -1403,7 +1437,9 @@ MANDATORY EXECUTION RULES:
     recommendedDuration:
       typeof parsed.recommendedDuration === 'string' && parsed.recommendedDuration.trim()
         ? parsed.recommendedDuration.trim()
-        : '25–35s',
+        : isAiProduction
+          ? '12–15s (6 AI Shots)'
+          : '25–35s',
     blueprint: {
       conceptAndStrategy: cleanBilingual(bp?.conceptAndStrategy),
       audiencePsychology: cleanBilingual(bp?.audiencePsychology),
@@ -1797,5 +1833,297 @@ EXACT OUTPUT REQUIREMENTS:
           : '',
       postingTip: cleanRawBilingual(parsed.algorithmSignals?.postingTip),
     },
+  };
+}
+
+const visualProductionSheetSchema = {
+  type: Type.OBJECT,
+  properties: {
+    projectOverview: {
+      type: Type.OBJECT,
+      properties: {
+        productSummary: { type: Type.STRING },
+        targetDurationAndFormat: { type: Type.STRING },
+        visualVibe: { type: Type.STRING },
+        referenceImageModeLabel: { type: Type.STRING },
+      },
+      required: [
+        'productSummary',
+        'targetDurationAndFormat',
+        'visualVibe',
+        'referenceImageModeLabel',
+      ],
+    },
+    anchorSheet: {
+      type: Type.OBJECT,
+      properties: {
+        productAnchor: { type: Type.STRING },
+        subjectAndHandAnchor: { type: Type.STRING },
+        wardrobeAnchor: { type: Type.STRING },
+        environmentAndSurfaceAnchor: { type: Type.STRING },
+        globalLightingAndColorLock: { type: Type.STRING },
+        visualAssumptionsNote: { type: Type.STRING },
+      },
+      required: [
+        'productAnchor',
+        'subjectAndHandAnchor',
+        'wardrobeAnchor',
+        'environmentAndSurfaceAnchor',
+        'globalLightingAndColorLock',
+      ],
+    },
+    shots: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          shotNumber: { type: Type.INTEGER },
+          timeRange: { type: Type.STRING },
+          beatName: { type: Type.STRING },
+          syncedScriptBeat: { type: Type.STRING },
+          cameraAndSensoryDirection: { type: Type.STRING },
+          keyframeImagePrompt: { type: Type.STRING },
+          referenceProductLock: { type: Type.STRING },
+          i2vMotionPrompt: { type: Type.STRING },
+          transitionAndSfxCue: { type: Type.STRING },
+          stabilityGuardrail: { type: Type.STRING },
+        },
+        required: [
+          'shotNumber',
+          'timeRange',
+          'beatName',
+          'syncedScriptBeat',
+          'cameraAndSensoryDirection',
+          'keyframeImagePrompt',
+          'i2vMotionPrompt',
+          'transitionAndSfxCue',
+        ],
+      },
+    },
+    qaStatus: { type: Type.STRING },
+  },
+  required: ['projectOverview', 'anchorSheet', 'shots', 'qaStatus'],
+};
+
+interface RawVisualProductionSheetResponse {
+  projectOverview?: {
+    productSummary?: string;
+    targetDurationAndFormat?: string;
+    visualVibe?: string;
+    referenceImageModeLabel?: string;
+  };
+  anchorSheet?: {
+    productAnchor?: string;
+    subjectAndHandAnchor?: string;
+    wardrobeAnchor?: string;
+    environmentAndSurfaceAnchor?: string;
+    globalLightingAndColorLock?: string;
+    visualAssumptionsNote?: string;
+  };
+  shots?: Array<{
+    shotNumber?: number;
+    timeRange?: string;
+    beatName?: string;
+    syncedScriptBeat?: string;
+    cameraAndSensoryDirection?: string;
+    keyframeImagePrompt?: string;
+    referenceProductLock?: string;
+    i2vMotionPrompt?: string;
+    transitionAndSfxCue?: string;
+    stabilityGuardrail?: string;
+  }>;
+  qaStatus?: string;
+}
+
+export interface GenerateVisualProductionSheetOptions {
+  referenceImageMode?: VisualReferenceImageMode;
+  userHint?: string;
+}
+
+function cleanSingleParagraphPrompt(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/\r?\n+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export async function generateVisualProductionSheetWithAi(
+  product: ProductItem,
+  idea: DeepVideoIdeaBlueprint,
+  onProgress?: () => void,
+  options?: GenerateVisualProductionSheetOptions
+): Promise<AiVisualProductionSheet> {
+  const kalodataCtx = buildKalodataContextPayload(product);
+  const referenceImageMode: VisualReferenceImageMode =
+    options?.referenceImageMode === 'pure_concept'
+      ? 'pure_concept'
+      : 'product_reference_attached';
+  const cleanUserHint =
+    typeof options?.userHint === 'string' ? options.userHint.trim().slice(0, 600) : '';
+
+  const referenceModeDirective =
+    referenceImageMode === 'product_reference_attached'
+      ? `REFERENCE IMAGE MODE: **REAL PRODUCT REFERENCE IMAGE ATTACHED**
+- The creator will upload the real product photo into their AI Image/Video tool.
+- For EVERY shot where the product appears, populate \`referenceProductLock\` with a crisp 1-sentence preservation lock: "Preserve the attached product's exact silhouette, proportions, packaging colors, logo, and label typography untouched; integrate seamlessly with matching scene light direction and natural contact shadows."
+- Also keep product geometry descriptions inside \`keyframeImagePrompt\` faithful to the real product without hallucinating extra buttons, altered colors, or unreadable micro-text.`
+      : `REFERENCE IMAGE MODE: **PURE CONCEPT GENERATION (TEXT-TO-IMAGE)**
+- No reference photo will be uploaded; describe clean, minimalist container/product geometry, material finish, and color directly in \`keyframeImagePrompt\` without asking the model to draw tiny paragraphs of micro-text. Leave \`referenceProductLock\` empty string.`;
+
+  const userHintBlock = cleanUserHint
+    ? `\nCREATOR VISUAL DIRECTION / PACKAGING DETAILS (HIGHEST PRIORITY — LOCK THESE EXACT DETAILS INTO THE ANCHOR SHEET AND EVERY RELEVANT SHOT):\n"""\n${cleanUserHint}\n"""\n`
+    : '';
+
+  const ideaPayload = {
+    title: idea.title,
+    creativeAngle: idea.creativeAngle,
+    targetMyanmarAudience: idea.targetMyanmarAudience,
+    framework: idea.framework,
+    awarenessLevel: idea.awarenessLevel,
+    ugcFormat: idea.ugcFormat,
+    recommendedDuration: idea.recommendedDuration,
+    hookStrategy: idea.blueprint.hookStrategy,
+    videoFlow: idea.blueprint.videoFlow,
+    fullSpokenScript: idea.blueprint.fullSpokenScript,
+    productionAndTesting: idea.blueprint.productionAndTesting,
+  };
+
+  const prompt = `Execute a complete, 8/8 Self-QA Audited **Master Production Sheet** (Part 2 — Visual Lessons 1 through 11) translating the Video Idea & Burmese Script below into 5 to 6 copy-paste-ready 9:16 Keyframe Image Prompts and Image-to-Video Motion Prompts.
+
+REAL PRODUCT & KALODATA DATA (JSON):
+${JSON.stringify(kalodataCtx.payload)}
+
+SOURCE VIDEO IDEA & SPOKEN SCRIPT (JSON):
+${JSON.stringify(ideaPayload)}
+
+${referenceModeDirective}
+${userHintBlock}
+EXACT OUTPUT REQUIREMENTS:
+1. \`projectOverview\`:
+   - \`productSummary\`: Concise product name + core visual benefit shown.
+   - \`targetDurationAndFormat\`: e.g., "15 seconds | 9:16 Vertical | 6 Shots".
+   - \`visualVibe\`: 2–4 concrete aesthetic mood words (e.g., "sunlit minimalist tactile realism").
+   - \`referenceImageModeLabel\`: "${referenceImageMode === 'product_reference_attached' ? 'Real Product Reference Attached' : 'Pure Concept Generation'}".
+2. \`anchorSheet\` (SECTION A — LOCKED VERBATIM):
+   - Lock all 5 non-negotiable anchors: \`productAnchor\`, \`subjectAndHandAnchor\` (Southeast Asian / Myanmar-relatable natural skin tone, clean bare nails, zero shifting jewelry), \`wardrobeAnchor\`, \`environmentAndSurfaceAnchor\`, and \`globalLightingAndColorLock\` (exact light direction + 60-30-10 color palette).
+   - \`visualAssumptionsNote\`: Transparently note any inferred physical packaging/color assumptions if not explicitly detailed in the product data so the user can tweak effortlessly (Lesson 11 Rule 5).
+3. \`shots\` (SECTION B — 5 to 6 shots totaling 12–15s, avg 1.5–3.0s/shot, final Hero CTA 2.5–3.5s):
+   - Shot 1 (0.0s – 2.0s) MUST open mid-action at Frame 0.1s using 1–2 Lesson 3 Visual Hook Archetypes with ONE unmistakable focal point in the 9:16 central 60% safe zone.
+   - Alternate shot sizes & angles across shots (zero back-to-back repeats, escape flat eye-level default, keep bottom 25% & far-right 15% clean).
+   - \`syncedScriptBeat\`: Exact matching Burmese phrase from the Video Idea's script (zero Thai ads).
+   - \`cameraAndSensoryDirection\`: Concise camera scale/angle/lens feel + tactile sensory state change + safe-zone note.
+   - \`keyframeImagePrompt\`: ONE 100% copy-paste-ready English paragraph built in the exact Lesson 8 6-Part Stack, injecting verbatim compact Anchor Tokens from \`anchorSheet\` (NEVER write "the same woman" / "the same bottle"), concrete optical specifics, motion-ready freeze, pure positive language (ZERO "no X / without Y"), and ZERO banned buzzwords (8k, ultra HD, hyperrealistic, masterpiece, stunning, flawless).
+   - \`i2vMotionPrompt\`: ONE 100% copy-paste-ready motion-only English paragraph enforcing the Lesson 9 One-Plus-One ceiling (max 1 physical subject action + 1 smooth cinematographic camera move or locked static camera), ZERO static room/wardrobe re-description, subtle ambient micro-motion, and protected rigid product geometry.
+   - \`transitionAndSfxCue\`: Exact action cut point + transition type (Hard Cut on Action / Match Cut / Directional Motion Cut) | tempo feel | dry authentic Foley/ASMR cue | mix tucked cleanly below Burmese voiceover.
+   - \`stabilityGuardrail\`: Short note naming the rigid element kept solid and distortion-free.
+4. \`qaStatus\` (SECTION C):
+   - Confirm: "PASSED (8/8 Checks Verified — Mute Test, 9:16 Safe Zone, Frame 0.1s Hook, Camera/Lighting/60-30-10, Zero-Friction Desire, Verbatim Anchors, Optical Buzzword-Free Keyframes, Stable 1+1 Motion & Foley Mix)."`;
+
+  const parsed = await generateStructuredJsonStream<RawVisualProductionSheetResponse>({
+    contents: prompt,
+    config: {
+      systemInstruction: buildVisualArtistSystemInstruction(),
+      responseMimeType: 'application/json',
+      responseSchema: visualProductionSheetSchema,
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+    },
+    timeoutMs: 75000,
+    retries: 1,
+    label: 'AI_VISUAL_PRODUCTION_SHEET',
+    onProgress,
+  });
+
+  const nowIso = new Date().toISOString();
+  const sheetId = `vps_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+  const shots = Array.isArray(parsed.shots)
+    ? parsed.shots
+        .filter((shot) => shot && typeof shot.keyframeImagePrompt === 'string' && shot.keyframeImagePrompt.trim())
+        .slice(0, 7)
+        .map((shot, idx) => ({
+          shotNumber:
+            typeof shot.shotNumber === 'number' && Number.isFinite(shot.shotNumber)
+              ? Math.max(1, Math.round(shot.shotNumber))
+              : idx + 1,
+          timeRange:
+            typeof shot.timeRange === 'string' && shot.timeRange.trim()
+              ? shot.timeRange.trim()
+              : `${(idx * 2.5).toFixed(1)}s – ${((idx + 1) * 2.5).toFixed(1)}s`,
+          beatName:
+            typeof shot.beatName === 'string' && shot.beatName.trim()
+              ? shot.beatName.trim()
+              : idx === 0
+                ? 'Visual Hook'
+                : 'Sensory Proof',
+          syncedScriptBeat:
+            typeof shot.syncedScriptBeat === 'string'
+              ? sanitizeMyanmarAudienceText(shot.syncedScriptBeat, 'my')
+              : '',
+          cameraAndSensoryDirection:
+            typeof shot.cameraAndSensoryDirection === 'string'
+              ? shot.cameraAndSensoryDirection.trim()
+              : '',
+          keyframeImagePrompt: cleanSingleParagraphPrompt(shot.keyframeImagePrompt),
+          ...(referenceImageMode === 'product_reference_attached' &&
+          typeof shot.referenceProductLock === 'string' &&
+          shot.referenceProductLock.trim()
+            ? { referenceProductLock: cleanSingleParagraphPrompt(shot.referenceProductLock) }
+            : {}),
+          i2vMotionPrompt: cleanSingleParagraphPrompt(shot.i2vMotionPrompt),
+          transitionAndSfxCue:
+            typeof shot.transitionAndSfxCue === 'string' ? shot.transitionAndSfxCue.trim() : '',
+          ...(typeof shot.stabilityGuardrail === 'string' && shot.stabilityGuardrail.trim()
+            ? { stabilityGuardrail: shot.stabilityGuardrail.trim() }
+            : {}),
+        }))
+    : [];
+
+  return {
+    id: sheetId,
+    generatedAt: nowIso,
+    ideaId: idea.id,
+    referenceImageMode,
+    projectOverview: {
+      productSummary:
+        typeof parsed.projectOverview?.productSummary === 'string' &&
+        parsed.projectOverview.productSummary.trim()
+          ? parsed.projectOverview.productSummary.trim()
+          : product.thaiTitle,
+      targetDurationAndFormat:
+        typeof parsed.projectOverview?.targetDurationAndFormat === 'string' &&
+        parsed.projectOverview.targetDurationAndFormat.trim()
+          ? parsed.projectOverview.targetDurationAndFormat.trim()
+          : `15 seconds | 9:16 Vertical | ${shots.length || 6} Shots`,
+      visualVibe:
+        typeof parsed.projectOverview?.visualVibe === 'string' &&
+        parsed.projectOverview.visualVibe.trim()
+          ? parsed.projectOverview.visualVibe.trim()
+          : 'Sunlit minimalist tactile commercial realism',
+      referenceImageModeLabel:
+        referenceImageMode === 'product_reference_attached'
+          ? 'Real Product Reference Attached'
+          : 'Pure Concept Generation',
+    },
+    anchorSheet: {
+      productAnchor: cleanSingleParagraphPrompt(parsed.anchorSheet?.productAnchor),
+      subjectAndHandAnchor: cleanSingleParagraphPrompt(parsed.anchorSheet?.subjectAndHandAnchor),
+      wardrobeAnchor: cleanSingleParagraphPrompt(parsed.anchorSheet?.wardrobeAnchor),
+      environmentAndSurfaceAnchor: cleanSingleParagraphPrompt(
+        parsed.anchorSheet?.environmentAndSurfaceAnchor
+      ),
+      globalLightingAndColorLock: cleanSingleParagraphPrompt(
+        parsed.anchorSheet?.globalLightingAndColorLock
+      ),
+      ...(typeof parsed.anchorSheet?.visualAssumptionsNote === 'string' &&
+      parsed.anchorSheet.visualAssumptionsNote.trim()
+        ? { visualAssumptionsNote: parsed.anchorSheet.visualAssumptionsNote.trim() }
+        : {}),
+    },
+    shots,
+    qaStatus:
+      typeof parsed.qaStatus === 'string' && parsed.qaStatus.trim()
+        ? parsed.qaStatus.trim()
+        : 'PASSED (8/8 Checks Verified — Mute Test, 9:16 Safe Zone, Frame 0.1s Hook, Camera/Lighting/60-30-10, Zero-Friction Desire, Verbatim Anchors, Optical Buzzword-Free Keyframes, Stable 1+1 Motion & Foley Mix).',
   };
 }

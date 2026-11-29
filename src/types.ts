@@ -184,9 +184,52 @@ export interface ExcludedVideoIdeaSummary {
   targetAudience?: string;
 }
 
+export type VideoProductionMode = 'human_filming' | 'ai_production';
+export type VisualReferenceImageMode = 'product_reference_attached' | 'pure_concept';
+
+export interface VisualProductionAnchorSheet {
+  productAnchor: string;
+  subjectAndHandAnchor: string;
+  wardrobeAnchor: string;
+  environmentAndSurfaceAnchor: string;
+  globalLightingAndColorLock: string;
+  visualAssumptionsNote?: string;
+}
+
+export interface VisualProductionShot {
+  shotNumber: number;
+  timeRange: string;
+  beatName: string;
+  syncedScriptBeat: string;
+  cameraAndSensoryDirection: string;
+  keyframeImagePrompt: string;
+  referenceProductLock?: string;
+  i2vMotionPrompt: string;
+  transitionAndSfxCue: string;
+  stabilityGuardrail?: string;
+}
+
+export interface AiVisualProductionSheet {
+  id: string;
+  generatedAt: string;
+  ideaId: string;
+  referenceImageMode: VisualReferenceImageMode;
+  projectOverview: {
+    productSummary: string;
+    targetDurationAndFormat: string;
+    visualVibe: string;
+    referenceImageModeLabel: string;
+  };
+  anchorSheet: VisualProductionAnchorSheet;
+  shots: VisualProductionShot[];
+  qaStatus: string;
+}
+
 export interface DeepVideoIdeaBlueprint {
   id: string;
   createdAt: string;
+  /** Whether this idea was engineered for live-action human filming (Part 1) or AI video creation (Part 1 + Part 2). */
+  productionMode?: VideoProductionMode;
   title: BilingualText;
   creativeAngle: BilingualText;
   targetMyanmarAudience: BilingualText;
@@ -217,6 +260,8 @@ export interface DeepVideoIdeaBlueprint {
     fullSpokenScript: BilingualText;
     productionAndTesting: BilingualText;
   };
+  /** Generated 11-Lesson AI Visual Artist Master Production Sheet (Keyframe Image + I2V Motion Prompts). */
+  visualProductionSheet?: AiVisualProductionSheet;
 }
 
 export type SeoLanguagePreference = 'auto' | 'my' | 'th' | 'en' | 'mix';

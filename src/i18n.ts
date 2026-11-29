@@ -179,6 +179,11 @@ export interface Translations {
     modeLink: string;
     modeDefault: string;
     openResultsBtn: string;
+    discoverDefaultLabel: string;
+    onDiscoverTag: string;
+    setForDiscoverBtn: string;
+    openDiscoverBtn: string;
+    selectedForDiscoverToast: (title: string) => string;
     deleteBtn: string;
     confirmDelete: string;
     emptyTitle: string;
@@ -199,7 +204,6 @@ export interface Translations {
       data: string;
       ideas: string;
       seo: string;
-      prompt: string;
     };
     planSubtabs: {
       script: string;
@@ -294,6 +298,11 @@ export interface Translations {
     deepNoDescReturned: string;
     deepNoSpecsReturned: string;
     deepNoCommentsReturned: string;
+    deepLayerSummary: (fetched: number, total: number) => string;
+    deepLayerFetched: string;
+    deepLayerFetchedEmpty: string;
+    deepLayerNotFetched: string;
+    deepLayerRefetchHint: string;
     deepShowMore: string;
     deepShowLess: string;
     leaveBusyTitle: string;
@@ -428,7 +437,48 @@ export interface Translations {
       objectionLabel: string;
       hintAriaLabel: string;
       hintPlaceholder: string;
+      aiHintPlaceholder: string;
       clearHintAria: string;
+      productionModeLabel: string;
+      modeHumanLabel: string;
+      modeHumanSub: string;
+      modeAiLabel: string;
+      modeAiSub: string;
+      modeHumanTag: string;
+      modeAiTag: string;
+      visualPrompts: {
+        sectionTitle: string;
+        sectionSubtitle: string;
+        generateBtn: string;
+        regenerateBtn: string;
+        generatingBtn: string;
+        referenceModeLabel: string;
+        modeReferenceAttached: string;
+        modePureConcept: string;
+        hintPlaceholder: string;
+        hintAriaLabel: string;
+        copyFullSheetBtn: string;
+        copyAnchorsBtn: string;
+        copyKeyframeBtn: string;
+        copyMotionBtn: string;
+        overviewLabel: string;
+        sectionATitle: string;
+        sectionBTitle: string;
+        sectionCTitle: string;
+        productAnchorLabel: string;
+        subjectAnchorLabel: string;
+        wardrobeAnchorLabel: string;
+        environmentAnchorLabel: string;
+        lightingAnchorLabel: string;
+        assumptionsLabel: string;
+        syncedScriptLabel: string;
+        cameraSensoryLabel: string;
+        keyframePromptLabel: string;
+        referenceLockLabel: string;
+        motionPromptLabel: string;
+        transitionSfxLabel: string;
+        stabilityGuardrailLabel: string;
+      };
     };
     seoTab: {
       title: string;
@@ -1114,6 +1164,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       modeLink: 'Product Link',
       modeDefault: 'အကောင်းဆုံး စုစည်းမှု',
       openResultsBtn: 'ရလဒ်များပြန်ကြည့်မယ် (0 cr)',
+      discoverDefaultLabel: 'Discover Recent ရလဒ်',
+      onDiscoverTag: 'Discover တွင်ပြထားသည်',
+      setForDiscoverBtn: 'Discover တွင်ပြမယ်',
+      openDiscoverBtn: 'Discover ဖွင့်မယ်',
+      selectedForDiscoverToast: (title: string) => `Discover ရလဒ်အဖြစ် ရွေးပြီး: ${title}`,
       deleteBtn: 'ဖျက်မယ်',
       confirmDelete: 'သေချာဖျက်မယ်',
       emptyTitle: 'ရှာဖွေမှုမှတ်တမ်း မရှိသေးပါ',
@@ -1131,10 +1186,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       copy: 'ကူးယူမယ်',
       regenerate: 'အသစ်ပြန်ထုတ်မယ်',
       subpages: {
-        data: 'Deep Data',
+        data: 'Deep Data & AI Prompt',
         ideas: 'Video Ideas',
         seo: 'TikTok SEO',
-        prompt: 'AI Prompt',
       },
       planSubtabs: {
         script: 'Script & Storyboard',
@@ -1230,6 +1284,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       deepNoDescReturned: 'API မှ စစ်ဆေးပြီး — Seller ဘက်မှ စာသားဖော်ပြချက် မထည့်ထားပါ။',
       deepNoSpecsReturned: 'API မှ စစ်ဆေးပြီး — Kalodata တွင် Selling Specs အချက်အလက် မရှိသေးပါ။',
       deepNoCommentsReturned: 'API မှ စစ်ဆေးပြီး — Kalodata တွင် Buyer Review Insight မရှိသေးပါ။',
+      deepLayerSummary: (fetched: number, total: number) =>
+        fetched === total
+          ? `${fetched}/${total} အကုန်ယူပြီး`
+          : fetched > 0
+            ? `${fetched}/${total} ယူပြီး`
+            : 'မယူရသေး',
+      deepLayerFetched: 'ယူပြီးသား',
+      deepLayerFetchedEmpty: 'ယူပြီး (Data မရှိ)',
+      deepLayerNotFetched: 'မယူရသေး',
+      deepLayerRefetchHint: 'ပြန်ယူနိုင်',
       deepShowMore: 'အပြည့်အစုံဖတ်မယ်',
       deepShowLess: 'ပြန်ချုံ့မယ်',
       leaveBusyTitle: 'လုပ်ဆောင်နေဆဲ AI / Data ရယူမှု မပြီးသေးပါ',
@@ -1366,7 +1430,49 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         objectionLabel: 'သံသယဖြေရှင်းချက်',
         hintAriaLabel: 'Idea စဉ်းစားရန် Hint ထည့်ရန်',
         hintPlaceholder: 'Hint ထည့်ရန် (ဥပမာ - ဟာသပုံစံ၊ ပစ်မှတ်ပရိသတ်)...',
+        aiHintPlaceholder: 'AI ဗီဒီယို Hint ထည့်ရန် (ဥပမာ - ASMR Texture၊ Macro 15s)...',
         clearHintAria: 'Hint ရှင်းရန်',
+        productionModeLabel: 'ဗီဒီယိုကို ဘယ်လိုဖန်တီးမှာလဲ?',
+        modeHumanLabel: 'လူကိုယ်တိုင် ရိုက်ကူးမည်',
+        modeHumanSub: 'Part 1 · သင်ခန်းစာ ၁၃ ခု (Live-Action Creator)',
+        modeAiLabel: 'AI ဖြင့် ဗီဒီယိုဖန်တီးမည်',
+        modeAiSub: 'Part 1 + 2 · သင်ခန်းစာ ၁၃ + ၁၁ ခု (12–15s AI Ready)',
+        modeHumanTag: 'လူကိုယ်တိုင် ရိုက်ကူးရန်',
+        modeAiTag: 'AI ဗီဒီယို ဖန်တီးရန်',
+        visualPrompts: {
+          sectionTitle: 'AI Image & Video Prompts ထုတ်မယ် (Master Production Sheet)',
+          sectionSubtitle:
+            'ဒီ Video Idea ကို 9:16 Keyframe Image Prompts + Image-to-Video Motion Prompts များအဖြစ် Copy-Paste တန်းသုံးနိုင်အောင် ပြောင်းပေးပါမည်။',
+          generateBtn: 'AI Image & Video Prompts ထုတ်မယ် (0 cr)',
+          regenerateBtn: 'AI Prompts အသစ်ပြန်ထုတ်မယ် (0 cr)',
+          generatingBtn: '9:16 Anchor Sheet နှင့် Shot Prompts များ ထုတ်နေသည်...',
+          referenceModeLabel: 'ပစ္စည်းပုံ Reference အခြေအနေ',
+          modeReferenceAttached: 'ပစ္စည်းပုံတွဲသုံးမည် (Product Ref)',
+          modePureConcept: 'Prompt သီးသန့် (Pure Concept)',
+          hintPlaceholder: 'Optional: ပစ္စည်းအရောင်/ပုံသဏ္ဌာန် သို့မဟုတ် အလင်း/Set ပုံစံ ထည့်ရန်...',
+          hintAriaLabel: 'AI Visual Prompts အတွက် အပိုညွှန်ကြားချက်',
+          copyFullSheetBtn: 'Production Sheet အကုန်ကူးမယ်',
+          copyAnchorsBtn: 'Anchors ကူးမယ်',
+          copyKeyframeBtn: 'Image Prompt ကူးမယ်',
+          copyMotionBtn: 'Motion Prompt ကူးမယ်',
+          overviewLabel: 'Project Overview',
+          sectionATitle: 'Section A · Global Visual Anchor Sheet (Locked)',
+          sectionBTitle: 'Section B · Shot-by-Shot 9:16 Prompts',
+          sectionCTitle: 'Section C · 8-Point Self-QA',
+          productAnchorLabel: 'Product Anchor',
+          subjectAnchorLabel: 'Subject & Hand Anchor',
+          wardrobeAnchorLabel: 'Wardrobe Anchor',
+          environmentAnchorLabel: 'Environment & Surface',
+          lightingAnchorLabel: 'Lighting & 60-30-10 Color',
+          assumptionsLabel: 'Visual Assumptions',
+          syncedScriptLabel: 'Synced Script Beat',
+          cameraSensoryLabel: 'Camera & Sensory Direction',
+          keyframePromptLabel: '9:16 Keyframe Image Prompt',
+          referenceLockLabel: 'Reference Product Lock',
+          motionPromptLabel: 'Image-to-Video Motion Prompt',
+          transitionSfxLabel: 'Transition & SFX Cue',
+          stabilityGuardrailLabel: 'Stability Guardrail',
+        },
       },
       seoTab: {
         title: 'TikTok SEO Pack',
@@ -2306,6 +2412,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       modeLink: 'Product Link',
       modeDefault: 'Best Matches',
       openResultsBtn: 'View Results (0 cr)',
+      discoverDefaultLabel: 'Discover Recent Result',
+      onDiscoverTag: 'On Discover',
+      setForDiscoverBtn: 'Show on Discover',
+      openDiscoverBtn: 'Open',
+      selectedForDiscoverToast: (title: string) => `Discover set to: ${title}`,
       deleteBtn: 'Delete',
       confirmDelete: 'Confirm',
       emptyTitle: 'No search history yet',
@@ -2323,10 +2434,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       copy: 'Copy',
       regenerate: 'Regenerate',
       subpages: {
-        data: 'Deep Data',
+        data: 'Deep Data & AI Prompt',
         ideas: 'Video Ideas',
         seo: 'TikTok SEO',
-        prompt: 'AI Prompt',
       },
       planSubtabs: {
         script: 'Script & Storyboard',
@@ -2422,6 +2532,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       deepNoDescReturned: 'Fetched — seller has not provided a text description on TikTok Shop.',
       deepNoSpecsReturned: 'Fetched — no selling specs/highlights listed on Kalodata for this item.',
       deepNoCommentsReturned: 'Fetched — no buyer review insights available on Kalodata yet.',
+      deepLayerSummary: (fetched: number, total: number) =>
+        fetched === total
+          ? `${fetched}/${total} all fetched`
+          : fetched > 0
+            ? `${fetched}/${total} fetched`
+            : 'Not fetched',
+      deepLayerFetched: 'Fetched',
+      deepLayerFetchedEmpty: 'Checked · No data',
+      deepLayerNotFetched: 'Not fetched',
+      deepLayerRefetchHint: 'Re-fetch',
       deepShowMore: 'Show full description',
       deepShowLess: 'Show less',
       leaveBusyTitle: 'AI / Data task still in progress',
@@ -2558,7 +2678,49 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         objectionLabel: 'Objection Handling',
         hintAriaLabel: 'Hint for generating this video idea',
         hintPlaceholder: 'Add a hint (e.g., funny tone, target buyer)...',
+        aiHintPlaceholder: 'Add an AI video hint (e.g., macro texture, 15s sensory demo)...',
         clearHintAria: 'Clear hint',
+        productionModeLabel: 'How will you produce this video?',
+        modeHumanLabel: 'Human Filming',
+        modeHumanSub: 'Part 1 · 13 Ad Strategy Lessons (Live-Action)',
+        modeAiLabel: 'AI Video Creation',
+        modeAiSub: 'Part 1 + 2 · 13 + 11 Visual Artist Lessons (12–15s AI)',
+        modeHumanTag: 'Human Filming',
+        modeAiTag: 'AI Video Mode',
+        visualPrompts: {
+          sectionTitle: 'AI Image & Video Prompts (Master Production Sheet)',
+          sectionSubtitle:
+            'Turns this Video Idea into copy-paste-ready 9:16 Keyframe Image Prompts, I2V Motion Prompts, Locked Anchors, and SFX cues.',
+          generateBtn: 'Generate AI Image & Video Prompts (0 cr)',
+          regenerateBtn: 'Regenerate AI Prompts (0 cr)',
+          generatingBtn: 'Building Anchor Sheet & 9:16 Shot Prompts...',
+          referenceModeLabel: 'Product Reference Image Mode',
+          modeReferenceAttached: 'Product Image Attached',
+          modePureConcept: 'Pure Text Concept',
+          hintPlaceholder: 'Optional: bottle color/shape, set lighting, or hand styling...',
+          hintAriaLabel: 'Optional visual details for AI prompt generation',
+          copyFullSheetBtn: 'Copy Full Sheet',
+          copyAnchorsBtn: 'Copy Anchors',
+          copyKeyframeBtn: 'Copy Image Prompt',
+          copyMotionBtn: 'Copy Motion Prompt',
+          overviewLabel: 'Project Overview',
+          sectionATitle: 'Section A · Global Visual Anchor Sheet (Locked)',
+          sectionBTitle: 'Section B · Shot-by-Shot 9:16 Execution',
+          sectionCTitle: 'Section C · 8-Point Self-QA',
+          productAnchorLabel: 'Product Anchor',
+          subjectAnchorLabel: 'Subject & Hand Anchor',
+          wardrobeAnchorLabel: 'Wardrobe Anchor',
+          environmentAnchorLabel: 'Environment & Surface',
+          lightingAnchorLabel: 'Lighting & 60-30-10 Color',
+          assumptionsLabel: 'Visual Assumptions',
+          syncedScriptLabel: 'Synced Script Beat',
+          cameraSensoryLabel: 'Camera & Sensory Direction',
+          keyframePromptLabel: '9:16 Keyframe Image Prompt',
+          referenceLockLabel: 'Reference Product Lock',
+          motionPromptLabel: 'Image-to-Video Motion Prompt',
+          transitionSfxLabel: 'Transition & SFX Cue',
+          stabilityGuardrailLabel: 'Stability Guardrail',
+        },
       },
       seoTab: {
         title: 'TikTok SEO Pack',
