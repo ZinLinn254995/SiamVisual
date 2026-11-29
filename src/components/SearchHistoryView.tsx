@@ -1,10 +1,19 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Check, Compass, Search, Trash2, X } from 'lucide-react';
+import { ArrowRight, Check, Compass, Trash2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { Translations } from '../i18n';
 import { translateCategoryNameToMyanmar } from '../lib/categoryTranslations';
 import { getStudioFallbackImage } from '../lib/media';
 import type { BilingualText, Language, RecentSearchEntry } from '../types';
+import {
+  PAGE_BTN_DANGER,
+  PAGE_BTN_DANGER_SUBTLE,
+  PAGE_BTN_PRIMARY,
+  PAGE_BTN_SECONDARY,
+  PAGE_SHELL_CLASS,
+  PageHeaderBar,
+  PageSearchInput,
+} from './PageHeaderBar';
 import { PaginationBar } from './PaginationBar';
 
 const SEARCH_HISTORY_PAGE_SIZE = 6;
@@ -138,138 +147,89 @@ export function SearchHistoryView({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-      className="max-w-6xl mx-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
+      className={PAGE_SHELL_CLASS}
     >
-      <h1 className="sr-only">{t.searchHistoryPage.title}</h1>
+      <PageHeaderBar
+        title={t.searchHistoryPage.title}
+        meta={
+          entries.length > 0
+            ? filterQuery.trim()
+              ? `${filteredEntries.length} / ${entries.length}`
+              : `${entries.length}`
+            : null
+        }
+        actionsLayout="wrap"
+        headerActions={
+          entries.length > 0 ? (
+            confirmClearAll ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClearAll();
+                    setConfirmClearAll(false);
+                  }}
+                  className={PAGE_BTN_DANGER}
+                >
+                  {t.searchHistoryPage.confirmClearAll}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearAll(false)}
+                  className={PAGE_BTN_SECONDARY}
+                >
+                  {t.searchHistoryPage.cancel}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClearAll(true)}
+                className={PAGE_BTN_DANGER_SUBTLE}
+              >
+                <Trash2 className="w-4 h-4 shrink-0" />
+                <span>{t.searchHistoryPage.clearAllBtn}</span>
+              </button>
+            )
+          ) : undefined
+        }
+        searchSlot={
+          entries.length > 0 ? (
+            <PageSearchInput
+              value={filterQuery}
+              onChange={(next) => {
+                setFilterQuery(next);
+                setPage(1);
+              }}
+              placeholder={t.searchHistoryPage.searchPlaceholder}
+              clearAriaLabel={t.history.clearFilterAria}
+              className="w-full"
+            />
+          ) : undefined
+        }
+      />
 
       {/* Empty State */}
       {entries.length === 0 ? (
-        <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 px-6 py-8 text-center max-w-md mx-auto mt-1">
+        <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 px-6 py-10 text-center max-w-md mx-auto mt-2">
           <button
             type="button"
             onClick={onGoDiscover}
-            className="h-10 px-5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-sm font-semibold inline-flex items-center gap-2 transition-colors duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+            className={PAGE_BTN_PRIMARY}
           >
             <span>{t.searchHistoryPage.goDiscover}</span>
-            <ArrowRight className="w-4 h-4" />
+            <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         </div>
       ) : (
         <>
-          {/* Action Bar: Filter + Clear All */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pb-3 border-b border-slate-200/85 dark:border-slate-800">
-            <div className="relative w-full md:max-w-md">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={filterQuery}
-                onChange={(e) => {
-                  setFilterQuery(e.target.value);
-                  setPage(1);
-                }}
-                placeholder={t.searchHistoryPage.searchPlaceholder}
-                className="w-full h-11 sm:h-10 pl-10 pr-11 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131B24] text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
-              />
-              {filterQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilterQuery('');
-                    setPage(1);
-                  }}
-                  aria-label={t.history.clearFilterAria}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 inline-flex items-center justify-center rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {confirmClearAll ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClearAll();
-                      setConfirmClearAll(false);
-                    }}
-                    className="h-11 sm:h-10 px-4 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                  >
-                    {t.searchHistoryPage.confirmClearAll}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClearAll(false)}
-                    className="h-11 sm:h-10 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B24] text-slate-700 dark:text-slate-300 text-sm font-medium whitespace-nowrap active:scale-[0.98] transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                  >
-                    {t.searchHistoryPage.cancel}
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmClearAll(true)}
-                  className="h-11 sm:h-10 px-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B24] text-slate-600 dark:text-slate-300 hover:text-red-600 hover:border-red-200 dark:hover:text-red-400 dark:hover:border-red-900/60 text-sm font-medium inline-flex items-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                >
-                  <Trash2 className="w-4 h-4 shrink-0" />
-                  <span>{t.searchHistoryPage.clearAllBtn}</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Compact Discover Recent Result Selector */}
-          {onSelectDiscoverRecent && entries.length > 0 && (
-            <div className="mt-3 rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0">
-                <Compass className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-                <span>{t.searchHistoryPage.discoverDefaultLabel}</span>
-              </div>
-
-              <div className="flex-1 min-w-0 flex items-center gap-2">
-                <select
-                  aria-label={t.searchHistoryPage.discoverDefaultLabel}
-                  value={effectiveDiscoverRecentId ?? ''}
-                  onChange={(e) => {
-                    const selected = entries.find((item) => item.id === e.target.value);
-                    if (selected) {
-                      onSelectDiscoverRecent(selected);
-                    }
-                  }}
-                  className="flex-1 min-w-0 h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1117] text-xs sm:text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer"
-                >
-                  {entries.map((entry, idx) => {
-                    const baseTitle = getEntryTitle(entry);
-                    const prefix = idx === 0 ? `[${t.searchHistoryPage.latestTag}] ` : '';
-                    const suffix = ` · ${getEntryWindowTag(entry)} · ${t.recent.itemsCount(entry.products.length)} · ${formatDate(entry.searchedAt)}`;
-                    return (
-                      <option key={entry.id} value={entry.id}>
-                        {`${prefix}${baseTitle}${suffix}`}
-                      </option>
-                    );
-                  })}
-                </select>
-
-                <button
-                  type="button"
-                  onClick={onGoDiscover}
-                  className="h-9 px-3 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                >
-                  <span>{t.searchHistoryPage.openDiscoverBtn}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
-
           {filteredEntries.length === 0 ? (
             <p className="mt-10 text-sm text-slate-500 dark:text-slate-400">
               {t.searchHistoryPage.noFilterMatches}
             </p>
           ) : (
             <>
-              <div className="mt-3.5 grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 {pagedEntries.map((entry) => {
                 const isLatest = entries[0]?.id === entry.id;
                 const isDiscoverSelected = effectiveDiscoverRecentId === entry.id;

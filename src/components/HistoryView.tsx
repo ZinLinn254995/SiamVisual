@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowRight, Download, ExternalLink, Search, Trash2, Upload, X } from 'lucide-react';
+import { ArrowRight, Download, ExternalLink, Trash2, Upload } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { Translations } from '../i18n';
 import { translateCategoryNameToMyanmar } from '../lib/categoryTranslations';
@@ -11,6 +11,13 @@ import {
 import { hydrateProductFromStorage } from '../lib/storage';
 import { getTikTokShopProductUrl } from '../lib/tiktokLink';
 import type { Language, SavedHistoryEntry } from '../types';
+import {
+  PAGE_BTN_PRIMARY,
+  PAGE_BTN_SECONDARY,
+  PAGE_SHELL_CLASS,
+  PageHeaderBar,
+  PageSearchInput,
+} from './PageHeaderBar';
 import { PaginationBar } from './PaginationBar';
 
 const HISTORY_PAGE_SIZE = 6;
@@ -146,90 +153,80 @@ export function HistoryView({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-      className="max-w-6xl mx-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
+      className={PAGE_SHELL_CLASS}
     >
-      <h1 className="sr-only">{t.history.title}</h1>
-      {/* Action Bar: Search Input (when entries exist) + Backup / Restore */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pb-3 border-b border-slate-200/85 dark:border-slate-800">
-        {entries.length > 0 ? (
-          <div className="relative w-full md:max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+      <PageHeaderBar
+        title={t.history.title}
+        meta={
+          entries.length > 0
+            ? filterQuery.trim()
+              ? `${filteredEntries.length} / ${entries.length}`
+              : `${entries.length}`
+            : null
+        }
+        actionsLayout="responsive"
+        headerActions={
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={onExportBackup}
+              disabled={entries.length === 0 && recentSearchesCount === 0}
+              className={PAGE_BTN_SECONDARY}
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>{t.history.backupBtn}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className={PAGE_BTN_PRIMARY}
+            >
+              <Upload className="w-4 h-4 shrink-0" />
+              <span>{t.history.restoreBtn}</span>
+            </button>
+
             <input
-              type="text"
-              value={filterQuery}
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
               onChange={(e) => {
-                setFilterQuery(e.target.value);
+                const file = e.target.files?.[0];
+                if (file) {
+                  onImportBackupFile(file);
+                }
+                e.target.value = '';
+              }}
+            />
+          </div>
+        }
+        searchSlot={
+          entries.length > 0 ? (
+            <PageSearchInput
+              value={filterQuery}
+              onChange={(next) => {
+                setFilterQuery(next);
                 setPage(1);
               }}
               placeholder={t.history.searchPlaceholder}
-              className="w-full h-10 sm:h-9 pl-10 pr-10 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131B24] text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              clearAriaLabel={t.history.clearFilterAria}
+              className="w-full"
             />
-            {filterQuery && (
-              <button
-                type="button"
-                onClick={() => {
-                  setFilterQuery('');
-                  setPage(1);
-                }}
-                aria-label={t.history.clearFilterAria}
-                className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 inline-flex items-center justify-center rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white tracking-tight">
-            {t.history.title}
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0 w-full md:w-auto">
-          <button
-            type="button"
-            onClick={onExportBackup}
-            disabled={entries.length === 0 && recentSearchesCount === 0}
-            className="flex-1 sm:flex-none justify-center h-11 sm:h-10 px-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B24] text-slate-800 dark:text-slate-100 text-sm font-medium inline-flex items-center gap-2 hover:border-slate-300 dark:hover:border-slate-600 disabled:opacity-45 disabled:cursor-not-allowed transition-all active:scale-[0.98] duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-          >
-            <Download className="w-4 h-4 shrink-0" />
-            <span>{t.history.backupBtn}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="flex-1 sm:flex-none justify-center h-11 sm:h-10 px-4 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-sm font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98] duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-          >
-            <Upload className="w-4 h-4 shrink-0" />
-            <span>{t.history.restoreBtn}</span>
-          </button>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) {
-                onImportBackupFile(file);
-              }
-              e.target.value = '';
-            }}
-          />
-        </div>
-      </div>
+          ) : undefined
+        }
+      />
 
       {/* Empty State */}
       {entries.length === 0 ? (
-        <div className="py-16 text-center max-w-md mx-auto">
+        <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 px-6 py-10 text-center max-w-md mx-auto mt-2">
           <button
             type="button"
             onClick={onGoDiscover}
-            className="h-11 px-5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-sm font-semibold inline-flex items-center gap-2 transition-colors duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+            className={PAGE_BTN_PRIMARY}
           >
             <span>{t.history.goDiscover}</span>
-            <ArrowRight className="w-4 h-4" />
+            <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         </div>
       ) : (

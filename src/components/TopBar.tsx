@@ -68,7 +68,7 @@ export function TopBar({
         onFocusCapture={() => {
           if (isHidden) onRevealHeader?.();
         }}
-        className={`sticky top-0 z-30 pt-[env(safe-area-inset-top)] border-b border-slate-200/80 dark:border-slate-800/90 bg-[#F8FAFC]/95 dark:bg-[#0B1117]/95 backdrop-blur-md transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform ${
+        className={`sticky top-0 z-30 pt-[env(safe-area-inset-top)] border-b border-slate-200/80 dark:border-slate-800/90 bg-[#F8FAFC]/95 dark:bg-[#0B1117]/95 backdrop-blur-md transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
           isHidden ? '-translate-y-full pointer-events-none' : 'translate-y-0'
         }`}
       >
@@ -220,7 +220,7 @@ export function TopBar({
         onFocusCapture={() => {
           if (hideBottomNav) onRevealHeader?.();
         }}
-        className={`lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/85 dark:border-slate-800/90 bg-[#F8FAFC]/95 dark:bg-[#0B1117]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.14)] dark:shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.55)] transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform ${
+        className={`lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/85 dark:border-slate-800/90 bg-[#F8FAFC]/95 dark:bg-[#0B1117]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.14)] dark:shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.55)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
           hideBottomNav ? 'translate-y-full pointer-events-none' : 'translate-y-0'
         }`}
       >

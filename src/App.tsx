@@ -18,6 +18,16 @@ import { CompactFilterBar } from './components/CompactFilterBar';
 import { DiscoveryFilterBar } from './components/DiscoveryFilterBar';
 import { HistoryView } from './components/HistoryView';
 import { KalodataBar } from './components/KalodataBar';
+import {
+  PAGE_BTN_PRIMARY,
+  PAGE_SEARCH_CLEAR_BTN_CLASS,
+  PAGE_SEGMENT_ITEM_ACTIVE,
+  PAGE_SEGMENT_ITEM_BASE,
+  PAGE_SEGMENT_ITEM_IDLE,
+  PAGE_SEGMENT_TRACK,
+  PAGE_SHELL_CLASS,
+  PageHeaderBar,
+} from './components/PageHeaderBar';
 import { ProductCard } from './components/ProductCard';
 import { ProductRankBoardView, RANK_BOARD_SYNC_COST } from './components/ProductRankBoardView';
 import { ScoreDetailDialog } from './components/ScoreDetailDialog';
@@ -942,12 +952,15 @@ export default function App() {
           : (categoryChipsAnchorRef.current ?? searchSectionRef.current);
         const rectBottom = anchorEl ? anchorEl.getBoundingClientRect().bottom : 999;
         const liveHeaderH = headerRef.current?.getBoundingClientRect().height ?? headerHeight;
-        const exitThreshold = headerHiddenRef.current ? 32 : Math.max(36, liveHeaderH + 24);
+        // Enter right as the in-flow anchor finishes tucking behind TopBar; exit with generous hysteresis so scrolling up never flickers.
+        const enterThreshold = Math.max(12, Math.round(liveHeaderH * 0.55));
+        const exitThreshold = Math.max(liveHeaderH + 20, enterThreshold + 44);
+        const minEnterScrollY = Math.max(48, Math.round(liveHeaderH * 0.85));
 
-        if (!compactActiveRef.current && rectBottom <= 4 && currentY > 24) {
+        if (!compactActiveRef.current && rectBottom <= enterThreshold && currentY >= minEnterScrollY) {
           compactActiveRef.current = true;
           setShowCompactBar(true);
-          if (diff >= 0) {
+          if (!isScrollEvent || diff >= 0) {
             headerHiddenRef.current = true;
             setIsHeaderHidden(true);
             if (isSmallViewport && !hasOpenModal) {
@@ -960,7 +973,7 @@ export default function App() {
           return;
         }
 
-        if (compactActiveRef.current && (rectBottom >= exitThreshold || currentY <= 12)) {
+        if (compactActiveRef.current && (rectBottom >= exitThreshold || currentY <= 24)) {
           compactActiveRef.current = false;
           headerHiddenRef.current = false;
           bottomNavHiddenRef.current = false;
@@ -977,7 +990,7 @@ export default function App() {
         if (diff > 0) {
           downAccum += diff;
           upAccum = 0;
-          if (!headerHiddenRef.current && downAccum >= 10) {
+          if (!headerHiddenRef.current && downAccum >= 28) {
             headerHiddenRef.current = true;
             downAccum = 0;
             setIsHeaderHidden(true);
@@ -989,7 +1002,7 @@ export default function App() {
         } else {
           upAccum += Math.abs(diff);
           downAccum = 0;
-          if (headerHiddenRef.current && upAccum >= 14) {
+          if (headerHiddenRef.current && upAccum >= 36) {
             headerHiddenRef.current = false;
             bottomNavHiddenRef.current = false;
             upAccum = 0;
@@ -1018,7 +1031,7 @@ export default function App() {
       if (diff > 0) {
         downAccum += diff;
         upAccum = 0;
-        if (!bottomNavHiddenRef.current && currentY > 72 && downAccum >= 16) {
+        if (!bottomNavHiddenRef.current && currentY > 72 && downAccum >= 28) {
           bottomNavHiddenRef.current = true;
           downAccum = 0;
           setIsBottomNavHidden(true);
@@ -1026,7 +1039,7 @@ export default function App() {
       } else {
         upAccum += Math.abs(diff);
         downAccum = 0;
-        if (bottomNavHiddenRef.current && upAccum >= 14) {
+        if (bottomNavHiddenRef.current && upAccum >= 32) {
           bottomNavHiddenRef.current = false;
           upAccum = 0;
           setIsBottomNavHidden(false);
@@ -1076,8 +1089,9 @@ export default function App() {
           : (categoryChipsAnchorRef.current ?? searchSectionRef.current);
       const rectBottom = anchorEl ? anchorEl.getBoundingClientRect().bottom : 999;
       const liveHeaderH = headerRef.current?.getBoundingClientRect().height ?? headerHeight;
-      const exitThreshold = headerHiddenRef.current ? 32 : Math.max(36, liveHeaderH + 24);
-      if (rectBottom >= exitThreshold || window.scrollY <= 12) {
+      const enterThreshold = Math.max(12, Math.round(liveHeaderH * 0.55));
+      const exitThreshold = Math.max(liveHeaderH + 20, enterThreshold + 44);
+      if (rectBottom >= exitThreshold || window.scrollY <= 24) {
         compactActiveRef.current = false;
         headerHiddenRef.current = false;
         bottomNavHiddenRef.current = false;
@@ -3442,68 +3456,48 @@ export default function App() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.16 }}
-              className="max-w-6xl mx-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
+              className={PAGE_SHELL_CLASS}
             >
-              <h1 className="sr-only">{t.discover.resultsHeading}</h1>
-              {/* Unified Full-Width Command Bar directly beneath Header */}
-              <section ref={searchSectionRef} className="w-full">
-                {/* Inline Connect Prompt ONLY when disconnected & drawer closed */}
-                {!kalodataStatus.connected && !isKalodataPanelOpen && (
-                  <div className="mb-2.5">
-                    <KalodataBar
-                      status={kalodataStatus}
-                      limits={kalodataLimits}
-                      isConnecting={isConnectingKalodata}
-                      isRefreshingBalance={isRefreshingBalance}
-                      connectError={kalodataConnectError}
-                      t={t}
-                      onConnect={handleConnectKalodata}
-                      onDisconnect={handleDisconnectKalodata}
-                      onRefreshBalance={handleRefreshBalance}
-                      onSaveLimits={handleSaveLimits}
-                    />
-                  </div>
-                )}
+              {/* Inline Connect Prompt ONLY when disconnected & drawer closed */}
+              {!kalodataStatus.connected && !isKalodataPanelOpen && (
+                <div className="mb-3">
+                  <KalodataBar
+                    status={kalodataStatus}
+                    limits={kalodataLimits}
+                    isConnecting={isConnectingKalodata}
+                    isRefreshingBalance={isRefreshingBalance}
+                    connectError={kalodataConnectError}
+                    t={t}
+                    onConnect={handleConnectKalodata}
+                    onDisconnect={handleDisconnectKalodata}
+                    onRefreshBalance={handleRefreshBalance}
+                    onSaveLimits={handleSaveLimits}
+                  />
+                </div>
+              )}
 
-                {/* Single-Row Search Trigger + View Controls + Primary Search CTA */}
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => setIsSearchDrawerOpen(true)}
-                      aria-label={t.search.searchButton}
-                      className="w-full h-10 sm:h-9 pl-3 pr-9 rounded-lg bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 inline-flex items-center gap-2 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                    >
-                      {linkInfo.isLinkOrId ? (
-                        <Link2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-                      ) : (
-                        <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      )}
-                      {query.trim() ? (
-                        <span className="truncate text-xs sm:text-sm font-medium text-teal-700 dark:text-teal-400">
-                          “{query.trim()}”
-                        </span>
-                      ) : (
-                        <span className="truncate text-xs sm:text-sm text-slate-400 dark:text-slate-500">
-                          {t.search.placeholder}
-                        </span>
-                      )}
-                    </button>
-                    {query.trim() && (
-                      <button
-                        type="button"
-                        onClick={() => setQuery('')}
-                        aria-label={t.history.clearFilterAria}
-                        className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 sm:h-7 sm:w-7 inline-flex items-center justify-center rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Tablet/Desktop Layout Controls inline with Search CTA (eliminates separate sparse row) */}
-                  {hasSearched && !isSearching && !searchError && filteredProducts.length > 0 && (
-                    <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+              {/* Unified Opening Header + Search Command Bar */}
+              <PageHeaderBar
+                anchorRef={searchSectionRef}
+                title={t.nav.discover}
+                meta={
+                  hasSearched && !isSearching && !searchError && products.length > 0
+                    ? `${
+                        isCategoryFilterActive
+                          ? `${filteredProducts.length} / ${products.length}`
+                          : `${products.length}`
+                      } · ${
+                        products[0]?.kalodataMetrics?.dateRange === 'last30Day' ||
+                        products[0]?.validatedMetrics?.dateRange === 'last30Day'
+                          ? '30D'
+                          : '7D'
+                      }`
+                    : null
+                }
+                actionsLayout="inline"
+                headerActions={
+                  hasSearched && !isSearching && !searchError && filteredProducts.length > 0 ? (
+                    <>
                       <button
                         type="button"
                         onClick={handleCycleResultDensity}
@@ -3521,7 +3515,7 @@ export default function App() {
                             ? t.discover.gridColsLabel(effectiveGridCols)
                             : t.discover.pinchZoomHint
                         }
-                        className="lg:hidden h-9 px-2.5 rounded-lg border border-slate-200/85 dark:border-slate-700/75 bg-white dark:bg-[#131B24] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1 transition-all active:scale-95 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                        className="lg:hidden h-11 sm:h-10 px-2.5 sm:px-3 rounded-xl border border-slate-200/95 dark:border-slate-700/90 bg-white dark:bg-[#131B24] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1.5 transition-all active:scale-95 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                       >
                         <Columns3 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
                         <span className="font-mono-num font-semibold">
@@ -3538,7 +3532,7 @@ export default function App() {
                       <div
                         role="group"
                         aria-label="Result layout view"
-                        className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/75 dark:border-slate-700/70"
+                        className={PAGE_SEGMENT_TRACK}
                       >
                         <button
                           type="button"
@@ -3546,14 +3540,14 @@ export default function App() {
                           aria-pressed={resultViewMode === 'grid'}
                           aria-label={t.discover.viewGrid}
                           title={t.discover.viewGrid}
-                          className={`h-8 px-2.5 rounded-md text-xs font-medium inline-flex items-center gap-1 transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                          className={`${PAGE_SEGMENT_ITEM_BASE} ${
                             resultViewMode === 'grid'
-                              ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                              ? PAGE_SEGMENT_ITEM_ACTIVE
+                              : PAGE_SEGMENT_ITEM_IDLE
                           }`}
                         >
                           <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                          <span>Grid</span>
+                          <span className="hidden sm:inline">Grid</span>
                         </button>
                         <button
                           type="button"
@@ -3561,51 +3555,96 @@ export default function App() {
                           aria-pressed={resultViewMode === 'list'}
                           aria-label={t.discover.viewList}
                           title={t.discover.viewList}
-                          className={`h-8 px-2.5 rounded-md text-xs font-medium inline-flex items-center gap-1 transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                          className={`${PAGE_SEGMENT_ITEM_BASE} ${
                             resultViewMode === 'list'
-                              ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                              ? PAGE_SEGMENT_ITEM_ACTIVE
+                              : PAGE_SEGMENT_ITEM_IDLE
                           }`}
                         >
                           <List className="w-3.5 h-3.5 shrink-0" />
-                          <span>List</span>
+                          <span className="hidden sm:inline">List</span>
                         </button>
                       </div>
+                    </>
+                  ) : undefined
+                }
+                searchSlot={
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setIsSearchDrawerOpen(true)}
+                        aria-label={t.search.searchButton}
+                        className="w-full h-11 sm:h-10 pl-10 pr-11 rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/95 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 inline-flex items-center text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                      >
+                        {linkInfo.isLinkOrId ? (
+                          <Link2 className="w-4 h-4 text-teal-600 dark:text-teal-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        ) : (
+                          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        )}
+                        {query.trim() ? (
+                          <span className="truncate text-sm font-medium text-teal-700 dark:text-teal-400">
+                            “{query.trim()}”
+                          </span>
+                        ) : (
+                          <span className="truncate text-sm text-slate-400 dark:text-slate-500">
+                            {t.search.placeholder}
+                          </span>
+                        )}
+                      </button>
+                      {query.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => setQuery('')}
+                          aria-label={t.history.clearFilterAria}
+                          className={PAGE_SEARCH_CLEAR_BTN_CLASS}
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
-                  )}
 
-                  <button
-                    type="button"
-                    disabled={isSearching}
-                    onClick={() => setIsSearchDrawerOpen(true)}
-                    className="h-10 sm:h-9 px-3.5 sm:px-4 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] duration-150 whitespace-nowrap shrink-0 disabled:opacity-55 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                  >
-                    {isSingleLinkValid ? (
-                      <Link2 className="w-4 h-4 shrink-0" />
-                    ) : (
-                      <Search className="w-4 h-4 shrink-0" />
-                    )}
-                    <span>
-                      {isSearching
-                        ? t.search.searchingButton
-                        : `${
-                            isSingleLinkValid
-                              ? t.search.searchSingleButton
-                              : t.search.searchButton
-                          } (~${LEAN_SEARCH_COST} cr)`}
-                    </span>
-                  </button>
-                </div>
-
-                {searchLimitWarning && (
-                  <p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-400">
-                    {searchLimitWarning}
-                  </p>
-                )}
-              </section>
+                    <button
+                      type="button"
+                      disabled={isSearching}
+                      onClick={() => setIsSearchDrawerOpen(true)}
+                      className={PAGE_BTN_PRIMARY}
+                    >
+                      {isSingleLinkValid ? (
+                        <Link2 className="w-4 h-4 shrink-0" />
+                      ) : (
+                        <Search className="w-4 h-4 shrink-0" />
+                      )}
+                      <span className="sm:hidden">
+                        {isSearching
+                          ? t.search.searchingButton
+                          : isSingleLinkValid
+                            ? t.search.searchSingleButton
+                            : t.search.searchButton}
+                      </span>
+                      <span className="hidden sm:inline">
+                        {isSearching
+                          ? t.search.searchingButton
+                          : `${
+                              isSingleLinkValid
+                                ? t.search.searchSingleButton
+                                : t.search.searchButton
+                            } (~${LEAN_SEARCH_COST} cr)`}
+                      </span>
+                    </button>
+                  </div>
+                }
+                footerSlot={
+                  searchLimitWarning ? (
+                    <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                      {searchLimitWarning}
+                    </p>
+                  ) : undefined
+                }
+              />
 
               {/* Results / Loading / Error Area */}
-              <section className="mt-2.5">
+              <section>
                 {isSearching ? (
                   <div>
                     {resultViewMode === 'list' && !isSingleLinkValid ? (
@@ -3738,68 +3777,6 @@ export default function App() {
                               onChange={(next) => {
                                 setDiscoveryFilter(next);
                               }}
-                              rightSlot={
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={handleCycleResultDensity}
-                                    aria-label={
-                                      resultViewMode === 'grid'
-                                        ? t.discover.gridColsLabel(effectiveGridCols)
-                                        : listZoomLevel === 0
-                                          ? `List · ${t.discover.microViewTag}`
-                                          : listZoomLevel === 1
-                                            ? `List · ${t.discover.listCompactTag}`
-                                            : `List · ${t.discover.listDetailedTag}`
-                                    }
-                                    className="h-8 px-2 rounded-lg border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#131B24] text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1 active:scale-95 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                                  >
-                                    <Columns3 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-                                    <span className="font-mono-num font-semibold">
-                                      {resultViewMode === 'grid'
-                                        ? `${effectiveGridCols}×`
-                                        : listZoomLevel === 0
-                                          ? t.discover.microViewTag
-                                          : listZoomLevel === 1
-                                            ? t.discover.listCompactTag
-                                            : t.discover.listDetailedTag}
-                                    </span>
-                                  </button>
-
-                                  <div
-                                    role="group"
-                                    aria-label="Result layout view"
-                                    className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/75 dark:border-slate-700/70"
-                                  >
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSelectViewMode('grid')}
-                                      aria-pressed={resultViewMode === 'grid'}
-                                      aria-label={t.discover.viewGrid}
-                                      className={`h-7 px-2 rounded-md text-xs font-medium inline-flex items-center transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                                        resultViewMode === 'grid'
-                                          ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
-                                          : 'text-slate-600 dark:text-slate-400'
-                                      }`}
-                                    >
-                                      <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSelectViewMode('list')}
-                                      aria-pressed={resultViewMode === 'list'}
-                                      aria-label={t.discover.viewList}
-                                      className={`h-7 px-2 rounded-md text-xs font-medium inline-flex items-center transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                                        resultViewMode === 'list'
-                                          ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
-                                          : 'text-slate-600 dark:text-slate-400'
-                                      }`}
-                                    >
-                                      <List className="w-3.5 h-3.5 shrink-0" />
-                                    </button>
-                                  </div>
-                                </>
-                              }
                             />
                           )}
 

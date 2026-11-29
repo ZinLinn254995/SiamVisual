@@ -729,14 +729,24 @@ test('Phase 3 P2 (Item 17 & 18): Color-blind dual coding, contrast upgrades, hea
     path.resolve(process.cwd(), 'src/components/SearchHistoryView.tsx'),
     'utf8'
   );
+  const rankBoardSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/ProductRankBoardView.tsx'),
+    'utf8'
+  );
+  const pageHeaderSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/PageHeaderBar.tsx'),
+    'utf8'
+  );
   const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
 
   assert.ok(studioSrc.includes('▲ +'));
   assert.ok(studioSrc.includes('▼ '));
   assert.ok(scoreRingSrc.includes('#64748B'));
-  assert.ok(appSrc.includes('<h1 className="sr-only">'));
-  assert.ok(historySrc.includes('<h1') && !historySrc.includes('<h3'));
-  assert.ok(searchHistorySrc.includes('<h1') && !searchHistorySrc.includes('<h3'));
+  assert.ok(pageHeaderSrc.includes('<h1 className='));
+  assert.ok(appSrc.includes('<PageHeaderBar'));
+  assert.ok(rankBoardSrc.includes('<PageHeaderBar'));
+  assert.ok(historySrc.includes('<PageHeaderBar') && !historySrc.includes('<h3'));
+  assert.ok(searchHistorySrc.includes('<PageHeaderBar') && !searchHistorySrc.includes('<h3'));
   assert.ok(appSrc.includes('focus-visible:ring-teal-500'));
 });
 
@@ -1016,12 +1026,11 @@ test('SearchHistoryView lets user choose which saved search displays as Discover
         onGoDiscover: () => {},
       })
     );
-    assert.ok(html.includes(TRANSLATIONS.en.searchHistoryPage.discoverDefaultLabel));
+    assert.ok(!html.includes('<select'));
     assert.ok(html.includes('aria-pressed="true"'));
     assert.ok(html.includes('aria-pressed="false"'));
     assert.ok(html.includes(TRANSLATIONS.en.searchHistoryPage.onDiscoverTag));
     assert.ok(html.includes(TRANSLATIONS.en.searchHistoryPage.setForDiscoverBtn));
-    assert.ok(html.includes('<option value="srch_older" selected=""'));
   } finally {
     if (prevStorage === undefined) {
       delete (globalThis as unknown as { localStorage?: Storage }).localStorage;

@@ -54,7 +54,7 @@ export function CompactFilterBar({
     <div
       aria-hidden={!isVisible}
       style={{ transform: `translate3d(0, ${translateY}px, 0)` }}
-      className={`fixed top-0 inset-x-0 z-[29] pt-[env(safe-area-inset-top)] h-[calc(52px+env(safe-area-inset-top))] mobile-landscape-compact-bar border-b border-slate-200/85 dark:border-slate-800/90 bg-[#F8FAFC]/95 dark:bg-[#0B1117]/95 backdrop-blur-md transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform ${
+      className={`fixed top-0 inset-x-0 z-[29] pt-[env(safe-area-inset-top)] h-[calc(52px+env(safe-area-inset-top))] mobile-landscape-compact-bar border-b border-slate-200/85 dark:border-slate-800/90 bg-[#F8FAFC]/95 dark:bg-[#0B1117]/95 backdrop-blur-md transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
         isVisible
           ? 'opacity-100 pointer-events-auto shadow-[0_4px_16px_-10px_rgba(15,23,42,0.16)] dark:shadow-[0_4px_16px_-10px_rgba(0,0,0,0.45)]'
           : 'opacity-0 pointer-events-none'
