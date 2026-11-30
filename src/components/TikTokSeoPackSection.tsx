@@ -11,7 +11,68 @@ import {
   X,
 } from 'lucide-react';
 import type { Translations } from '../i18n';
-import type { Language, ProductTikTokSeoPack, SeoLanguagePreference } from '../types';
+import type { BilingualText, ProductTikTokSeoPack, SeoLanguagePreference } from '../types';
+
+function normalizeSeoBilingual(val?: BilingualText | null): {
+  primary: string;
+  primaryLang: 'my' | 'en';
+  secondary: string;
+  secondaryLang: 'my' | 'en';
+} {
+  const my = typeof val?.my === 'string' ? val.my.trim() : '';
+  const enRaw = typeof val?.en === 'string' ? val.en.trim() : '';
+  const en = enRaw && enRaw.toLowerCase() !== my.toLowerCase() ? enRaw : '';
+
+  if (my) {
+    return {
+      primary: my,
+      primaryLang: 'my',
+      secondary: en,
+      secondaryLang: 'en',
+    };
+  }
+  return {
+    primary: enRaw,
+    primaryLang: 'en',
+    secondary: '',
+    secondaryLang: 'en',
+  };
+}
+
+function formatSeoBilingualLines(val?: BilingualText | null, prefix = ''): string[] {
+  const pair = normalizeSeoBilingual(val);
+  if (!pair.primary) return [];
+  const lines = [`${prefix}${pair.primary}`];
+  if (pair.secondary) {
+    lines.push(`${prefix ? '  ' : ''}EN: ${pair.secondary}`);
+  }
+  return lines;
+}
+
+function SeoBilingualText({
+  value,
+  primaryClassName = 'text-xs text-slate-500 dark:text-slate-400 leading-relaxed select-text',
+  secondaryClassName = 'mt-1 text-[11px] text-slate-500/90 dark:text-slate-400/90 leading-relaxed select-text',
+}: {
+  value?: BilingualText | null;
+  primaryClassName?: string;
+  secondaryClassName?: string;
+}) {
+  const pair = normalizeSeoBilingual(value);
+  if (!pair.primary) return null;
+  return (
+    <>
+      <p lang={pair.primaryLang} className={primaryClassName}>
+        {pair.primary}
+      </p>
+      {pair.secondary && (
+        <p lang={pair.secondaryLang} className={secondaryClassName}>
+          {pair.secondary}
+        </p>
+      )}
+    </>
+  );
+}
 
 export function getAllSeoHashtags(pack: ProductTikTokSeoPack): string[] {
   return [
@@ -29,7 +90,6 @@ export function buildTikTokSeoPostCopyText(pack: ProductTikTokSeoPack): string {
 export function buildTikTokSeoFullCopyText(
   pack: ProductTikTokSeoPack,
   productTitle: string,
-  language: Language,
   t: Translations
 ): string {
   const st = t.studio.seoTab;
@@ -38,30 +98,33 @@ export function buildTikTokSeoFullCopyText(
   const hasBasketNames = basketNames.length > 0;
   const stepOffset = hasBasketNames ? 1 : 0;
   const fmtStep = (n: number) => String(n).padStart(2, '0');
+  const chosenLabelEn = pack.chosenLanguageLabel?.en?.trim() || '';
+  const chosenLabelMy = pack.chosenLanguageLabel?.my?.trim() || '';
+  const chosenLabelDisplay =
+    chosenLabelEn && chosenLabelMy && chosenLabelEn.toLowerCase() !== chosenLabelMy.toLowerCase()
+      ? `${chosenLabelEn} (${chosenLabelMy})`
+      : chosenLabelEn || chosenLabelMy;
+
   const lines: string[] = [
     `=== TikTok SEO Pack: ${productTitle} ===`,
-    ...(pack.chosenLanguageLabel[language]
-      ? [`${st.chosenLanguagePrefix}: ${pack.chosenLanguageLabel[language]}`]
-      : []),
-    ...(pack.strategyRationale[language] ? [pack.strategyRationale[language]] : []),
+    ...(chosenLabelDisplay ? [`${st.chosenLanguagePrefix}: ${chosenLabelDisplay}`] : []),
+    ...formatSeoBilingualLines(pack.strategyRationale),
     ...(hasBasketNames
       ? [
           '',
           `[01 · ${st.secBasketNames}]`,
           ...basketNames.map((name, idx) => `${idx + 1}. ${name}`),
-          ...(pack.basketProductNamesMeaning?.[language]
-            ? [`(${pack.basketProductNamesMeaning[language]})`]
-            : []),
+          ...formatSeoBilingualLines(pack.basketProductNamesMeaning),
         ]
       : []),
     '',
     `[${fmtStep(1 + stepOffset)} · ${st.secTitles}]`,
     ...pack.titles.map((title, idx) => `${idx + 1}. ${title}`),
-    ...(pack.titlesMeaning[language] ? [`(${pack.titlesMeaning[language]})`] : []),
+    ...formatSeoBilingualLines(pack.titlesMeaning),
     '',
     `[${fmtStep(2 + stepOffset)} · ${st.secCaption}]`,
     pack.caption,
-    ...(pack.captionMeaning[language] ? [`(${pack.captionMeaning[language]})`] : []),
+    ...formatSeoBilingualLines(pack.captionMeaning),
     '',
     `[${fmtStep(3 + stepOffset)} · ${st.secHashtags}]`,
     allTags,
@@ -74,7 +137,7 @@ export function buildTikTokSeoFullCopyText(
     `${st.coverTextLabel}: ${pack.algorithmSignals.coverTextOptions.join(' / ')}`,
     `${st.spokenKeywordsLabel}: ${pack.algorithmSignals.spokenKeywords.join(' · ')}`,
     `${st.pinnedCommentLabel}: ${pack.algorithmSignals.pinnedComment}`,
-    `${st.postingTipLabel}: ${pack.algorithmSignals.postingTip[language]}`,
+    ...formatSeoBilingualLines(pack.algorithmSignals.postingTip, `${st.postingTipLabel}: `),
   ];
   return lines.join('\n').trim();
 }
@@ -85,7 +148,6 @@ interface TikTokSeoPackSectionProps {
   isGeneratingSeoPack: boolean;
   seoPackError: string | null;
   isOffline: boolean;
-  language: Language;
   copiedKey: string | null;
   t: Translations;
   onGenerateSeoPack: (options?: {
@@ -106,7 +168,6 @@ export function TikTokSeoPackSection({
   isGeneratingSeoPack,
   seoPackError,
   isOffline,
-  language,
   copiedKey,
   t,
   onGenerateSeoPack,
@@ -208,7 +269,7 @@ export function TikTokSeoPackSection({
                 onClick={() =>
                   onCopyText(
                     `seo_full_${seoPack.id}`,
-                    buildTikTokSeoFullCopyText(seoPack, productTitle, language, t)
+                    buildTikTokSeoFullCopyText(seoPack, productTitle, t)
                   )
                 }
                 className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
@@ -363,7 +424,7 @@ export function TikTokSeoPackSection({
 
       {/* Empty State */}
       {!isGeneratingSeoPack && !seoPack && !seoPackError && (
-        <div className="px-4 py-8 sm:px-6 border-t border-slate-100 dark:border-slate-800 text-center">
+        <div className="min-h-[50vh] sm:min-h-[55vh] flex items-center justify-center px-4 py-12 sm:px-6 border-t border-slate-100 dark:border-slate-800 text-center">
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
             {st.emptyTitle}
           </p>
@@ -374,21 +435,30 @@ export function TikTokSeoPackSection({
       {!isGeneratingSeoPack && seoPack && (
         <article
           data-testid="tiktok-seo-pack-blueprint"
-          lang={language === 'my' ? 'my' : 'en'}
           className="border-t border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/90"
         >
           {/* Winning Language & Strategy Rationale */}
           <div className="p-4 sm:p-5 space-y-1.5">
-            {seoPack.chosenLanguageLabel[language] && (
+            {(seoPack.chosenLanguageLabel.en || seoPack.chosenLanguageLabel.my) && (
               <p className="text-xs font-semibold text-teal-700 dark:text-teal-300 select-text">
-                {st.chosenLanguagePrefix}: {seoPack.chosenLanguageLabel[language]}
+                {st.chosenLanguagePrefix}:{' '}
+                {[
+                  seoPack.chosenLanguageLabel.en?.trim(),
+                  seoPack.chosenLanguageLabel.my?.trim(),
+                ]
+                  .filter(
+                    (part, idx, arr) =>
+                      Boolean(part) &&
+                      arr.findIndex((p) => p?.toLowerCase() === part?.toLowerCase()) === idx
+                  )
+                  .join(' · ')}
               </p>
             )}
-            {seoPack.strategyRationale[language] && (
-              <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed select-text">
-                {seoPack.strategyRationale[language]}
-              </p>
-            )}
+            <SeoBilingualText
+              value={seoPack.strategyRationale}
+              primaryClassName="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed select-text"
+              secondaryClassName="mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 leading-relaxed select-text"
+            />
           </div>
 
           {/* 01. Affiliate Yellow Basket Product Names */}
@@ -434,11 +504,7 @@ export function TikTokSeoPackSection({
                 })}
               </ol>
 
-              {seoPack.basketProductNamesMeaning?.[language] && (
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed select-text">
-                  {seoPack.basketProductNamesMeaning[language]}
-                </p>
-              )}
+              <SeoBilingualText value={seoPack.basketProductNamesMeaning} />
             </div>
           )}
 
@@ -485,11 +551,7 @@ export function TikTokSeoPackSection({
               })}
             </ol>
 
-            {seoPack.titlesMeaning[language] && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed select-text">
-                {seoPack.titlesMeaning[language]}
-              </p>
-            )}
+            <SeoBilingualText value={seoPack.titlesMeaning} />
           </div>
 
           {/* 02. Ready-to-Paste TikTok Caption */}
@@ -526,11 +588,7 @@ export function TikTokSeoPackSection({
               </p>
             </div>
 
-            {seoPack.captionMeaning[language] && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed select-text">
-                {seoPack.captionMeaning[language]}
-              </p>
-            )}
+            <SeoBilingualText value={seoPack.captionMeaning} />
           </div>
 
           {/* 03. 3-Tier Strategic Hashtags */}
@@ -722,14 +780,17 @@ export function TikTokSeoPackSection({
                 </div>
               )}
 
-              {seoPack.algorithmSignals.postingTip[language] && (
+              {(seoPack.algorithmSignals.postingTip.my?.trim() ||
+                seoPack.algorithmSignals.postingTip.en?.trim()) && (
                 <div className="pt-1 border-t border-slate-100 dark:border-slate-800/80">
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     {st.postingTipLabel}
                   </p>
-                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed select-text">
-                    {seoPack.algorithmSignals.postingTip[language]}
-                  </p>
+                  <SeoBilingualText
+                    value={seoPack.algorithmSignals.postingTip}
+                    primaryClassName="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed select-text"
+                    secondaryClassName="mt-1 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed select-text"
+                  />
                 </div>
               )}
             </div>

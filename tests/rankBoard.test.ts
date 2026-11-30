@@ -15,6 +15,7 @@ import {
   buildBackupPayload,
   compactRankBoardSnapshotForStorage,
   hydrateProductsFromStorage,
+  loadAllRankBoardSnapshots,
   loadRankBoardSnapshot,
   parseBackupFile,
   saveRankBoardSnapshot,
@@ -459,6 +460,22 @@ test('saveRankBoardSnapshot and loadRankBoardSnapshot persist across sessions, s
     assert.equal(fallbackLoaded?.products[0]?.id, 'p_7d');
     assert.equal(fallbackLoaded?.products[0]?.whatItIs.en, '');
     assert.ok((fallbackLoaded?.products[0]?.visualTags.length ?? 0) <= 2);
+    // Saving 7d under tight quota must NOT cause loadRankBoardSnapshot('last30Day') to return 7d
+    assert.equal(loadRankBoardSnapshot('last30Day'), null);
+
+    // Saving 30d under tight quota must preserve 7d in its per-range key and vice versa
+    saveRankBoardSnapshot(snap30d);
+    assert.equal(loadRankBoardSnapshot('last7Day')?.products[0]?.id, 'p_7d');
+    assert.equal(loadRankBoardSnapshot('last30Day')?.products[0]?.id, 'p_30d');
+    const both = loadAllRankBoardSnapshots();
+    assert.equal(both.last7Day?.products[0]?.id, 'p_7d');
+    assert.equal(both.last30Day?.products[0]?.id, 'p_30d');
+
+    // Syncing 7d again must still preserve 30d
+    saveRankBoardSnapshot({ ...snap7d, syncedAt: '2026-11-29T12:00:00.000Z' });
+    assert.equal(loadRankBoardSnapshot('last7Day')?.products[0]?.id, 'p_7d');
+    assert.equal(loadRankBoardSnapshot('last30Day')?.products[0]?.id, 'p_30d');
+    assert.equal(loadRankBoardSnapshot()?.dateRange, 'last7Day');
 
     // Backup & Restore operates strictly on Saved products (excludes rankBoardSnapshot and recentSearches)
     quotaLimitBytes = Number.POSITIVE_INFINITY;

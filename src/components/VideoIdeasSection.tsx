@@ -14,69 +14,161 @@ import {
 } from 'lucide-react';
 import type { Translations } from '../i18n';
 import type {
+  BilingualText,
   DeepVideoIdeaBlueprint,
-  Language,
   VideoProductionMode,
   VisualReferenceImageMode,
 } from '../types';
 import { VisualProductionSheetPanel } from './VisualProductionSheetPanel';
 
+function normalizeBilingualPair(val?: BilingualText | null): {
+  my: string;
+  en: string;
+  primary: string;
+  primaryLang: 'my' | 'en';
+  secondary: string;
+  secondaryLang: 'my' | 'en';
+} {
+  const my = typeof val?.my === 'string' ? val.my.trim() : '';
+  const enRaw = typeof val?.en === 'string' ? val.en.trim() : '';
+  const en = enRaw && enRaw.toLowerCase() !== my.toLowerCase() ? enRaw : '';
+
+  if (my) {
+    return {
+      my,
+      en,
+      primary: my,
+      primaryLang: 'my',
+      secondary: en,
+      secondaryLang: 'en',
+    };
+  }
+  return {
+    my: '',
+    en: enRaw,
+    primary: enRaw,
+    primaryLang: 'en',
+    secondary: '',
+    secondaryLang: 'en',
+  };
+}
+
+function formatBilingualCopyLines(
+  val?: BilingualText | null,
+  prefix = ''
+): string[] {
+  const pair = normalizeBilingualPair(val);
+  if (!pair.primary) return [];
+  const lines: string[] = [`${prefix}${pair.primary}`];
+  if (pair.secondary) {
+    lines.push(`${prefix ? '  ' : ''}EN: ${pair.secondary}`);
+  }
+  return lines;
+}
+
+function BilingualTextBlock({
+  value,
+  primaryClassName = 'text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap select-text',
+  secondaryClassName = 'mt-1.5 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 leading-relaxed whitespace-pre-wrap select-text',
+  quotePrimary = false,
+}: {
+  value?: BilingualText | null;
+  primaryClassName?: string;
+  secondaryClassName?: string;
+  quotePrimary?: boolean;
+}) {
+  const pair = normalizeBilingualPair(value);
+  if (!pair.primary) return null;
+  return (
+    <>
+      <p lang={pair.primaryLang} className={primaryClassName}>
+        {quotePrimary ? `“${pair.primary}”` : pair.primary}
+      </p>
+      {pair.secondary && (
+        <p lang={pair.secondaryLang} className={secondaryClassName}>
+          {quotePrimary ? `“${pair.secondary}”` : pair.secondary}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function buildDeepIdeaCopyText(
   idea: DeepVideoIdeaBlueprint,
   productTitle: string,
-  language: Language,
   t: Translations
 ): string {
   const vi = t.studio.videoIdeas;
   const bp = idea.blueprint;
   const modeTag =
     idea.productionMode === 'ai_production' ? vi.modeAiTag : vi.modeHumanTag;
+  const titlePair = normalizeBilingualPair(idea.title);
+  const angleText = idea.creativeAngle.my?.trim() || idea.creativeAngle.en?.trim() || '';
+  const audienceText =
+    idea.targetMyanmarAudience.my?.trim() || idea.targetMyanmarAudience.en?.trim() || '';
+  const formatText = idea.ugcFormat.en?.trim() || idea.ugcFormat.my?.trim() || '';
+  const hookTypeText =
+    bp.hookStrategy.hookType.en?.trim() || bp.hookStrategy.hookType.my?.trim() || '';
+
   const metaParts = [
     modeTag,
-    idea.creativeAngle[language],
-    idea.targetMyanmarAudience[language],
+    angleText,
+    audienceText,
     vi.frameworks[idea.framework],
     vi.awarenessLevels[idea.awarenessLevel],
-    idea.ugcFormat[language],
+    formatText,
     idea.recommendedDuration,
   ].filter((part) => Boolean(part && part.trim()));
 
+  const extraMy = bp.hookStrategy.extraHooks.my ?? [];
+  const extraEn = bp.hookStrategy.extraHooks.en ?? [];
+  const extraCount = Math.max(extraMy.length, extraEn.length);
+  const extraLines: string[] = [];
+  for (let i = 0; i < extraCount; i++) {
+    const myLine = extraMy[i]?.trim() || '';
+    const enLine = extraEn[i]?.trim() || '';
+    const primary = myLine || enLine;
+    if (!primary) continue;
+    extraLines.push(`${i + 1}. ${primary}`);
+    if (myLine && enLine && enLine.toLowerCase() !== myLine.toLowerCase()) {
+      extraLines.push(`   EN: ${enLine}`);
+    }
+  }
+
+  const scriptPair = normalizeBilingualPair(bp.fullSpokenScript);
+
   const lines: string[] = [
     `=== ${productTitle} ===`,
-    idea.title[language],
+    titlePair.primary,
+    ...(titlePair.secondary ? [titlePair.secondary] : []),
     ...(metaParts.length > 0 ? [metaParts.join(' · ')] : []),
     '',
     `[01 · ${vi.secConceptTitle}]`,
-    bp.conceptAndStrategy[language],
+    ...formatBilingualCopyLines(bp.conceptAndStrategy),
     '',
     `[02 · ${vi.secPsychologyTitle}]`,
-    bp.audiencePsychology[language],
+    ...formatBilingualCopyLines(bp.audiencePsychology),
     '',
     `[03 · ${vi.secHookTitle}]`,
-    ...(bp.hookStrategy.hookType[language] ? [`Style: ${bp.hookStrategy.hookType[language]}`] : []),
-    `- ${vi.visualShortLabel}: ${bp.hookStrategy.visualHook[language]}`,
-    `- ${vi.verbalHookLabel}: “${bp.hookStrategy.verbalHook[language]}”`,
-    `- ${vi.onScreenShortLabel}: ${bp.hookStrategy.textHook[language]}`,
-    ...(bp.hookStrategy.extraHooks[language].length > 0
-      ? [
-          '',
-          `${vi.extraHooksLabel}:`,
-          ...bp.hookStrategy.extraHooks[language].map((h, i) => `${i + 1}. ${h}`),
-        ]
-      : []),
+    ...(hookTypeText ? [`Style: ${hookTypeText}`] : []),
+    ...formatBilingualCopyLines(bp.hookStrategy.visualHook, `- ${vi.visualShortLabel}: `),
+    ...formatBilingualCopyLines(bp.hookStrategy.verbalHook, `- ${vi.verbalHookLabel}: `),
+    ...formatBilingualCopyLines(bp.hookStrategy.textHook, `- ${vi.onScreenShortLabel}: `),
+    ...(extraLines.length > 0 ? ['', `${vi.extraHooksLabel}:`, ...extraLines] : []),
     '',
     `[04 · ${vi.secFlowTitle}]`,
-    `- ${vi.bridgeSectionLabel}: ${bp.videoFlow.bridgeHold[language]}`,
-    `- ${vi.coreFlowLabel}: ${bp.videoFlow.bodyAndVisualProof[language]}`,
-    `- ${vi.objectionLabel}: ${bp.videoFlow.objectionHandling[language]}`,
-    `- ${vi.ctaShortLabel}: ${bp.videoFlow.closingCta[language]}`,
-    `- ${vi.muteTestLabel}: ${bp.videoFlow.muteTestNote[language]}`,
+    ...formatBilingualCopyLines(bp.videoFlow.bridgeHold, `- ${vi.bridgeSectionLabel}: `),
+    ...formatBilingualCopyLines(bp.videoFlow.bodyAndVisualProof, `- ${vi.coreFlowLabel}: `),
+    ...formatBilingualCopyLines(bp.videoFlow.objectionHandling, `- ${vi.objectionLabel}: `),
+    ...formatBilingualCopyLines(bp.videoFlow.closingCta, `- ${vi.ctaShortLabel}: `),
+    ...formatBilingualCopyLines(bp.videoFlow.muteTestNote, `- ${vi.muteTestLabel}: `),
     '',
     `[05 · ${vi.secScriptTitle}]`,
-    bp.fullSpokenScript[language],
+    scriptPair.primary,
+    ...(scriptPair.secondary ? ['', `EN Reference:`, scriptPair.secondary] : []),
     '',
     `[06 · ${vi.secProductionTitle}]`,
-    bp.productionAndTesting[language],
+    ...formatBilingualCopyLines(bp.productionAndTesting),
   ];
 
   return lines.join('\n').trim();
@@ -91,7 +183,6 @@ interface VideoIdeasSectionProps {
   isGeneratingVisualPrompts?: boolean;
   visualPromptsError?: string | null;
   isOffline: boolean;
-  language: Language;
   copiedKey: string | null;
   t: Translations;
   onAnalyzeProduct: (
@@ -119,7 +210,6 @@ export function VideoIdeasSection({
   isGeneratingVisualPrompts = false,
   visualPromptsError = null,
   isOffline,
-  language,
   copiedKey,
   t,
   onAnalyzeProduct,
@@ -201,14 +291,48 @@ export function VideoIdeasSection({
   const hasAnyIdea = Boolean(currentIdea || savedIdeas.length > 0);
   const vi = t.studio.videoIdeas;
 
+  const titlePair = activeIdea ? normalizeBilingualPair(activeIdea.title) : null;
+  const hookTypeBadge = activeIdea
+    ? activeIdea.blueprint.hookStrategy.hookType.en?.trim() ||
+      activeIdea.blueprint.hookStrategy.hookType.my?.trim() ||
+      ''
+    : '';
+  const extraHookRows = activeIdea
+    ? (() => {
+        const myHooks = activeIdea.blueprint.hookStrategy.extraHooks.my ?? [];
+        const enHooks = activeIdea.blueprint.hookStrategy.extraHooks.en ?? [];
+        const total = Math.max(myHooks.length, enHooks.length);
+        const rows: Array<{ primary: string; primaryLang: 'my' | 'en'; secondary: string }> = [];
+        for (let i = 0; i < total; i++) {
+          const myText = myHooks[i]?.trim() || '';
+          const enText = enHooks[i]?.trim() || '';
+          if (myText) {
+            rows.push({
+              primary: myText,
+              primaryLang: 'my',
+              secondary: enText && enText.toLowerCase() !== myText.toLowerCase() ? enText : '',
+            });
+          } else if (enText) {
+            rows.push({ primary: enText, primaryLang: 'en', secondary: '' });
+          }
+        }
+        return rows;
+      })()
+    : [];
+  const spokenScriptPair = activeIdea
+    ? normalizeBilingualPair(activeIdea.blueprint.fullSpokenScript)
+    : null;
+
   const metaParts = activeIdea
     ? [
         activeIdea.productionMode === 'ai_production' ? vi.modeAiTag : vi.modeHumanTag,
-        activeIdea.creativeAngle[language],
-        activeIdea.targetMyanmarAudience[language],
+        activeIdea.creativeAngle.my?.trim() || activeIdea.creativeAngle.en?.trim() || '',
+        activeIdea.targetMyanmarAudience.my?.trim() ||
+          activeIdea.targetMyanmarAudience.en?.trim() ||
+          '',
         vi.frameworks[activeIdea.framework],
         vi.awarenessLevels[activeIdea.awarenessLevel],
-        activeIdea.ugcFormat[language],
+        activeIdea.ugcFormat.en?.trim() || activeIdea.ugcFormat.my?.trim() || '',
         activeIdea.recommendedDuration,
       ].filter((part) => Boolean(part && part.trim()))
     : [];
@@ -254,7 +378,7 @@ export function VideoIdeasSection({
                 onClick={() =>
                   onCopyText(
                     `deep_idea_${activeIdea.id}`,
-                    buildDeepIdeaCopyText(activeIdea, productTitle, language, t)
+                    buildDeepIdeaCopyText(activeIdea, productTitle, t)
                   )
                 }
                 className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
@@ -436,7 +560,8 @@ export function VideoIdeasSection({
 
             {savedIdeas.map((saved, idx) => {
               const isSelected = activeIdea?.id === saved.id;
-              const label = saved.title[language]?.trim() || vi.ideaTabLabel(idx + 1);
+              const label =
+                saved.title.my?.trim() || saved.title.en?.trim() || vi.ideaTabLabel(idx + 1);
               return (
                 <div
                   key={saved.id}
@@ -517,7 +642,7 @@ export function VideoIdeasSection({
 
       {/* Empty State */}
       {!isAnalyzingProduct && !activeIdea && !analysisError && (
-        <div className="px-4 py-8 sm:px-6 border-t border-slate-100 dark:border-slate-800 text-center">
+        <div className="min-h-[50vh] sm:min-h-[55vh] flex items-center justify-center px-4 py-12 sm:px-6 border-t border-slate-100 dark:border-slate-800 text-center">
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
             {vi.emptyTitle}
           </p>
@@ -528,16 +653,30 @@ export function VideoIdeasSection({
       {!isAnalyzingProduct && activeIdea && (
         <article
           data-testid="deep-video-idea-blueprint"
-          lang={language === 'my' ? 'my' : 'en'}
           className="border-t border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/90"
         >
           {/* Idea Title & Inline Metadata Strip */}
           <div className="p-4 sm:p-5 space-y-1.5">
-            <h3 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 leading-snug select-text">
-              {activeIdea.title[language]}
-            </h3>
+            {titlePair && (
+              <>
+                <h3
+                  lang={titlePair.primaryLang}
+                  className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 leading-snug select-text"
+                >
+                  {titlePair.primary}
+                </h3>
+                {titlePair.secondary && (
+                  <p
+                    lang={titlePair.secondaryLang}
+                    className="text-xs text-slate-500 dark:text-slate-400 leading-snug select-text"
+                  >
+                    {titlePair.secondary}
+                  </p>
+                )}
+              </>
+            )}
             {metaParts.length > 0 && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed select-text">
+              <p lang="my" className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed select-text">
                 {metaParts.join(' · ')}
               </p>
             )}
@@ -549,9 +688,7 @@ export function VideoIdeasSection({
               <span className="font-mono-num text-teal-600 dark:text-teal-400 font-bold">01</span>
               <span>{vi.secConceptTitle}</span>
             </h4>
-            <p className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap select-text">
-              {activeIdea.blueprint.conceptAndStrategy[language]}
-            </p>
+            <BilingualTextBlock value={activeIdea.blueprint.conceptAndStrategy} />
           </div>
 
           {/* 02. Myanmar Buyer Psychology */}
@@ -560,9 +697,7 @@ export function VideoIdeasSection({
               <span className="font-mono-num text-teal-600 dark:text-teal-400 font-bold">02</span>
               <span>{vi.secPsychologyTitle}</span>
             </h4>
-            <p className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap select-text">
-              {activeIdea.blueprint.audiencePsychology[language]}
-            </p>
+            <BilingualTextBlock value={activeIdea.blueprint.audiencePsychology} />
           </div>
 
           {/* 03. 3-Layer Hook (0-3s) & Extra Hooks */}
@@ -572,9 +707,9 @@ export function VideoIdeasSection({
                 <span className="font-mono-num text-teal-600 dark:text-teal-400 font-bold">03</span>
                 <span>{vi.secHookTitle}</span>
               </h4>
-              {activeIdea.blueprint.hookStrategy.hookType[language] && (
+              {hookTypeBadge && (
                 <span className="text-[11px] font-medium text-teal-700 dark:text-teal-300 select-text">
-                  {activeIdea.blueprint.hookStrategy.hookType[language]}
+                  {hookTypeBadge}
                 </span>
               )}
             </div>
@@ -584,45 +719,64 @@ export function VideoIdeasSection({
                 <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   {vi.verbalHookLabel}
                 </p>
-                <p className="mt-0.5 font-medium text-slate-900 dark:text-slate-100 leading-relaxed select-text">
-                  “{activeIdea.blueprint.hookStrategy.verbalHook[language]}”
-                </p>
+                <BilingualTextBlock
+                  value={activeIdea.blueprint.hookStrategy.verbalHook}
+                  quotePrimary
+                  primaryClassName="mt-0.5 font-medium text-slate-900 dark:text-slate-100 leading-relaxed select-text"
+                  secondaryClassName="mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 leading-relaxed select-text"
+                />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800">
                 <div>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     {vi.visualShortLabel}
                   </p>
-                  <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-300 leading-relaxed select-text">
-                    {activeIdea.blueprint.hookStrategy.visualHook[language]}
-                  </p>
+                  <BilingualTextBlock
+                    value={activeIdea.blueprint.hookStrategy.visualHook}
+                    primaryClassName="mt-0.5 text-xs text-slate-700 dark:text-slate-300 leading-relaxed select-text"
+                    secondaryClassName="mt-1 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed select-text"
+                  />
                 </div>
                 <div>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     {vi.onScreenShortLabel}
                   </p>
-                  <p className="mt-0.5 text-xs font-medium text-slate-900 dark:text-slate-100 leading-relaxed select-text">
-                    {activeIdea.blueprint.hookStrategy.textHook[language]}
-                  </p>
+                  <BilingualTextBlock
+                    value={activeIdea.blueprint.hookStrategy.textHook}
+                    primaryClassName="mt-0.5 text-xs font-medium text-slate-900 dark:text-slate-100 leading-relaxed select-text"
+                    secondaryClassName="mt-1 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed select-text"
+                  />
                 </div>
               </div>
             </div>
 
-            {activeIdea.blueprint.hookStrategy.extraHooks[language].length > 0 && (
+            {extraHookRows.length > 0 && (
               <div className="space-y-1.5">
                 <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   {vi.extraHooksLabel}
                 </p>
                 <ol className="space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
-                  {activeIdea.blueprint.hookStrategy.extraHooks[language].map((hookLine, i) => (
+                  {extraHookRows.map((row, i) => (
                     <li
                       key={i}
                       className="flex items-start gap-2 rounded-md bg-slate-50/70 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-800/80 px-3 py-2"
                     >
-                      <span className="font-mono-num text-[11px] font-semibold text-teal-600 dark:text-teal-400 shrink-0">
+                      <span className="font-mono-num text-[11px] font-semibold text-teal-600 dark:text-teal-400 shrink-0 mt-0.5">
                         #{i + 1}
                       </span>
-                      <span className="leading-relaxed select-text">{hookLine}</span>
+                      <div className="min-w-0 space-y-0.5">
+                        <p lang={row.primaryLang} className="leading-relaxed select-text">
+                          {row.primary}
+                        </p>
+                        {row.secondary && (
+                          <p
+                            lang="en"
+                            className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed select-text"
+                          >
+                            {row.secondary}
+                          </p>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ol>
@@ -637,50 +791,48 @@ export function VideoIdeasSection({
               <span>{vi.secFlowTitle}</span>
             </h4>
 
-            <div className="space-y-2.5 text-xs sm:text-sm">
+            <div className="space-y-3 text-xs sm:text-sm">
               <div className="space-y-0.5">
                 <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   {vi.bridgeSectionLabel}
                 </p>
-                <p className="text-slate-800 dark:text-slate-200 leading-relaxed select-text">
-                  {activeIdea.blueprint.videoFlow.bridgeHold[language]}
-                </p>
+                <BilingualTextBlock value={activeIdea.blueprint.videoFlow.bridgeHold} />
               </div>
 
               <div className="space-y-0.5">
                 <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   {vi.coreFlowLabel}
                 </p>
-                <p className="text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap select-text">
-                  {activeIdea.blueprint.videoFlow.bodyAndVisualProof[language]}
-                </p>
+                <BilingualTextBlock value={activeIdea.blueprint.videoFlow.bodyAndVisualProof} />
               </div>
 
               <div className="space-y-0.5">
                 <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   {vi.objectionLabel}
                 </p>
-                <p className="text-slate-800 dark:text-slate-200 leading-relaxed select-text">
-                  {activeIdea.blueprint.videoFlow.objectionHandling[language]}
-                </p>
+                <BilingualTextBlock value={activeIdea.blueprint.videoFlow.objectionHandling} />
               </div>
 
               <div className="space-y-0.5">
                 <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   {vi.ctaShortLabel}
                 </p>
-                <p className="font-medium text-teal-700 dark:text-teal-300 leading-relaxed select-text">
-                  {activeIdea.blueprint.videoFlow.closingCta[language]}
-                </p>
+                <BilingualTextBlock
+                  value={activeIdea.blueprint.videoFlow.closingCta}
+                  primaryClassName="font-medium text-teal-700 dark:text-teal-300 leading-relaxed whitespace-pre-wrap select-text"
+                  secondaryClassName="mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 leading-relaxed whitespace-pre-wrap select-text"
+                />
               </div>
 
-              <div className="space-y-0.5 pt-1 border-t border-slate-100 dark:border-slate-800/80">
+              <div className="space-y-0.5 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
                 <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   {vi.muteTestLabel}
                 </p>
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed select-text">
-                  {activeIdea.blueprint.videoFlow.muteTestNote[language]}
-                </p>
+                <BilingualTextBlock
+                  value={activeIdea.blueprint.videoFlow.muteTestNote}
+                  primaryClassName="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-wrap select-text"
+                  secondaryClassName="mt-1 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed whitespace-pre-wrap select-text"
+                />
               </div>
             </div>
           </div>
@@ -697,7 +849,7 @@ export function VideoIdeasSection({
                 onClick={() =>
                   onCopyText(
                     `script_${activeIdea.id}`,
-                    activeIdea.blueprint.fullSpokenScript[language]
+                    spokenScriptPair?.primary ?? ''
                   )
                 }
                 className="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 inline-flex items-center gap-1 cursor-pointer"
@@ -713,14 +865,32 @@ export function VideoIdeasSection({
               </button>
             </div>
 
-            <div
-              data-testid="deep-idea-spoken-script"
-              className="rounded-lg bg-teal-50/40 dark:bg-teal-950/20 border border-teal-200/70 dark:border-teal-900/50 p-3.5 sm:p-4"
-            >
-              <p className="text-xs sm:text-sm text-slate-900 dark:text-slate-100 leading-relaxed whitespace-pre-wrap select-text">
-                {activeIdea.blueprint.fullSpokenScript[language]}
-              </p>
-            </div>
+            {spokenScriptPair && (
+              <>
+                <div
+                  data-testid="deep-idea-spoken-script"
+                  className="rounded-lg bg-teal-50/40 dark:bg-teal-950/20 border border-teal-200/70 dark:border-teal-900/50 p-3.5 sm:p-4"
+                >
+                  <p
+                    lang={spokenScriptPair.primaryLang}
+                    className="text-xs sm:text-sm text-slate-900 dark:text-slate-100 leading-relaxed whitespace-pre-wrap select-text"
+                  >
+                    {spokenScriptPair.primary}
+                  </p>
+                </div>
+
+                {spokenScriptPair.secondary && (
+                  <div className="rounded-lg bg-slate-50/80 dark:bg-slate-900/45 border border-slate-200/70 dark:border-slate-800 px-3.5 py-2.5">
+                    <p
+                      lang={spokenScriptPair.secondaryLang}
+                      className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-wrap select-text"
+                    >
+                      {spokenScriptPair.secondary}
+                    </p>
+                  </div>
+                )}
+              </>
+            )}
           </div>
 
           {/* 06. Shooting, Watch-outs & Iteration */}
@@ -729,9 +899,11 @@ export function VideoIdeasSection({
               <span className="font-mono-num text-teal-600 dark:text-teal-400 font-bold">06</span>
               <span>{vi.secProductionTitle}</span>
             </h4>
-            <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap select-text">
-              {activeIdea.blueprint.productionAndTesting[language]}
-            </p>
+            <BilingualTextBlock
+              value={activeIdea.blueprint.productionAndTesting}
+              primaryClassName="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap select-text"
+              secondaryClassName="mt-1.5 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 leading-relaxed whitespace-pre-wrap select-text"
+            />
           </div>
 
           {/* 07. AI Image & Video Prompt Generator (Part 2 · Lesson 11 Master Production Sheet) */}
@@ -742,7 +914,6 @@ export function VideoIdeasSection({
             isGeneratingVisualPrompts={isGeneratingVisualPrompts}
             visualPromptsError={visualPromptsError}
             isOffline={isOffline}
-            language={language}
             copiedKey={copiedKey}
             t={t}
             onGenerateVisualPrompts={onGenerateVisualPrompts}

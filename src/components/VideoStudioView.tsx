@@ -19,7 +19,6 @@ import type {
   DeepVideoIdeaBlueprint,
   KalodataLimitSettings,
   KalodataStatus,
-  Language,
   ProductEnrichOptions,
   ProductItem,
   ScoreGrade,
@@ -37,7 +36,6 @@ import {
 } from '../lib/searchScoreEngine.ts';
 import { AiChatPromptCard } from './AiChatPromptCard';
 import { BottomSheet } from './BottomSheet';
-import { LanguageSwitch } from './LanguageSwitch';
 import { ProductImageGallery } from './ProductImageGallery';
 import { ScoreRing } from './ScoreRing';
 import { TikTokSeoPackSection } from './TikTokSeoPackSection';
@@ -64,7 +62,6 @@ interface VideoStudioViewProps {
   visualPromptsError?: string | null;
   cameFromHistory: boolean;
   returnTab?: 'discover' | 'rank_board' | 'history';
-  language: Language;
   nowMs?: number;
   kalodataStatus: KalodataStatus;
   kalodataLimits: KalodataLimitSettings;
@@ -93,7 +90,6 @@ interface VideoStudioViewProps {
   onToggleSaveIdea?: (idea: DeepVideoIdeaBlueprint) => void;
   onDeleteSavedIdea?: (ideaId: string) => void;
   onOpenScoreDetails: (product: ProductItem) => void;
-  onToggleAiLanguage?: () => void;
   onNotifyToast?: (text: string, tone?: 'neutral' | 'error') => void;
 }
 
@@ -137,7 +133,6 @@ export function VideoStudioView({
   visualPromptsError = null,
   cameFromHistory,
   returnTab,
-  language,
   nowMs,
   kalodataStatus,
   kalodataLimits,
@@ -154,23 +149,8 @@ export function VideoStudioView({
   onToggleSaveIdea,
   onDeleteSavedIdea,
   onOpenScoreDetails,
-  onToggleAiLanguage,
   onNotifyToast,
 }: VideoStudioViewProps) {
-  const [localAiLanguage, setLocalAiLanguage] = useState<Language>(language);
-  const effectiveAiLanguage: Language = onToggleAiLanguage ? language : localAiLanguage;
-  const handleToggleAiLanguage = () => {
-    if (onToggleAiLanguage) {
-      onToggleAiLanguage();
-    } else {
-      setLocalAiLanguage((prev) => (prev === 'my' ? 'en' : 'my'));
-    }
-  };
-
-  useEffect(() => {
-    setLocalAiLanguage(language);
-  }, [language]);
-
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -474,19 +454,9 @@ export function VideoStudioView({
       <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-4 pb-5">
       {/* Product Summary Strip */}
       <div className="space-y-3 pb-4 border-b border-slate-200 dark:border-slate-800">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <span className={`font-semibold ${studioGradeClass}`}>
-              <span aria-hidden="true">{searchGradeSymbol(searchScore.grade)} </span>
-              {t.v2.searchScore.grades[searchScore.grade]}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>{product.categoryLabel.en || product.categoryLabel.my}</span>
-            <span aria-hidden="true">·</span>
-            <span className="select-text">{product.shopName}</span>
-          </div>
-
-          <div className="mt-1.5 flow-root">
+        <div className="min-w-0 space-y-2.5">
+          {/* Score Ring + Grade / Category / Shop Metadata Row */}
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => onOpenScoreDetails(productWithV2)}
@@ -494,24 +464,53 @@ export function VideoStudioView({
                 studioScore ?? '—'
               }/100) — ${t.score.tooltipBtn}`}
               aria-label={`${t.score.tooltipBtn}: ${studioScore ?? '—'}`}
-              className="float-left mr-2.5 mt-[2px] inline-flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:scale-[1.04] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+              className="shrink-0 inline-flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:scale-[1.04] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
             >
               <ScoreRing
                 score={studioScore}
                 grade={studioGrade}
-                size={48}
+                size={46}
                 strokeWidth={3.5}
-                className="w-[44px] h-[44px] sm:w-[50px] sm:h-[50px]"
+                className="w-[44px] h-[44px] sm:w-[48px] sm:h-[48px]"
               />
             </button>
 
-            <TranslatableProductName
-              as="h1"
-              text={product.thaiTitle}
-              product={product}
-              className="font-display text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 select-text leading-snug"
-            />
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                <span className={`font-semibold ${studioGradeClass}`}>
+                  <span aria-hidden="true">{searchGradeSymbol(searchScore.grade)} </span>
+                  {t.v2.searchScore.grades[searchScore.grade]}
+                </span>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                  ·
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onOpenScoreDetails(productWithV2)}
+                  className="text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-teal-700 dark:hover:text-teal-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded"
+                >
+                  {t.score.tooltipBtn}
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                <span>{product.categoryLabel.en || product.categoryLabel.my}</span>
+                {product.shopName && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="select-text truncate max-w-full">{product.shopName}</span>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
+
+          {/* Dedicated Full-Width Product Name */}
+          <TranslatableProductName
+            as="h1"
+            text={product.thaiTitle}
+            product={product}
+            className="font-display text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 select-text leading-snug"
+          />
         </div>
 
         <div className="min-w-0">
@@ -591,7 +590,7 @@ export function VideoStudioView({
         </div>
       </div>
 
-      {/* Sticky Studio Subpage Navigation Bar (3 Subpages + AI Output MY/EN Switch) */}
+      {/* Sticky Studio Subpage Navigation Bar (3 Subpages) */}
       <span ref={tabBarSentinelRef} aria-hidden="true" className="block h-0" />
       <div
         ref={tabBarRef}
@@ -667,13 +666,6 @@ export function VideoStudioView({
                 </button>
               );
             })}
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0 pl-1">
-            <span className="hidden md:inline text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              AI Reply
-            </span>
-            <LanguageSwitch language={effectiveAiLanguage} onToggle={handleToggleAiLanguage} />
           </div>
         </div>
       </div>
@@ -1265,7 +1257,6 @@ export function VideoStudioView({
           isGeneratingVisualPrompts={isGeneratingVisualPrompts}
           visualPromptsError={visualPromptsError}
           isOffline={isOffline}
-          language={effectiveAiLanguage}
           copiedKey={copiedKey}
           t={t}
           onAnalyzeProduct={onAnalyzeProduct}
@@ -1284,7 +1275,6 @@ export function VideoStudioView({
           isGeneratingSeoPack={isGeneratingSeoPack}
           seoPackError={seoPackError}
           isOffline={isOffline}
-          language={effectiveAiLanguage}
           copiedKey={copiedKey}
           t={t}
           onGenerateSeoPack={onGenerateSeoPack ?? (async () => {})}

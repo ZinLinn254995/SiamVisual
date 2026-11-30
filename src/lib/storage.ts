@@ -51,10 +51,14 @@ const RESULT_VIEW_KEY = 'siamvisual_result_view_v1';
 const RESULT_GRID_COLS_KEY = 'siamvisual_result_grid_cols_v1';
 const RESULT_LIST_ZOOM_KEY = 'siamvisual_result_list_zoom_v1';
 const RANK_BOARD_SNAPSHOT_KEY = 'siamvisual_rank_board_snapshot_v1';
+const RANK_BOARD_LATEST_RANGE_KEY = 'siamvisual_rank_board_latest_range_v1';
 const DISCOVER_RECENT_SEARCH_ID_KEY = 'siamvisual_discover_recent_id_v1';
+const RECENT_SEARCH_TOMBSTONES_KEY = 'siamvisual_recent_search_tombstones_v1';
 const PINCH_HINT_SEEN_KEY = 'siamvisual_pinch_hint_seen_v1';
 
 const MAX_RECENT_SEARCHES = 30;
+const RECENT_SEARCHES_IDB_NAME = 'siamvisual_recent_searches_db_v1';
+const RECENT_SEARCHES_IDB_STORE = 'search_history';
 
 const CATEGORY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -311,7 +315,12 @@ export function removeHistoryEntry(
   return next;
 }
 
-function isValidRecentSearchEntry(value: unknown): value is RecentSearchEntry {
+export interface RecentSearchTombstones {
+  clearedAt: string | null;
+  deletedIds: Record<string, string>;
+}
+
+export function isValidRecentSearchEntry(value: unknown): value is RecentSearchEntry {
   if (!value || typeof value !== 'object') return false;
   const obj = value as Record<string, unknown>;
   return (
@@ -321,6 +330,177 @@ function isValidRecentSearchEntry(value: unknown): value is RecentSearchEntry {
     Array.isArray(obj.cateIds) &&
     Array.isArray(obj.products)
   );
+}
+
+/**
+ * Strips heavy, deterministically recomputable V2 derived fields (validatedMetrics,
+ * commercialScoreV2, strategyIntelligenceV2, aiAnalysis, deepInsights) from products
+ * so a 100-product search entry shrinks from ~2-4MB down to ~50-80KB and never triggers
+ * mobile browser localStorage QuotaExceededError.
+ * On load, hydrateProductsFromStorage() recomputes all V2 fields & re-attaches saved caches.
+ */
+export function compactProductForStorage(p: ProductItem, ultraCompact = false): ProductItem {
+  return {
+    id: p.id,
+    thaiTitle: p.thaiTitle,
+    clearTitle: p.clearTitle,
+    whatItIs: ultraCompact ? { my: '', en: '' } : p.whatItIs,
+    whySilentWorks: ultraCompact ? { my: '', en: '' } : p.whySilentWorks,
+    category: p.category,
+    categoryLabel: p.categoryLabel,
+    ...(p.kalodataCategoryId ? { kalodataCategoryId: p.kalodataCategoryId } : {}),
+    shopName: p.shopName,
+    priceThb: p.priceThb,
+    commissionRate: p.commissionRate,
+    commissionThb: p.commissionThb,
+    visualTags: ultraCompact ? p.visualTags.slice(0, 2) : p.visualTags,
+    ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}),
+    ...(!ultraCompact && p.imageUrls && p.imageUrls.length > 0
+      ? { imageUrls: p.imageUrls.slice(0, 3) }
+      : {}),
+    ...(p.productUrl ? { productUrl: p.productUrl } : {}),
+    ...(p.kalodataMetrics ? { kalodataMetrics: p.kalodataMetrics } : {}),
+    ...(p.aiEnriched ? { aiEnriched: true } : {}),
+  };
+}
+
+export function compactRecentSearchEntryForStorage(
+  entry: RecentSearchEntry,
+  ultraCompact = false
+): RecentSearchEntry {
+  return {
+    ...entry,
+    products: entry.products.map((p) => compactProductForStorage(p, ultraCompact)),
+  };
+}
+
+function openRecentSearchesIdb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(RECENT_SEARCHES_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(RECENT_SEARCHES_IDB_STORE)) {
+          db.createObjectStore(RECENT_SEARCHES_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writeRecentSearchesIdbValue(key: string, value: unknown): Promise<void> {
+  const db = await openRecentSearchesIdb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(RECENT_SEARCHES_IDB_STORE, 'readwrite');
+      tx.objectStore(RECENT_SEARCHES_IDB_STORE).put(value, key);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
+async function readRecentSearchesIdbValue<T>(key: string): Promise<T | null> {
+  const db = await openRecentSearchesIdb();
+  if (!db) return null;
+  return new Promise<T | null>((resolve) => {
+    try {
+      const tx = db.transaction(RECENT_SEARCHES_IDB_STORE, 'readonly');
+      const req = tx.objectStore(RECENT_SEARCHES_IDB_STORE).get(key);
+      req.onsuccess = () => {
+        const val = req.result as T | undefined;
+        db.close();
+        resolve(val ?? null);
+      };
+      req.onerror = () => {
+        db.close();
+        resolve(null);
+      };
+    } catch {
+      db.close();
+      resolve(null);
+    }
+  });
+}
+
+export function loadRecentSearchTombstones(): RecentSearchTombstones {
+  try {
+    const raw = localStorage.getItem(RECENT_SEARCH_TOMBSTONES_KEY);
+    if (!raw) return { clearedAt: null, deletedIds: {} };
+    const parsed = JSON.parse(raw) as Partial<RecentSearchTombstones>;
+    return {
+      clearedAt: typeof parsed?.clearedAt === 'string' ? parsed.clearedAt : null,
+      deletedIds:
+        parsed?.deletedIds && typeof parsed.deletedIds === 'object' && !Array.isArray(parsed.deletedIds)
+          ? (parsed.deletedIds as Record<string, string>)
+          : {},
+    };
+  } catch {
+    return { clearedAt: null, deletedIds: {} };
+  }
+}
+
+function persistRecentSearchTombstones(tombstones: RecentSearchTombstones): void {
+  try {
+    localStorage.setItem(RECENT_SEARCH_TOMBSTONES_KEY, JSON.stringify(tombstones));
+  } catch {
+    // ignore
+  }
+  void writeRecentSearchesIdbValue('tombstones', tombstones);
+}
+
+export function isRecentSearchTombstoned(
+  entry: RecentSearchEntry,
+  tombstones?: RecentSearchTombstones
+): boolean {
+  if (!tombstones) return false;
+  if (tombstones.deletedIds[entry.id]) return true;
+  if (tombstones.clearedAt) {
+    const clearedMs = Date.parse(tombstones.clearedAt);
+    const searchedMs = Date.parse(entry.searchedAt);
+    if (Number.isFinite(clearedMs) && Number.isFinite(searchedMs) && searchedMs <= clearedMs) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function mergeRecentSearchLists(
+  primary: RecentSearchEntry[],
+  secondary: RecentSearchEntry[],
+  tombstones?: RecentSearchTombstones
+): RecentSearchEntry[] {
+  const map = new Map<string, RecentSearchEntry>();
+  for (const item of primary) {
+    if (!isValidRecentSearchEntry(item)) continue;
+    if (isRecentSearchTombstoned(item, tombstones)) continue;
+    map.set(item.id, compactRecentSearchEntryForStorage(item, false));
+  }
+  for (const item of secondary) {
+    if (!isValidRecentSearchEntry(item)) continue;
+    if (isRecentSearchTombstoned(item, tombstones)) continue;
+    if (!map.has(item.id)) {
+      map.set(item.id, compactRecentSearchEntryForStorage(item, false));
+    }
+  }
+  return Array.from(map.values())
+    .sort((a, b) => Date.parse(b.searchedAt) - Date.parse(a.searchedAt))
+    .slice(0, MAX_RECENT_SEARCHES);
 }
 
 export function loadRecentSearches(): RecentSearchEntry[] {
@@ -335,22 +515,72 @@ export function loadRecentSearches(): RecentSearchEntry[] {
   }
 }
 
+export async function loadRecentSearchesFromIdb(): Promise<{
+  entries: RecentSearchEntry[];
+  discoverRecentId: string | null;
+  tombstones: RecentSearchTombstones;
+}> {
+  const [rawEntries, rawDiscoverId, rawTombstones] = await Promise.all([
+    readRecentSearchesIdbValue<unknown>('entries'),
+    readRecentSearchesIdbValue<unknown>('discoverRecentId'),
+    readRecentSearchesIdbValue<Partial<RecentSearchTombstones>>('tombstones'),
+  ]);
+  const entries = Array.isArray(rawEntries)
+    ? rawEntries.filter(isValidRecentSearchEntry).slice(0, MAX_RECENT_SEARCHES)
+    : [];
+  const discoverRecentId =
+    typeof rawDiscoverId === 'string' && rawDiscoverId.trim().length > 0
+      ? rawDiscoverId.trim()
+      : null;
+  const tombstones: RecentSearchTombstones = {
+    clearedAt: typeof rawTombstones?.clearedAt === 'string' ? rawTombstones.clearedAt : null,
+    deletedIds:
+      rawTombstones?.deletedIds &&
+      typeof rawTombstones.deletedIds === 'object' &&
+      !Array.isArray(rawTombstones.deletedIds)
+        ? (rawTombstones.deletedIds as Record<string, string>)
+        : {},
+  };
+  return { entries, discoverRecentId, tombstones };
+}
+
 export function persistRecentSearches(entries: RecentSearchEntry[]): void {
-  const trimmed = entries.slice(0, MAX_RECENT_SEARCHES);
-  // Quota-safe persistence: if storage is tight, prune oldest entries automatically
-  for (let count = trimmed.length; count >= 1; count -= 1) {
+  const compacted = entries
+    .slice(0, MAX_RECENT_SEARCHES)
+    .map((entry) => compactRecentSearchEntryForStorage(entry, false));
+
+  // Always mirror full compacted history asynchronously to high-quota IndexedDB
+  void writeRecentSearchesIdbValue('entries', compacted);
+
+  if (compacted.length === 0) {
     try {
-      localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(trimmed.slice(0, count)));
+      localStorage.removeItem(RECENT_SEARCHES_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    return;
+  }
+
+  // Quota-safe localStorage persistence: try compacted first, then prune oldest, then ultra-compact latest
+  for (let count = compacted.length; count >= 1; count -= 1) {
+    try {
+      localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(compacted.slice(0, count)));
       return;
     } catch {
       // Retry with fewer entries
     }
   }
-  if (trimmed.length === 0) {
+
+  // Final fallback for tightly constrained localStorage: ultra-compact the newest entries
+  const ultra = entries
+    .slice(0, Math.min(entries.length, 5))
+    .map((entry) => compactRecentSearchEntryForStorage(entry, true));
+  for (let count = ultra.length; count >= 1; count -= 1) {
     try {
-      localStorage.removeItem(RECENT_SEARCHES_KEY);
+      localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(ultra.slice(0, count)));
+      return;
     } catch {
-      // Ignore storage errors
+      // Retry with fewer entries
     }
   }
 }
@@ -359,8 +589,9 @@ export function upsertRecentSearch(
   current: RecentSearchEntry[],
   nextEntry: RecentSearchEntry
 ): RecentSearchEntry[] {
-  const filtered = current.filter((item) => item.id !== nextEntry.id);
-  const next = [nextEntry, ...filtered].slice(0, MAX_RECENT_SEARCHES);
+  const compactEntry = compactRecentSearchEntryForStorage(nextEntry, false);
+  const filtered = current.filter((item) => item.id !== compactEntry.id);
+  const next = [compactEntry, ...filtered].slice(0, MAX_RECENT_SEARCHES);
   persistRecentSearches(next);
   return next;
 }
@@ -369,12 +600,19 @@ export function removeRecentSearch(
   current: RecentSearchEntry[],
   searchId: string
 ): RecentSearchEntry[] {
+  const tombstones = loadRecentSearchTombstones();
+  tombstones.deletedIds[searchId] = new Date().toISOString();
+  persistRecentSearchTombstones(tombstones);
   const next = current.filter((item) => item.id !== searchId);
   persistRecentSearches(next);
   return next;
 }
 
 export function clearAllRecentSearches(): RecentSearchEntry[] {
+  persistRecentSearchTombstones({
+    clearedAt: new Date().toISOString(),
+    deletedIds: {},
+  });
   persistRecentSearches([]);
   saveDiscoverRecentSearchId(null);
   return [];
@@ -392,6 +630,7 @@ export function loadDiscoverRecentSearchId(): string | null {
 }
 
 export function saveDiscoverRecentSearchId(searchId: string | null): void {
+  void writeRecentSearchesIdbValue('discoverRecentId', searchId);
   try {
     if (!searchId) {
       localStorage.removeItem(DISCOVER_RECENT_SEARCH_ID_KEY);
@@ -1444,33 +1683,9 @@ export function compactRankBoardSnapshotForStorage(
   snapshot: RankBoardSnapshot,
   ultraCompact = false
 ): RankBoardSnapshot {
-  const compactProducts: ProductItem[] = snapshot.products.map((p) => {
-    const base: ProductItem = {
-      id: p.id,
-      thaiTitle: p.thaiTitle,
-      clearTitle: p.clearTitle,
-      whatItIs: ultraCompact ? { my: '', en: '' } : p.whatItIs,
-      whySilentWorks: ultraCompact ? { my: '', en: '' } : p.whySilentWorks,
-      category: p.category,
-      categoryLabel: p.categoryLabel,
-      ...(p.kalodataCategoryId ? { kalodataCategoryId: p.kalodataCategoryId } : {}),
-      shopName: p.shopName,
-      priceThb: p.priceThb,
-      commissionRate: p.commissionRate,
-      commissionThb: p.commissionThb,
-      visualTags: ultraCompact ? p.visualTags.slice(0, 2) : p.visualTags,
-      ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}),
-      ...(!ultraCompact && p.imageUrls && p.imageUrls.length > 0 ? { imageUrls: p.imageUrls.slice(0, 3) } : {}),
-      ...(p.productUrl ? { productUrl: p.productUrl } : {}),
-      ...(p.kalodataMetrics ? { kalodataMetrics: p.kalodataMetrics } : {}),
-      ...(p.aiEnriched ? { aiEnriched: true } : {}),
-    };
-    return base;
-  });
-
   return {
     ...snapshot,
-    products: compactProducts,
+    products: snapshot.products.map((p) => compactProductForStorage(p, ultraCompact)),
   };
 }
 
@@ -1493,18 +1708,28 @@ function openRankBoardIdb(): Promise<IDBDatabase | null> {
   });
 }
 
-async function writeRankBoardIdb(key: string, snapshot: RankBoardSnapshot): Promise<void> {
+async function writeRankBoardIdbEntries(
+  entries: Array<{ key: string; snapshot: RankBoardSnapshot }>
+): Promise<void> {
+  if (entries.length === 0) return;
   const db = await openRankBoardIdb();
   if (!db) return;
   await new Promise<void>((resolve) => {
     try {
       const tx = db.transaction(RANK_BOARD_IDB_STORE, 'readwrite');
-      tx.objectStore(RANK_BOARD_IDB_STORE).put(snapshot, key);
+      const store = tx.objectStore(RANK_BOARD_IDB_STORE);
+      for (const entry of entries) {
+        store.put(entry.snapshot, entry.key);
+      }
       tx.oncomplete = () => {
         db.close();
         resolve();
       };
       tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+      tx.onabort = () => {
         db.close();
         resolve();
       };
@@ -1542,25 +1767,85 @@ function getRankBoardRangeKey(dateRange: 'last7Day' | 'last30Day'): string {
   return `${RANK_BOARD_SNAPSHOT_KEY}_${dateRange}`;
 }
 
+function parseStoredRankBoardSnapshot(raw: string | null): RankBoardSnapshot | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isValidRankBoardSnapshot(parsed)) return null;
+    const normalizedRange: 'last7Day' | 'last30Day' =
+      parsed.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
+    return parsed.dateRange === normalizedRange
+      ? parsed
+      : { ...parsed, dateRange: normalizedRange };
+  } catch {
+    return null;
+  }
+}
+
+function pickNewerRankBoardSnapshot(
+  a: RankBoardSnapshot | null,
+  b: RankBoardSnapshot | null
+): RankBoardSnapshot | null {
+  if (a && b) {
+    const msA = Date.parse(a.syncedAt);
+    const msB = Date.parse(b.syncedAt);
+    if (Number.isFinite(msA) && Number.isFinite(msB)) {
+      return msA >= msB ? a : b;
+    }
+    return a;
+  }
+  return a ?? b ?? null;
+}
+
 export function loadRankBoardSnapshot(
   preferredRange?: 'last7Day' | 'last30Day'
 ): RankBoardSnapshot | null {
   try {
     if (preferredRange) {
-      const rangeRaw = localStorage.getItem(getRankBoardRangeKey(preferredRange));
-      if (rangeRaw) {
-        const parsed: unknown = JSON.parse(rangeRaw);
-        if (isValidRankBoardSnapshot(parsed)) return parsed;
+      const rangeSnap = parseStoredRankBoardSnapshot(
+        localStorage.getItem(getRankBoardRangeKey(preferredRange))
+      );
+      if (rangeSnap && rangeSnap.dateRange === preferredRange) {
+        return rangeSnap;
+      }
+      const legacy = parseStoredRankBoardSnapshot(localStorage.getItem(RANK_BOARD_SNAPSHOT_KEY));
+      if (legacy && legacy.dateRange === preferredRange) {
+        return legacy;
+      }
+      return null;
+    }
+
+    const latestRangeRaw = localStorage.getItem(RANK_BOARD_LATEST_RANGE_KEY);
+    if (latestRangeRaw === 'last7Day' || latestRangeRaw === 'last30Day') {
+      const pointerSnap = parseStoredRankBoardSnapshot(
+        localStorage.getItem(getRankBoardRangeKey(latestRangeRaw))
+      );
+      if (pointerSnap && pointerSnap.dateRange === latestRangeRaw) {
+        return pointerSnap;
       }
     }
-    const raw = localStorage.getItem(RANK_BOARD_SNAPSHOT_KEY);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (!isValidRankBoardSnapshot(parsed)) return null;
-    return parsed;
+
+    const legacy = parseStoredRankBoardSnapshot(localStorage.getItem(RANK_BOARD_SNAPSHOT_KEY));
+    const snap7d = parseStoredRankBoardSnapshot(
+      localStorage.getItem(getRankBoardRangeKey('last7Day'))
+    );
+    const snap30d = parseStoredRankBoardSnapshot(
+      localStorage.getItem(getRankBoardRangeKey('last30Day'))
+    );
+    return pickNewerRankBoardSnapshot(legacy, pickNewerRankBoardSnapshot(snap7d, snap30d));
   } catch {
     return null;
   }
+}
+
+export function loadAllRankBoardSnapshots(): {
+  last7Day: RankBoardSnapshot | null;
+  last30Day: RankBoardSnapshot | null;
+} {
+  return {
+    last7Day: loadRankBoardSnapshot('last7Day'),
+    last30Day: loadRankBoardSnapshot('last30Day'),
+  };
 }
 
 export async function loadRankBoardSnapshotFromIdb(
@@ -1568,47 +1853,103 @@ export async function loadRankBoardSnapshotFromIdb(
 ): Promise<RankBoardSnapshot | null> {
   if (preferredRange) {
     const byRange = await readRankBoardIdb(preferredRange);
-    if (byRange) return byRange;
+    if (byRange && byRange.dateRange === preferredRange) return byRange;
+    const latest = await readRankBoardIdb('latest');
+    if (latest && latest.dateRange === preferredRange) return latest;
+    return null;
   }
-  return readRankBoardIdb('latest');
+  const latest = await readRankBoardIdb('latest');
+  if (latest) return latest;
+  const [r7, r30] = await Promise.all([
+    readRankBoardIdb('last7Day'),
+    readRankBoardIdb('last30Day'),
+  ]);
+  return pickNewerRankBoardSnapshot(r7, r30);
+}
+
+export async function loadAllRankBoardSnapshotsFromIdb(): Promise<{
+  last7Day: RankBoardSnapshot | null;
+  last30Day: RankBoardSnapshot | null;
+  latest: RankBoardSnapshot | null;
+}> {
+  const [raw7d, raw30d, latest] = await Promise.all([
+    readRankBoardIdb('last7Day'),
+    readRankBoardIdb('last30Day'),
+    readRankBoardIdb('latest'),
+  ]);
+  let last7Day = raw7d && raw7d.dateRange === 'last7Day' ? raw7d : null;
+  let last30Day = raw30d && raw30d.dateRange === 'last30Day' ? raw30d : null;
+  if (!last7Day && latest && latest.dateRange === 'last7Day') {
+    last7Day = latest;
+  }
+  if (!last30Day && latest && latest.dateRange === 'last30Day') {
+    last30Day = latest;
+  }
+  return { last7Day, last30Day, latest };
 }
 
 export function saveRankBoardSnapshot(snapshot: RankBoardSnapshot): void {
-  const compact = compactRankBoardSnapshotForStorage(snapshot, false);
+  const normalizedRange: 'last7Day' | 'last30Day' =
+    snapshot.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
+  const normalizedSnapshot: RankBoardSnapshot =
+    snapshot.dateRange === normalizedRange
+      ? snapshot
+      : { ...snapshot, dateRange: normalizedRange };
+  const compact = compactRankBoardSnapshotForStorage(normalizedSnapshot, false);
   const serialized = JSON.stringify(compact);
-  const rangeKey = getRankBoardRangeKey(compact.dateRange);
+  const rangeKey = getRankBoardRangeKey(normalizedRange);
 
-  let savedToLocal = false;
+  // Migrate legacy single-key blob if it holds the opposite timeframe, then remove legacy key
+  // to avoid wasting ~170KB of mobile browser localStorage quota on a duplicate third copy.
   try {
-    localStorage.setItem(RANK_BOARD_SNAPSHOT_KEY, serialized);
-    savedToLocal = true;
+    const legacyRaw = localStorage.getItem(RANK_BOARD_SNAPSHOT_KEY);
+    if (legacyRaw) {
+      const legacy = parseStoredRankBoardSnapshot(legacyRaw);
+      if (legacy && legacy.dateRange !== normalizedRange) {
+        const oppositeKey = getRankBoardRangeKey(legacy.dateRange);
+        if (!localStorage.getItem(oppositeKey)) {
+          try {
+            localStorage.setItem(oppositeKey, legacyRaw);
+          } catch {
+            // ignore if opposite migration fails quota; IDB & server still retain it
+          }
+        }
+      }
+      localStorage.removeItem(RANK_BOARD_SNAPSHOT_KEY);
+    }
+  } catch {
+    // ignore migration cleanup errors
+  }
+
+  try {
+    localStorage.setItem(rangeKey, serialized);
   } catch {
     // Fallback 1: ultra-compact payload if localStorage is tightly constrained
     try {
-      const ultra = compactRankBoardSnapshotForStorage(snapshot, true);
-      localStorage.setItem(RANK_BOARD_SNAPSHOT_KEY, JSON.stringify(ultra));
-      savedToLocal = true;
+      const ultra = compactRankBoardSnapshotForStorage(normalizedSnapshot, true);
+      localStorage.setItem(rangeKey, JSON.stringify(ultra));
     } catch {
-      // Fallback 2: IndexedDB mirror below still persists full snapshot
+      // Fallback 2: IndexedDB mirror below still persists full snapshot for both ranges
     }
   }
 
-  if (savedToLocal) {
-    try {
-      localStorage.setItem(rangeKey, serialized);
-    } catch {
-      // Optional per-range mirror; latest key is already safely saved
-    }
+  try {
+    localStorage.setItem(RANK_BOARD_LATEST_RANGE_KEY, normalizedRange);
+  } catch {
+    // ignore pointer write errors
   }
 
-  // Always mirror asynchronously to IndexedDB (high-quota durable browser storage)
-  void writeRankBoardIdb('latest', compact);
-  void writeRankBoardIdb(compact.dateRange, compact);
+  // Always mirror asynchronously to IndexedDB (high-quota durable browser storage) in one atomic tx
+  void writeRankBoardIdbEntries([
+    { key: normalizedRange, snapshot: compact },
+    { key: 'latest', snapshot: compact },
+  ]);
 }
 
 export function clearRankBoardSnapshot(): void {
   try {
     localStorage.removeItem(RANK_BOARD_SNAPSHOT_KEY);
+    localStorage.removeItem(RANK_BOARD_LATEST_RANGE_KEY);
     localStorage.removeItem(getRankBoardRangeKey('last7Day'));
     localStorage.removeItem(getRankBoardRangeKey('last30Day'));
   } catch {

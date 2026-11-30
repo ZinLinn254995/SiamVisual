@@ -53,25 +53,31 @@ import {
 import { evaluateProductStrategiesV2 } from './lib/strategyEngineV2';
 import {
   clearAllRecentSearches,
+  compactRankBoardSnapshotForStorage,
+  compactRecentSearchEntryForStorage,
   exportHistoryBackup,
   getIdeaPlansForProduct,
   hydrateProductFromStorage,
   hydrateProductsFromStorage,
+  loadAllRankBoardSnapshots,
+  loadAllRankBoardSnapshotsFromIdb,
   loadCachedCategories,
   loadDeepInsightsCache,
   loadDiscoverRecentSearchId,
   loadIdeaPlansCache,
   loadKalodataLimits,
-  loadLanguagePreference,
   loadPinchHintSeen,
   loadProductAnalysisCache,
   loadRankBoardSnapshot,
   loadRankBoardSnapshotFromIdb,
   loadRecentSearches,
+  loadRecentSearchesFromIdb,
+  loadRecentSearchTombstones,
   loadResultGridCols,
   loadSavedHistory,
   loadThemePreference,
   mergeKalodataMetrics,
+  mergeRecentSearchLists,
   mergeRestoredHistory,
   mergeValidatedMetricsSnapshots,
   parseBackupFile,
@@ -79,6 +85,7 @@ import {
   persistIdeaPlansCache,
   persistProductAnalysisCache,
   persistRecentSearches,
+  type RecentSearchTombstones,
   removeHistoryEntry,
   removeRecentSearch,
   resolveDiscoverRecentEntry,
@@ -87,7 +94,6 @@ import {
   saveDiscoverRecentSearchId,
   saveIdeaPlanForProduct,
   saveKalodataLimits,
-  saveLanguagePreference,
   savePinchHintSeen,
   saveProductAnalysisForProduct,
   saveRankBoardSnapshot,
@@ -237,7 +243,6 @@ async function parseApiStreamOrJson<T>(
 
 export default function App() {
   const uiLanguage: Language = 'en';
-  const [aiOutputLanguage, setAiOutputLanguage] = useState<Language>(() => loadLanguagePreference());
   const [theme, setTheme] = useState<Theme>(() => loadThemePreference());
   const [activeTab, setActiveTab] = useState<ActiveTab>('discover');
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -356,6 +361,17 @@ export default function App() {
   );
   const [scoreDialogProduct, setScoreDialogProduct] = useState<ProductItem | null>(null);
 
+  const hasSearchedRef = useRef(hasSearched);
+  hasSearchedRef.current = hasSearched;
+  const isSearchingRef = useRef(isSearching);
+  isSearchingRef.current = isSearching;
+  const productsCountRef = useRef(products.length);
+  productsCountRef.current = products.length;
+  const recentSearchesRef = useRef(recentSearches);
+  recentSearchesRef.current = recentSearches;
+  const discoverRecentIdRef = useRef(discoverRecentId);
+  discoverRecentIdRef.current = discoverRecentId;
+
   // Studio state
   const [selectedProduct, setSelectedProduct] = useState<ProductItem | null>(null);
   const selectedProductIdRef = useRef<string | null>(null);
@@ -407,33 +423,64 @@ export default function App() {
     });
   }
 
-  // Executive Thailand TikTok Shop Product Rank Board state (restored locally at 0 cr, synced manually)
-  const [rankBoardSnapshot, setRankBoardSnapshot] = useState<RankBoardSnapshot | null>(() => {
-    const stored = loadRankBoardSnapshot();
-    if (!stored) return null;
+  // Executive Thailand TikTok Shop Product Rank Board state (holds 7d & 30d simultaneously at 0 cr)
+  const [rankBoardSnapshots, setRankBoardSnapshots] = useState<{
+    last7Day: RankBoardSnapshot | null;
+    last30Day: RankBoardSnapshot | null;
+  }>(() => {
+    const stored = loadAllRankBoardSnapshots();
     return {
-      ...stored,
-      products: hydrateProductsFromStorage(stored.products, { nowMs: evaluationNowMs }),
+      last7Day: stored.last7Day
+        ? {
+            ...stored.last7Day,
+            products: hydrateProductsFromStorage(stored.last7Day.products, {
+              nowMs: evaluationNowMs,
+            }),
+          }
+        : null,
+      last30Day: stored.last30Day
+        ? {
+            ...stored.last30Day,
+            products: hydrateProductsFromStorage(stored.last30Day.products, {
+              nowMs: evaluationNowMs,
+            }),
+          }
+        : null,
     };
   });
-  const [rankBoardDateRange, setRankBoardDateRange] = useState<SearchDateRange>(
-    () => rankBoardSnapshot?.dateRange ?? 'last7Day'
-  );
+  const rankBoardSnapshotsRef = useRef(rankBoardSnapshots);
+  rankBoardSnapshotsRef.current = rankBoardSnapshots;
+
+  const [rankBoardDateRange, setRankBoardDateRange] = useState<SearchDateRange>(() => {
+    const latest = loadRankBoardSnapshot();
+    if (latest?.dateRange === 'last30Day' || latest?.dateRange === 'last7Day') {
+      return latest.dateRange;
+    }
+    if (rankBoardSnapshots.last30Day && !rankBoardSnapshots.last7Day) {
+      return 'last30Day';
+    }
+    return 'last7Day';
+  });
   const rankBoardDateRangeRef = useRef<SearchDateRange>(rankBoardDateRange);
   rankBoardDateRangeRef.current = rankBoardDateRange;
   const userSwitchedRankBoardRangeRef = useRef(false);
-  const [rankBoardCachedRanges, setRankBoardCachedRanges] = useState<{
+  const [rankBoardRemoteRanges, setRankBoardRemoteRanges] = useState<{
     last7Day: boolean;
     last30Day: boolean;
-  }>(() => ({
-    last7Day: loadRankBoardSnapshot('last7Day')?.dateRange === 'last7Day',
-    last30Day: loadRankBoardSnapshot('last30Day')?.dateRange === 'last30Day',
-  }));
+  }>({ last7Day: false, last30Day: false });
+  const rankBoardSnapshot = rankBoardSnapshots[rankBoardDateRange] ?? null;
+  const rankBoardCachedRanges = useMemo(
+    () => ({
+      last7Day: Boolean(rankBoardSnapshots.last7Day) || rankBoardRemoteRanges.last7Day,
+      last30Day: Boolean(rankBoardSnapshots.last30Day) || rankBoardRemoteRanges.last30Day,
+    }),
+    [rankBoardSnapshots, rankBoardRemoteRanges]
+  );
   const [isSyncingRankBoard, setIsSyncingRankBoard] = useState(false);
   const [rankBoardError, setRankBoardError] = useState<string | null>(null);
 
-  // Resilient 3-layer restore on startup (0 cr): if localStorage was empty or older,
-  // hydrate from IndexedDB or the server's persisted Rank Board disk cache.
+  // Resilient 3-layer restore on startup (0 cr): restores BOTH 7d & 30d snapshots across
+  // localStorage, IndexedDB, and the server's persisted Rank Board disk cache without overwriting either.
   useEffect(() => {
     let cancelled = false;
     const parseSyncedTime = (snap: RankBoardSnapshot | null | undefined): number => {
@@ -442,76 +489,251 @@ export default function App() {
       return Number.isFinite(ms) ? ms : 0;
     };
 
-    const applyIfNewer = (candidate: RankBoardSnapshot | null | undefined) => {
-      if (cancelled || !candidate || !Array.isArray(candidate.products)) return;
-      setRankBoardCachedRanges((prev) => ({
-        ...prev,
-        [candidate.dateRange]: true,
-      }));
-      if (
-        userSwitchedRankBoardRangeRef.current &&
-        candidate.dateRange !== rankBoardDateRangeRef.current
-      ) {
-        return;
-      }
-      setRankBoardSnapshot((prev) => {
-        if (
-          prev &&
-          prev.dateRange === candidate.dateRange &&
-          parseSyncedTime(prev) >= parseSyncedTime(candidate)
-        ) {
-          return prev;
+    const mergeCandidatesIntoState = (
+      candidates: Array<RankBoardSnapshot | null | undefined>,
+      preferredRange?: SearchDateRange | null
+    ) => {
+      if (cancelled) return;
+      const valid = candidates.filter(
+        (c): c is RankBoardSnapshot => Boolean(c && Array.isArray(c.products))
+      );
+      if (valid.length === 0) return;
+
+      const nowMs = Date.now();
+      const updatedSnapshots: RankBoardSnapshot[] = [];
+
+      setRankBoardSnapshots((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const candidate of valid) {
+          const range: SearchDateRange =
+            candidate.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
+          const existing = next[range];
+          if (existing && parseSyncedTime(existing) >= parseSyncedTime(candidate)) {
+            continue;
+          }
+          const hydrated: RankBoardSnapshot = {
+            ...candidate,
+            dateRange: range,
+            products: hydrateProductsFromStorage(candidate.products, { nowMs }),
+          };
+          next[range] = hydrated;
+          updatedSnapshots.push(hydrated);
+          changed = true;
         }
-        if (prev && !userSwitchedRankBoardRangeRef.current && parseSyncedTime(prev) >= parseSyncedTime(candidate)) {
-          return prev;
-        }
-        const nowMs = Date.now();
-        const hydrated: RankBoardSnapshot = {
-          ...candidate,
-          products: hydrateProductsFromStorage(candidate.products, { nowMs }),
-        };
-        saveRankBoardSnapshot(hydrated);
-        if (!userSwitchedRankBoardRangeRef.current) {
-          rankBoardDateRangeRef.current = hydrated.dateRange;
-          setRankBoardDateRange(hydrated.dateRange);
-        }
-        return hydrated;
+        return changed ? next : prev;
       });
+
+      if (updatedSnapshots.length > 0) {
+        // Persist oldest first and preferred/newest last so the latest-range pointer tracks the newest
+        const sortedForSave = [...updatedSnapshots].sort(
+          (a, b) => parseSyncedTime(a) - parseSyncedTime(b)
+        );
+        for (const snap of sortedForSave) {
+          saveRankBoardSnapshot(snap);
+        }
+      }
+
+      if (!userSwitchedRankBoardRangeRef.current) {
+        const latestSnapshot = [...valid].sort(
+          (a, b) => parseSyncedTime(b) - parseSyncedTime(a)
+        )[0];
+        const targetRange =
+          preferredRange === 'last7Day' || preferredRange === 'last30Day'
+            ? preferredRange
+            : latestSnapshot?.dateRange;
+        if (targetRange) {
+          const currentActive = rankBoardSnapshotsRef.current[rankBoardDateRangeRef.current];
+          if (
+            !currentActive ||
+            (latestSnapshot && parseSyncedTime(latestSnapshot) > parseSyncedTime(currentActive))
+          ) {
+            rankBoardDateRangeRef.current = targetRange;
+            setRankBoardDateRange(targetRange);
+          }
+        }
+      }
     };
 
     void (async () => {
+      let idb7d: RankBoardSnapshot | null = null;
+      let idb30d: RankBoardSnapshot | null = null;
+      let idbLatest: RankBoardSnapshot | null = null;
       try {
-        const [idbLatest, idb7d, idb30d] = await Promise.all([
-          loadRankBoardSnapshotFromIdb(),
-          loadRankBoardSnapshotFromIdb('last7Day'),
-          loadRankBoardSnapshotFromIdb('last30Day'),
-        ]);
-        if (!cancelled) {
-          setRankBoardCachedRanges((prev) => ({
-            last7Day: prev.last7Day || idb7d?.dateRange === 'last7Day',
-            last30Day: prev.last30Day || idb30d?.dateRange === 'last30Day',
-          }));
-        }
-        applyIfNewer(idbLatest);
+        const idbResult = await loadAllRankBoardSnapshotsFromIdb();
+        idb7d = idbResult.last7Day;
+        idb30d = idbResult.last30Day;
+        idbLatest = idbResult.latest;
+        mergeCandidatesIntoState([idb7d, idb30d, idbLatest], idbLatest?.dateRange ?? null);
       } catch {
         // ignore IndexedDB fallback errors
       }
+
       try {
         const res = await fetch('/api/rank-board/latest');
         if (!res.ok) return;
         const data = (await res.json()) as {
           snapshot?: RankBoardSnapshot | null;
+          snapshots?: {
+            last7Day?: RankBoardSnapshot | null;
+            last30Day?: RankBoardSnapshot | null;
+          };
+          latestDateRange?: SearchDateRange | null;
           availableRanges?: { last7Day?: boolean; last30Day?: boolean };
         };
         if (!cancelled && data?.availableRanges) {
-          setRankBoardCachedRanges((prev) => ({
+          setRankBoardRemoteRanges((prev) => ({
             last7Day: prev.last7Day || Boolean(data.availableRanges?.last7Day),
             last30Day: prev.last30Day || Boolean(data.availableRanges?.last30Day),
           }));
         }
-        applyIfNewer(data?.snapshot);
+
+        const server7d = data?.snapshots?.last7Day ?? null;
+        const server30d = data?.snapshots?.last30Day ?? null;
+        mergeCandidatesIntoState(
+          [server7d, server30d, data?.snapshot],
+          data?.latestDateRange ?? data?.snapshot?.dateRange ?? null
+        );
+
+        // Push any locally cached 7d/30d snapshots that are missing or newer than the server disk cache
+        const local7d = rankBoardSnapshotsRef.current.last7Day ?? idb7d;
+        const local30d = rankBoardSnapshotsRef.current.last30Day ?? idb30d;
+        const toUpload: RankBoardSnapshot[] = [];
+        if (local7d && (!server7d || parseSyncedTime(local7d) > parseSyncedTime(server7d))) {
+          toUpload.push(compactRankBoardSnapshotForStorage(local7d, false));
+        }
+        if (local30d && (!server30d || parseSyncedTime(local30d) > parseSyncedTime(server30d))) {
+          toUpload.push(compactRankBoardSnapshotForStorage(local30d, false));
+        }
+        if (toUpload.length > 0 && !cancelled) {
+          void fetch('/api/rank-board/sync-cache', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ snapshots: toUpload }),
+            keepalive: true,
+          }).catch(() => {});
+        }
       } catch {
         // offline or server unavailable; local cache already active
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Resilient 3-layer Search History restore on startup (0 cr):
+  // Recovers Search History from IndexedDB and server disk cache if localStorage was wiped or quota-limited.
+  useEffect(() => {
+    let cancelled = false;
+
+    const pickLatestIso = (a?: string | null, b?: string | null): string | null => {
+      const msA = a ? Date.parse(a) : NaN;
+      const msB = b ? Date.parse(b) : NaN;
+      if (Number.isFinite(msA) && Number.isFinite(msB)) return msA >= msB ? a! : b!;
+      if (Number.isFinite(msA)) return a!;
+      if (Number.isFinite(msB)) return b!;
+      return null;
+    };
+
+    void (async () => {
+      const localTombstones = loadRecentSearchTombstones();
+      let idbEntries: RecentSearchEntry[] = [];
+      let idbDiscoverId: string | null = null;
+      let idbTombstones: RecentSearchTombstones = { clearedAt: null, deletedIds: {} };
+
+      try {
+        const idbResult = await loadRecentSearchesFromIdb();
+        idbEntries = idbResult.entries;
+        idbDiscoverId = idbResult.discoverRecentId;
+        idbTombstones = idbResult.tombstones;
+      } catch {
+        // ignore IndexedDB fallback errors
+      }
+
+      let serverEntries: RecentSearchEntry[] = [];
+      let serverDiscoverId: string | null = null;
+      let serverReachable = false;
+
+      try {
+        const res = await fetch('/api/search-history');
+        if (res.ok) {
+          serverReachable = true;
+          const data = (await res.json()) as {
+            entries?: RecentSearchEntry[];
+            discoverRecentId?: string | null;
+          };
+          if (Array.isArray(data?.entries)) {
+            serverEntries = data.entries;
+          }
+          if (typeof data?.discoverRecentId === 'string' && data.discoverRecentId.trim()) {
+            serverDiscoverId = data.discoverRecentId.trim();
+          }
+        }
+      } catch {
+        // offline or server unavailable; local + IndexedDB caches still active
+      }
+
+      if (cancelled) return;
+
+      const combinedTombstones: RecentSearchTombstones = {
+        clearedAt: pickLatestIso(localTombstones.clearedAt, idbTombstones.clearedAt),
+        deletedIds: {
+          ...idbTombstones.deletedIds,
+          ...localTombstones.deletedIds,
+        },
+      };
+
+      const currentLocal = recentSearchesRef.current;
+      const localAndIdb = mergeRecentSearchLists(currentLocal, idbEntries, combinedTombstones);
+      const merged = mergeRecentSearchLists(localAndIdb, serverEntries, combinedTombstones);
+
+      const localIds = currentLocal.map((e) => e.id).join(',');
+      const mergedIds = merged.map((e) => e.id).join(',');
+      if (mergedIds !== localIds) {
+        persistRecentSearches(merged);
+        setRecentSearches(merged);
+      }
+
+      const preferredIdCandidate =
+        [discoverRecentIdRef.current, idbDiscoverId, serverDiscoverId].find(
+          (id): id is string => Boolean(id && merged.some((entry) => entry.id === id))
+        ) ??
+        merged[0]?.id ??
+        null;
+
+      if (preferredIdCandidate !== discoverRecentIdRef.current) {
+        setDiscoverRecentId(preferredIdCandidate);
+        saveDiscoverRecentSearchId(preferredIdCandidate);
+      }
+
+      if (
+        merged.length > 0 &&
+        !hasSearchedRef.current &&
+        productsCountRef.current === 0 &&
+        !isSearchingRef.current
+      ) {
+        const entryToRestore = resolveDiscoverRecentEntry(merged, preferredIdCandidate);
+        if (entryToRestore) {
+          loadRecentEntryIntoHome(entryToRestore);
+        }
+      }
+
+      // If browser/IDB has searches missing from server disk cache, sync them up cleanly
+      if (serverReachable && merged.length > 0) {
+        const serverIdSet = new Set(serverEntries.map((e) => e.id));
+        const hasUnsyncedLocal = merged.some((e) => !serverIdSet.has(e.id));
+        if (hasUnsyncedLocal) {
+          void fetch('/api/search-history/sync', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              entries: merged,
+              discoverRecentId: preferredIdCandidate,
+            }),
+          }).catch(() => {});
+        }
       }
     })();
 
@@ -526,36 +748,32 @@ export default function App() {
     setRankBoardDateRange(nextRange);
     setRankBoardError(null);
 
-    const localMatch = loadRankBoardSnapshot(nextRange);
-    if (localMatch && localMatch.dateRange === nextRange) {
-      const nowMs = Date.now();
-      setRankBoardSnapshot({
-        ...localMatch,
-        products: hydrateProductsFromStorage(localMatch.products, { nowMs }),
-      });
-      setRankBoardCachedRanges((prev) => ({ ...prev, [nextRange]: true }));
+    if (rankBoardSnapshotsRef.current[nextRange]) {
       return;
     }
 
-    // Never leave the opposite timeframe's numbers rendered under the newly selected tab
-    setRankBoardSnapshot(null);
+    const localMatch = loadRankBoardSnapshot(nextRange);
+    if (localMatch && localMatch.dateRange === nextRange) {
+      const nowMs = Date.now();
+      const hydrated: RankBoardSnapshot = {
+        ...localMatch,
+        products: hydrateProductsFromStorage(localMatch.products, { nowMs }),
+      };
+      setRankBoardSnapshots((prev) => ({ ...prev, [nextRange]: hydrated }));
+      return;
+    }
 
     void (async () => {
       try {
         const idbMatch = await loadRankBoardSnapshotFromIdb(nextRange);
-        if (
-          idbMatch &&
-          idbMatch.dateRange === nextRange &&
-          rankBoardDateRangeRef.current === nextRange
-        ) {
+        if (idbMatch && idbMatch.dateRange === nextRange) {
           const nowMs = Date.now();
           const hydrated: RankBoardSnapshot = {
             ...idbMatch,
             products: hydrateProductsFromStorage(idbMatch.products, { nowMs }),
           };
-          setRankBoardSnapshot(hydrated);
+          setRankBoardSnapshots((prev) => ({ ...prev, [nextRange]: hydrated }));
           saveRankBoardSnapshot(hydrated);
-          setRankBoardCachedRanges((prev) => ({ ...prev, [nextRange]: true }));
           return;
         }
       } catch {
@@ -569,24 +787,19 @@ export default function App() {
           availableRanges?: { last7Day?: boolean; last30Day?: boolean };
         };
         if (data?.availableRanges) {
-          setRankBoardCachedRanges((prev) => ({
+          setRankBoardRemoteRanges((prev) => ({
             last7Day: prev.last7Day || Boolean(data.availableRanges?.last7Day),
             last30Day: prev.last30Day || Boolean(data.availableRanges?.last30Day),
           }));
         }
-        if (
-          data?.snapshot &&
-          data.snapshot.dateRange === nextRange &&
-          rankBoardDateRangeRef.current === nextRange
-        ) {
+        if (data?.snapshot && data.snapshot.dateRange === nextRange) {
           const nowMs = Date.now();
           const hydrated: RankBoardSnapshot = {
             ...data.snapshot,
             products: hydrateProductsFromStorage(data.snapshot.products, { nowMs }),
           };
-          setRankBoardSnapshot(hydrated);
+          setRankBoardSnapshots((prev) => ({ ...prev, [nextRange]: hydrated }));
           saveRankBoardSnapshot(hydrated);
-          setRankBoardCachedRanges((prev) => ({ ...prev, [nextRange]: true }));
         }
       } catch {
         // offline or server unavailable; unsynced timeframe prompt remains cleanly shown
@@ -768,10 +981,6 @@ export default function App() {
     document.documentElement.setAttribute('data-lang', 'en');
     document.documentElement.lang = 'en';
   }, []);
-
-  useEffect(() => {
-    saveLanguagePreference(aiOutputLanguage);
-  }, [aiOutputLanguage]);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -1134,7 +1343,7 @@ export default function App() {
     creditsUsed: number | null;
   }) {
     if (params.foundProducts.length === 0) return;
-    const entry: RecentSearchEntry = {
+    const entry = compactRecentSearchEntryForStorage({
       id: `srch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       searchedAt: new Date().toISOString(),
       query: params.searchQuery,
@@ -1143,12 +1352,18 @@ export default function App() {
       mode: params.mode,
       products: params.foundProducts,
       creditsUsed: params.creditsUsed,
-    };
+    });
     setRecentSearches((prev) => upsertRecentSearch(prev, entry));
     setDiscoverRecentId(entry.id);
     saveDiscoverRecentSearchId(entry.id);
     setActiveRecentId(entry.id);
     setRestoredFromBrowser(false);
+    void fetch('/api/search-history/upsert', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entry, discoverRecentId: entry.id }),
+      keepalive: true,
+    }).catch(() => {});
   }
 
   function formatRecentEntryShortTitle(entry: RecentSearchEntry): string {
@@ -1198,6 +1413,12 @@ export default function App() {
     tabScrollPositionsRef.current.discover = 0;
     loadRecentEntryIntoHome(entry);
     showToast(t.searchHistoryPage.selectedForDiscoverToast(formatRecentEntryShortTitle(entry)), 'neutral');
+    void fetch('/api/search-history/discover-pin', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ discoverRecentId: entry.id }),
+      keepalive: true,
+    }).catch(() => {});
   }
 
   function handleOpenSearchHistoryEntry(entry: RecentSearchEntry) {
@@ -1242,6 +1463,10 @@ export default function App() {
       }
       return next;
     });
+    void fetch(`/api/search-history/${encodeURIComponent(searchId)}`, {
+      method: 'DELETE',
+      keepalive: true,
+    }).catch(() => {});
   }
 
   function handleClearRecentSearches() {
@@ -1254,17 +1479,37 @@ export default function App() {
     setSelectedCateIds([]);
     setSearchError(null);
     setHasSearched(false);
+    void fetch('/api/search-history', {
+      method: 'DELETE',
+      keepalive: true,
+    }).catch(() => {});
   }
 
   function syncUpdatedProductsToActiveRecent(updatedProducts: ProductItem[]) {
     if (!activeRecentId) return;
+    const targetId = activeRecentId;
+    let updatedEntryForSync: RecentSearchEntry | null = null;
     setRecentSearches((prev) => {
-      const next = prev.map((entry) =>
-        entry.id === activeRecentId ? { ...entry, products: updatedProducts } : entry
-      );
+      const next = prev.map((entry) => {
+        if (entry.id !== targetId) return entry;
+        const compacted = compactRecentSearchEntryForStorage({
+          ...entry,
+          products: updatedProducts,
+        });
+        updatedEntryForSync = compacted;
+        return compacted;
+      });
       persistRecentSearches(next);
       return next;
     });
+    if (updatedEntryForSync) {
+      void fetch('/api/search-history/upsert', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entry: updatedEntryForSync }),
+        keepalive: true,
+      }).catch(() => {});
+    }
   }
 
   async function handleConnectKalodata(apiKey: string): Promise<boolean> {
@@ -1457,14 +1702,20 @@ export default function App() {
         }
       }
 
+      const syncedRange: SearchDateRange =
+        data.snapshot.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
       const nextSnapshot: RankBoardSnapshot = {
         ...data.snapshot,
+        dateRange: syncedRange,
         products: hydratedProducts,
       };
-      setRankBoardSnapshot(nextSnapshot);
-      rankBoardDateRangeRef.current = nextSnapshot.dateRange;
-      setRankBoardDateRange(nextSnapshot.dateRange);
-      setRankBoardCachedRanges((prev) => ({ ...prev, [nextSnapshot.dateRange]: true }));
+      setRankBoardSnapshots((prev) => ({
+        ...prev,
+        [syncedRange]: nextSnapshot,
+      }));
+      rankBoardDateRangeRef.current = syncedRange;
+      setRankBoardDateRange(syncedRange);
+      setRankBoardRemoteRanges((prev) => ({ ...prev, [syncedRange]: true }));
       saveRankBoardSnapshot(nextSnapshot);
 
       if (data.balance) {
@@ -3825,7 +4076,6 @@ export default function App() {
                 visualPromptsError={visualPromptsError}
                 cameFromHistory={cameFromHistory}
                 returnTab={studioReturnTab}
-                language={aiOutputLanguage}
                 nowMs={evaluationNowMs}
                 kalodataStatus={kalodataStatus}
                 kalodataLimits={kalodataLimits}
@@ -3853,9 +4103,6 @@ export default function App() {
                 onToggleSaveIdea={handleToggleSaveVideoIdea}
                 onDeleteSavedIdea={handleDeleteSavedVideoIdea}
                 onOpenScoreDetails={setScoreDialogProduct}
-                onToggleAiLanguage={() =>
-                  setAiOutputLanguage((prev) => (prev === 'my' ? 'en' : 'my'))
-                }
                 onNotifyToast={showToast}
               />
             </motion.div>

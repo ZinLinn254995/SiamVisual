@@ -119,7 +119,7 @@ test('sanitizeDownloadFilename strips header injection / traversal characters an
   assert.equal(sanitizeDownloadFilename('', 'image/jpeg'), 'product-image.jpg');
 });
 
-test('ProductImageGallery renders swipeable gallery with thumbnails, Fullscreen, and Download in Burmese & English', () => {
+test('ProductImageGallery renders swipeable gallery with thumbnails and Save All in Burmese & English', () => {
   const product = makeGalleryProduct();
   const gallery = buildProductGalleryImages(product);
   assert.equal(gallery.urls.length, 3);
@@ -139,8 +139,9 @@ test('ProductImageGallery renders swipeable gallery with thumbnails, Fullscreen,
   );
 
   assert.ok(myHtml.includes('1 / 3'));
-  assert.ok(myHtml.includes(myT.studio.gallery.fullscreenBtn));
-  assert.ok(myHtml.includes(myT.studio.gallery.saveImageBtn));
+  assert.ok(!myHtml.includes(myT.studio.gallery.fullscreenBtn));
+  assert.ok(!myHtml.includes(myT.studio.gallery.saveImageBtn));
+  assert.ok(myHtml.includes(myT.studio.gallery.saveAllBtn(3)));
   assert.ok(myHtml.includes('cover-1.jpg'));
 
   const enT = TRANSLATIONS.en;
@@ -157,7 +158,8 @@ test('ProductImageGallery renders swipeable gallery with thumbnails, Fullscreen,
   );
 
   assert.ok(enHtml.includes('1 / 3'));
-  assert.ok(enHtml.includes(enT.studio.gallery.fullscreenBtn));
-  assert.ok(enHtml.includes(enT.studio.gallery.saveImageBtn));
+  assert.ok(!enHtml.includes(enT.studio.gallery.fullscreenBtn));
+  assert.ok(!enHtml.includes(enT.studio.gallery.saveImageBtn));
+  assert.ok(enHtml.includes(enT.studio.gallery.saveAllBtn(3)));
   assert.ok(!/[\u1000-\u109F]/.test(enHtml), 'English gallery render must not leak Burmese text');
 });

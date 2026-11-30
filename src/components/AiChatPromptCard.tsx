@@ -32,7 +32,7 @@ export function AiChatPromptCard({ product, t, onNotifyToast }: AiChatPromptCard
   }
 
   return (
-    <section className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4">
+    <section className="mt-3.5 sm:mt-4 rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">

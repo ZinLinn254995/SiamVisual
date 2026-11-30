@@ -2,6 +2,7 @@ import { type RefObject, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowRight,
+  ArrowUpDown,
   ArrowUpRight,
   BarChart3,
   Bookmark,
@@ -10,6 +11,7 @@ import {
   Layers,
   ListOrdered,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -22,10 +24,8 @@ import {
   PAGE_SEGMENT_ITEM_ACTIVE,
   PAGE_SEGMENT_ITEM_BASE,
   PAGE_SEGMENT_ITEM_IDLE,
-  PAGE_SEGMENT_TRACK,
   PAGE_SHELL_CLASS,
   PageHeaderBar,
-  PageSearchInput,
 } from './PageHeaderBar';
 import { PaginationBar } from './PaginationBar';
 import { TranslatableProductName } from './ProductNameTooltip';
@@ -239,7 +239,6 @@ export function ProductRankBoardView({
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [channelFilter, setChannelFilter] = useState<RankBoardChannelFilter>('all');
   const [quickFilter, setQuickFilter] = useState<RankBoardQuickFilter>('all');
-  const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortBy, setSortBy] = useState<RankBoardSortKey>('rank');
   const [inspectedProductId, setInspectedProductId] = useState<string | null>(null);
   const scatterSvgRef = useRef<SVGSVGElement | null>(null);
@@ -255,16 +254,32 @@ export function ProductRankBoardView({
     return matchingSnapshot.categoryMarket.find((c) => c.id === selectedCategoryId) ?? null;
   }, [matchingSnapshot, selectedCategoryId]);
 
+  const quickFilterCounts = useMemo(() => {
+    const base = filterAndSortRankBoardRows(allComputedRows, {
+      selectedCategory,
+      quickFilter: 'all',
+      channelFilter,
+      searchQuery: '',
+      sortBy: 'rank',
+    });
+    return {
+      all: base.length,
+      video_proven: base.filter((r) => r.isVideoProven).length,
+      high_commission: base.filter((r) => r.commissionRate !== null && r.commissionRate >= 10).length,
+      sweet_spot: base.filter((r) => r.isSweetSpot).length,
+    };
+  }, [allComputedRows, selectedCategory, channelFilter]);
+
   const filteredRows = useMemo(
     () =>
       filterAndSortRankBoardRows(allComputedRows, {
         selectedCategory,
         quickFilter,
         channelFilter,
-        searchQuery,
+        searchQuery: '',
         sortBy,
       }),
-    [allComputedRows, selectedCategory, quickFilter, channelFilter, searchQuery, sortBy]
+    [allComputedRows, selectedCategory, quickFilter, channelFilter, sortBy]
   );
 
   const totalTablePages = Math.max(1, Math.ceil(filteredRows.length / RANK_BOARD_PAGE_SIZE));
@@ -357,8 +372,8 @@ export function ProductRankBoardView({
     setTablePage(1);
   }
 
-  // Donut Chart geometry (r = 62, circumference = 2 * pi * 62 ≈ 389.56)
-  const donutRadius = 62;
+  // Donut Chart geometry (r = 68, circumference = 2 * pi * 68 ≈ 427.26)
+  const donutRadius = 68;
   const donutCircumference = 2 * Math.PI * donutRadius;
   const summary = matchingSnapshot?.marketSummary ?? null;
   const videoPct = summary?.videoSharePct ?? 0;
@@ -386,14 +401,13 @@ export function ProductRankBoardView({
   const sweetY2 = mapCommToY(10);
 
   const hasActiveFilters = Boolean(
-    selectedCategory || channelFilter !== 'all' || quickFilter !== 'all' || searchQuery.trim()
+    selectedCategory || channelFilter !== 'all' || quickFilter !== 'all'
   );
 
   function handleResetFilters() {
     setSelectedCategoryId(null);
     setChannelFilter('all');
     setQuickFilter('all');
-    setSearchQuery('');
     setTablePage(1);
   }
 
@@ -520,47 +534,28 @@ export function ProductRankBoardView({
       {/* Unified Opening Toolbar (title-free, consistent across all viewports) */}
       <PageHeaderBar
         anchorRef={headerAnchorRef}
-        meta={
-          matchingSnapshot
-            ? `Top ${allComputedRows.length} · ${activePeriodUpper}`
-            : null
-        }
-        searchSlot={
-          !isSyncing && matchingSnapshot && summary ? (
-            <PageSearchInput
-              value={searchQuery}
-              onChange={(next) => {
-                setSearchQuery(next);
-                setTablePage(1);
-              }}
-              placeholder={rb.searchPlaceholder}
-              clearAriaLabel={t.history.clearFilterAria}
-              className="w-full"
-            />
-          ) : undefined
-        }
         headerActions={
           <>
             {!isSyncing && matchingSnapshot && summary && (
               <div
                 role="tablist"
                 aria-label={rb.title}
-                className={PAGE_SEGMENT_TRACK}
+                className="grid grid-cols-2 sm:inline-flex items-center p-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 w-full sm:w-auto shrink-0"
               >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={activeSubpage === 'rankings'}
                   onClick={() => handleSubpageChange('rankings')}
-                  className={`${PAGE_SEGMENT_ITEM_BASE} ${
+                  className={`${PAGE_SEGMENT_ITEM_BASE} min-w-0 ${
                     activeSubpage === 'rankings'
                       ? PAGE_SEGMENT_ITEM_ACTIVE
                       : PAGE_SEGMENT_ITEM_IDLE
                   }`}
                 >
                   <ListOrdered className="w-3.5 h-3.5 shrink-0" />
-                  <span>{rb.subpages.rankings}</span>
-                  <span className="font-mono-num tabular-nums text-[11px] opacity-75">
+                  <span className="truncate">{rb.subpages.rankings}</span>
+                  <span className="font-mono-num tabular-nums text-[11px] opacity-75 shrink-0">
                     ({filteredRows.length})
                   </span>
                 </button>
@@ -569,23 +564,23 @@ export function ProductRankBoardView({
                   role="tab"
                   aria-selected={activeSubpage === 'analytics'}
                   onClick={() => handleSubpageChange('analytics')}
-                  className={`${PAGE_SEGMENT_ITEM_BASE} ${
+                  className={`${PAGE_SEGMENT_ITEM_BASE} min-w-0 ${
                     activeSubpage === 'analytics'
                       ? PAGE_SEGMENT_ITEM_ACTIVE
                       : PAGE_SEGMENT_ITEM_IDLE
                   }`}
                 >
                   <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-                  <span>{rb.subpages.analytics}</span>
+                  <span className="truncate">{rb.subpages.analytics}</span>
                 </button>
               </div>
             )}
 
-            <div className="flex items-center gap-2 shrink-0 ml-auto md:ml-0">
+            <div className="flex items-center gap-2 w-full sm:w-auto sm:ml-auto md:ml-0 shrink-0">
               <div
                 role="group"
                 aria-label="Rank Board timeframe"
-                className={PAGE_SEGMENT_TRACK}
+                className="grid grid-cols-2 sm:inline-flex items-center p-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shrink-0"
               >
                 <button
                   type="button"
@@ -627,7 +622,7 @@ export function ProductRankBoardView({
                 <button
                   type="button"
                   onClick={onOpenConnectPanel}
-                  className="h-11 sm:h-10 px-4 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                  className="flex-1 sm:flex-initial h-11 sm:h-10 px-4 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                 >
                   {t.nav.connectApiShort}
                 </button>
@@ -636,7 +631,7 @@ export function ProductRankBoardView({
                   type="button"
                   disabled={isSyncing}
                   onClick={() => onSync(dateRange)}
-                  className={PAGE_BTN_PRIMARY}
+                  className={`${PAGE_BTN_PRIMARY} flex-1 sm:flex-initial`}
                 >
                   <RefreshCw className={`w-4 h-4 shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
                   <span>
@@ -779,7 +774,7 @@ export function ProductRankBoardView({
 
                 {/* Interactive SVG Donut + Center Readout */}
                 <div className="mt-3 flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center gap-3.5">
-                  <div className="relative w-32 h-32 shrink-0">
+                  <div className="relative w-40 h-40 sm:w-44 sm:h-44 shrink-0">
                     <svg
                       viewBox="0 0 180 180"
                       className="w-full h-full -rotate-90"
@@ -791,7 +786,7 @@ export function ProductRankBoardView({
                         cy="90"
                         r={donutRadius}
                         fill="none"
-                        strokeWidth="22"
+                        strokeWidth="18"
                         className="stroke-slate-100 dark:stroke-slate-800/90"
                       />
                       {videoPct > 0 && (
@@ -800,7 +795,7 @@ export function ProductRankBoardView({
                           cy="90"
                           r={donutRadius}
                           fill="none"
-                          strokeWidth={channelFilter === 'video' ? 26 : 22}
+                          strokeWidth={channelFilter === 'video' ? 22 : 18}
                           strokeDasharray={`${videoArc} ${donutCircumference}`}
                           strokeDashoffset={0}
                           onClick={() => handleToggleChannelFilter('video')}
@@ -813,7 +808,7 @@ export function ProductRankBoardView({
                           cy="90"
                           r={donutRadius}
                           fill="none"
-                          strokeWidth={channelFilter === 'live' ? 26 : 22}
+                          strokeWidth={channelFilter === 'live' ? 22 : 18}
                           strokeDasharray={`${liveArc} ${donutCircumference}`}
                           strokeDashoffset={-videoArc}
                           onClick={() => handleToggleChannelFilter('live')}
@@ -826,7 +821,7 @@ export function ProductRankBoardView({
                           cy="90"
                           r={donutRadius}
                           fill="none"
-                          strokeWidth={channelFilter === 'shop' ? 26 : 22}
+                          strokeWidth={channelFilter === 'shop' ? 22 : 18}
                           strokeDasharray={`${shopArc} ${donutCircumference}`}
                           strokeDashoffset={-(videoArc + liveArc)}
                           onClick={() => handleToggleChannelFilter('shop')}
@@ -834,16 +829,16 @@ export function ProductRankBoardView({
                         />
                       )}
                     </svg>
-                    <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-4">
-                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-6">
+                      <span className="text-[10px] leading-tight font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate max-w-[82px]">
                         {rb.channelDominantLabel}
                       </span>
                       <span
-                        className={`font-mono-num tabular-nums text-xl font-bold mt-0.5 ${dominantChannelMeta.color}`}
+                        className={`font-mono-num tabular-nums text-base sm:text-lg leading-tight font-bold mt-0.5 ${dominantChannelMeta.color}`}
                       >
                         {dominantChannelMeta.pct.toFixed(1)}%
                       </span>
-                      <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-[100px]">
+                      <span className="text-[11px] leading-tight font-medium text-slate-600 dark:text-slate-300 truncate max-w-[86px] mt-0.5">
                         {dominantChannelMeta.label}
                       </span>
                     </div>
@@ -1454,14 +1449,14 @@ export function ProductRankBoardView({
           {/* 4. Ranked Product Leaderboard Table (Rankings Subpage) */}
           {activeSubpage === 'rankings' && (
           <section className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 overflow-hidden">
-            {/* Table Quick Filters & Mobile Sort */}
-            <div className="p-3 sm:p-4 border-b border-slate-200/80 dark:border-slate-800">
-              {/* Quick Filter Segmented Control + Mobile Sort + Active Cross-Filter Indicators */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
+            {/* Table Quick Filters & Mobile Sort (Split-Deck Editorial Toolbar matching DiscoveryFilterBar) */}
+            <div className="border-b border-slate-200/80 dark:border-slate-800">
+              <div className="flex flex-col lg:flex-row lg:items-stretch lg:justify-between divide-y divide-slate-100 dark:divide-slate-800/85 lg:divide-y-0 lg:gap-4 lg:px-4">
+                {/* Band 1: Editorial Underline Filter Tabs */}
                 <div
                   role="group"
                   aria-label="Quick rank filters"
-                  className="inline-flex flex-wrap items-center gap-1.5 sm:gap-1 p-1 sm:p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/75 dark:border-slate-700/70"
+                  className="flex items-center gap-0.5 sm:gap-1.5 lg:gap-5 overflow-x-auto no-scrollbar touch-pan-x overscroll-x-contain px-2 sm:px-3.5 lg:px-0 min-w-0"
                 >
                   {(
                     [
@@ -1470,102 +1465,145 @@ export function ProductRankBoardView({
                       { key: 'high_commission' as const, label: rb.filterHighComm },
                       { key: 'sweet_spot' as const, label: rb.filterSweetSpot },
                     ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      aria-pressed={quickFilter === opt.key}
-                      onClick={() => {
-                        setQuickFilter(opt.key);
-                        setTablePage(1);
-                      }}
-                      className={`h-10 sm:h-8 px-3 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                        quickFilter === opt.key
-                          ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
-                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Mobile/Tablet Sort Unified Picker */}
-                <div className="flex items-center gap-2 md:hidden">
-                  <label
-                    htmlFor="rank-board-mobile-sort"
-                    className="text-xs font-medium text-slate-500 dark:text-slate-400"
-                  >
-                    {rb.sortLabel}:
-                  </label>
-                  <CustomSelect
-                    id="rank-board-mobile-sort"
-                    ariaLabel={rb.sortLabel}
-                    size="sm"
-                    value={sortBy}
-                    options={[
-                      { value: 'rank', label: rb.colRank },
-                      { value: 'revenue', label: periodRevenueLabel },
-                      { value: 'sales', label: periodUnitsLabel },
-                      { value: 'commission', label: rb.colCommission },
-                      { value: 'payout', label: rb.colPayout },
-                      { value: 'videoShare', label: 'Video %' },
-                      { value: 'score', label: rb.colScore },
-                    ]}
-                    onChange={(val) => {
-                      setSortBy(val as RankBoardSortKey);
-                      setTablePage(1);
-                    }}
-                  />
-                </div>
-
-                {/* Active Cross-Filter Banner */}
-                {hasActiveFilters && (
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <Filter className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-                    {selectedCategory && (
-                      <span className="inline-flex items-center gap-1 font-medium text-teal-800 dark:text-teal-300">
-                        <span>{rb.activeCategoryFilter(selectedCategory.label[language])}</span>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedCategoryId(null)}
-                          aria-label={t.history.clearFilterAria}
-                          className="p-0.5 rounded hover:text-slate-900 dark:hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                  ).map((opt) => {
+                    const isSelected = quickFilter === opt.key;
+                    const itemCount = quickFilterCounts[opt.key];
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          setQuickFilter(opt.key);
+                          setTablePage(1);
+                        }}
+                        className={`relative h-11 lg:h-12 px-2.5 sm:px-3 lg:px-0.5 inline-flex items-center gap-1.5 text-xs sm:text-[13px] whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500 ${
+                          isSelected
+                            ? 'text-slate-900 dark:text-white font-semibold'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        <span
+                          className={`font-mono-num tabular-nums text-[11px] ${
+                            isSelected
+                              ? 'text-teal-700 dark:text-teal-400 font-semibold'
+                              : 'text-slate-400 dark:text-slate-500'
+                          }`}
                         >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </span>
-                    )}
-                    {channelFilter !== 'all' && (
-                      <span className="inline-flex items-center gap-1 font-medium text-indigo-700 dark:text-indigo-300">
-                        <span>
-                          {rb.activeChannelFilter(
-                            channelFilter === 'video'
-                              ? rb.channelVideo
-                              : channelFilter === 'live'
-                                ? rb.channelLive
-                                : rb.channelShop
-                          )}
+                          {itemCount}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => setChannelFilter('all')}
-                          aria-label={t.history.clearFilterAria}
-                          className="p-0.5 rounded hover:text-slate-900 dark:hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
+                        {isSelected && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-x-2 sm:inset-x-2.5 lg:inset-x-0 bottom-0 h-[2px] rounded-full bg-teal-600 dark:bg-teal-400"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Band 2: Mobile Sort, Reset & Active Cross-Filter Context */}
+                <div className="px-2.5 sm:px-3.5 lg:px-0 py-2 lg:py-0 bg-slate-50/55 dark:bg-slate-900/35 lg:bg-transparent lg:dark:bg-transparent flex flex-wrap items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 lg:flex-initial">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1 sm:flex-initial md:hidden">
+                      <ArrowUpDown
+                        className="sm:hidden w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="hidden sm:inline text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {rb.sortLabel}
                       </span>
+                      <CustomSelect
+                        id="rank-board-mobile-sort"
+                        ariaLabel={rb.sortLabel}
+                        size="sm"
+                        fullWidth
+                        className="min-w-0 flex-1 sm:flex-initial sm:w-auto max-w-[196px] sm:max-w-[210px]"
+                        value={sortBy}
+                        isHighlighted={sortBy !== 'rank'}
+                        options={[
+                          { value: 'rank', label: rb.colRank },
+                          { value: 'revenue', label: periodRevenueLabel },
+                          { value: 'sales', label: periodUnitsLabel },
+                          { value: 'commission', label: rb.colCommission },
+                          { value: 'payout', label: rb.colPayout },
+                          { value: 'videoShare', label: 'Video %' },
+                          { value: 'score', label: rb.colScore },
+                        ]}
+                        onChange={(val) => {
+                          setSortBy(val as RankBoardSortKey);
+                          setTablePage(1);
+                        }}
+                      />
+                    </div>
+
+                    {(hasActiveFilters || sortBy !== 'rank') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleResetFilters();
+                          setSortBy('rank');
+                        }}
+                        aria-label={rb.clearAllFilters}
+                        title={rb.clearAllFilters}
+                        className="h-9 w-9 sm:h-8 sm:w-auto sm:px-2.5 rounded-lg border border-slate-200/90 dark:border-slate-700/85 bg-white dark:bg-[#131B24] text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-300 dark:hover:border-slate-600 inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 active:scale-[0.98] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5 sm:w-3 sm:h-3 shrink-0" />
+                        <span className="hidden sm:inline">{rb.clearAllFilters}</span>
+                      </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={handleResetFilters}
-                      className="text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-400 font-medium underline cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                    >
-                      {rb.clearAllFilters}
-                    </button>
+
+                    {(selectedCategory || channelFilter !== 'all') && (
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <Filter className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                        {selectedCategory && (
+                          <span className="inline-flex items-center gap-1 font-medium text-teal-800 dark:text-teal-300">
+                            <span>{rb.activeCategoryFilter(selectedCategory.label[language])}</span>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedCategoryId(null)}
+                              aria-label={t.history.clearFilterAria}
+                              className="p-0.5 rounded hover:text-slate-900 dark:hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        )}
+                        {channelFilter !== 'all' && (
+                          <span className="inline-flex items-center gap-1 font-medium text-indigo-700 dark:text-indigo-300">
+                            <span>
+                              {rb.activeChannelFilter(
+                                channelFilter === 'video'
+                                  ? rb.channelVideo
+                                  : channelFilter === 'live'
+                                    ? rb.channelLive
+                                    : rb.channelShop
+                              )}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setChannelFilter('all')}
+                              aria-label={t.history.clearFilterAria}
+                              className="p-0.5 rounded hover:text-slate-900 dark:hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
-                )}
+
+                  <span className="text-xs font-mono-num tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
+                    {`${
+                      filteredRows.length !== allComputedRows.length
+                        ? `${filteredRows.length} / ${allComputedRows.length}`
+                        : `${allComputedRows.length}`
+                    } · ${activePeriodUpper}`}
+                  </span>
+                </div>
               </div>
             </div>
 

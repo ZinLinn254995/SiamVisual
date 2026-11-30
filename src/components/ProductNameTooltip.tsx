@@ -190,9 +190,7 @@ export function ProductTitleTooltipProvider({ children }: { children: ReactNode 
     const vh = window.innerHeight;
     const isTablet = vw >= 640 && vw < 1024;
     const maxW = kind === 'description' ? 480 : 352;
-    const width = isTablet
-      ? Math.max(240, vw - margin * 2)
-      : Math.min(maxW, Math.max(240, vw - margin * 2));
+    const width = Math.min(maxW, Math.max(240, vw - margin * 2));
     const measuredHeight = tooltipRef.current?.offsetHeight || 136;
 
     const spaceAbove = rect.top - margin;
@@ -213,7 +211,7 @@ export function ProductTitleTooltipProvider({ children }: { children: ReactNode 
     }
 
     const left = isTablet
-      ? margin
+      ? Math.max(margin, Math.round((vw - width) / 2))
       : Math.min(vw - width - margin, Math.max(margin, rect.left));
     setPosition({ top, left, width, placement });
   }, [active, closeTooltip]);

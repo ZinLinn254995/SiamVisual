@@ -1186,7 +1186,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       copy: 'ကူးယူမယ်',
       regenerate: 'အသစ်ပြန်ထုတ်မယ်',
       subpages: {
-        data: 'Deep Data & AI Prompt',
+        data: 'Data & AI',
         ideas: 'Video Ideas',
         seo: 'TikTok SEO',
       },
@@ -2427,7 +2427,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       copy: 'Copy',
       regenerate: 'Regenerate',
       subpages: {
-        data: 'Deep Data & AI Prompt',
+        data: 'Data & AI',
         ideas: 'Video Ideas',
         seo: 'TikTok SEO',
       },

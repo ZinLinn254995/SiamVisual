@@ -14,7 +14,6 @@ import type { Translations } from '../i18n';
 import type {
   AiVisualProductionSheet,
   DeepVideoIdeaBlueprint,
-  Language,
   VisualReferenceImageMode,
 } from '../types';
 
@@ -84,7 +83,6 @@ interface VisualProductionSheetPanelProps {
   isGeneratingVisualPrompts: boolean;
   visualPromptsError: string | null;
   isOffline: boolean;
-  language: Language;
   copiedKey: string | null;
   t: Translations;
   onGenerateVisualPrompts?: (
@@ -432,7 +430,10 @@ export function VisualProductionSheetPanel({
                         <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                           {vp.syncedScriptLabel}
                         </p>
-                        <p className="text-slate-800 dark:text-slate-200 leading-relaxed select-text">
+                        <p
+                          lang="my"
+                          className="text-slate-800 dark:text-slate-200 leading-relaxed select-text"
+                        >
                           {shot.syncedScriptBeat}
                         </p>
                       </div>

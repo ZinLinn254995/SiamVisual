@@ -2,12 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
-  Check,
   ChevronLeft,
   ChevronRight,
   Download,
   Loader2,
-  Maximize2,
   X,
   ZoomIn,
   ZoomOut,
@@ -62,7 +60,6 @@ export function ProductImageGallery({
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [lightboxZoom, setLightboxZoom] = useState(1);
   const [isSavingSingle, setIsSavingSingle] = useState(false);
-  const [savedSingleDone, setSavedSingleDone] = useState(false);
   const [savingAllProgress, setSavingAllProgress] = useState<{
     current: number;
     total: number;
@@ -77,7 +74,6 @@ export function ProductImageGallery({
     setIsLightboxOpen(false);
     setLightboxZoom(1);
     setIsSavingSingle(false);
-    setSavedSingleDone(false);
     setSavingAllProgress(null);
   }, [product.id]);
 
@@ -175,9 +171,7 @@ export function ProductImageGallery({
     const ok = await triggerDownloadUrl(rawUrl, safeIndex);
     setIsSavingSingle(false);
     if (ok) {
-      setSavedSingleDone(true);
       onNotifyToast?.(t.studio.gallery.savedImageToast);
-      window.setTimeout(() => setSavedSingleDone(false), 1800);
     } else {
       onNotifyToast?.(t.studio.gallery.saveFailedError);
     }
@@ -297,51 +291,8 @@ export function ProductImageGallery({
           )}
 
           {/* Counter Pill */}
-          <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-full bg-slate-900/75 text-white font-mono-num tabular-nums text-[11px] font-medium backdrop-blur-sm">
+          <div className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-slate-900/75 text-white font-mono-num tabular-nums text-[11px] font-medium backdrop-blur-sm">
             {safeIndex + 1} / {total}
-          </div>
-
-          {/* Bottom-right Quick Controls */}
-          <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5">
-            {!isFallback && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void handleSaveCurrentImage();
-                }}
-                disabled={isSavingSingle}
-                className="h-9 px-3 rounded-xl bg-white/92 dark:bg-[#131B24]/92 hover:bg-white dark:hover:bg-[#1B2532] border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 shadow-sm backdrop-blur-sm transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-              >
-                {isSavingSingle ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : savedSingleDone ? (
-                  <Check className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                ) : (
-                  <Download className="w-3.5 h-3.5" />
-                )}
-                <span>
-                  {isSavingSingle
-                    ? g.savingImageBtn
-                    : savedSingleDone
-                      ? g.savedImageBtn
-                      : g.saveImageBtn}
-                </span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsLightboxOpen(true);
-              }}
-              aria-label={g.fullscreenBtn}
-              className="h-9 px-3 rounded-xl bg-white/92 dark:bg-[#131B24]/92 hover:bg-white dark:hover:bg-[#1B2532] border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 shadow-sm backdrop-blur-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{g.fullscreenBtn}</span>
-            </button>
           </div>
         </div>
 

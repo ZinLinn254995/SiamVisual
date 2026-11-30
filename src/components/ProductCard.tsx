@@ -203,22 +203,6 @@ export function ProductCard({
             }}
             className={`w-full h-full ${usingFallback ? 'object-cover' : 'object-contain p-1.5'}`}
           />
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleSave(product);
-            }}
-            aria-pressed={isSaved}
-            aria-label={saveLabel}
-            className={`absolute top-1 right-1 inline-flex items-center justify-center w-7 h-7 rounded-lg border backdrop-blur-sm transition-colors cursor-pointer before:content-[""] before:absolute before:-inset-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-              isSaved
-                ? 'border-teal-500/40 bg-white/90 dark:bg-[#131B24]/90 text-teal-600 dark:text-teal-400'
-                : 'border-slate-200/80 dark:border-slate-700/80 bg-white/85 dark:bg-[#131B24]/85 text-slate-500 dark:text-slate-300'
-            }`}
-          >
-            <Bookmark className="w-3.5 h-3.5" fill={isSaved ? 'currentColor' : 'none'} />
-          </button>
         </div>
 
         <div className="p-2 flex flex-col gap-1.5 flex-1">
@@ -228,21 +212,21 @@ export function ProductCard({
             product={product}
             className={`text-[11px] font-medium text-slate-900 dark:text-slate-100 line-clamp-2 select-text ${titleLeadingClass}`}
           />
-          <div className="mt-auto flex items-center justify-between gap-1 pt-0.5">
-            <div className="min-w-0">
-              <div className="text-xs font-mono-num font-semibold text-slate-900 dark:text-slate-100 truncate">
-                {priceText}
-              </div>
-              <div
-                className={`text-[10px] font-mono-num font-semibold truncate ${
-                  isZeroCommission
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-teal-700 dark:text-teal-400'
-                }`}
-              >
-                {commRateText}
-              </div>
-            </div>
+          <div className="flex items-baseline justify-between gap-1 min-w-0">
+            <span className="text-xs font-mono-num font-semibold text-slate-900 dark:text-slate-100 truncate">
+              {priceText}
+            </span>
+            <span
+              className={`text-[10px] font-mono-num font-semibold truncate ${
+                isZeroCommission
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-teal-700 dark:text-teal-400'
+              }`}
+            >
+              {commRateText}
+            </span>
+          </div>
+          <div className="mt-auto flex items-center justify-between gap-1 pt-1 border-t border-slate-100 dark:border-slate-800/70">
             <button
               type="button"
               onClick={(e) => {
@@ -252,7 +236,23 @@ export function ProductCard({
               aria-label={`${t.score.tooltipBtn}: ${searchScore.score ?? '—'}`}
               className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 cursor-pointer"
             >
-              <ScoreRing score={searchScore.score} grade={ringGrade} size={30} strokeWidth={2.75} />
+              <ScoreRing score={searchScore.score} grade={ringGrade} size={28} strokeWidth={2.75} />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleSave(product);
+              }}
+              aria-pressed={isSaved}
+              aria-label={saveLabel}
+              className={`relative inline-flex items-center justify-center w-7 h-7 rounded-lg border transition-colors cursor-pointer before:content-[""] before:absolute before:-inset-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                isSaved
+                  ? 'border-teal-500/40 bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              <Bookmark className="w-3.5 h-3.5" fill={isSaved ? 'currentColor' : 'none'} />
             </button>
           </div>
         </div>
@@ -426,58 +426,62 @@ export function ProductCard({
             usingFallback ? 'object-cover' : 'object-contain p-2.5'
           }`}
         />
-
-        {/* Top-left Score Ring Trigger */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenScoreDetails(product);
-          }}
-          aria-label={`${t.score.tooltipBtn}: ${searchScore.score ?? '—'}`}
-          title={`${t.v2.searchScore.badgeShort}: ${gradeLabel}`}
-          className="absolute top-2 left-2 rounded-full bg-white/92 dark:bg-[#131B24]/92 p-0.5 shadow-sm border border-slate-200/80 dark:border-slate-700/80 backdrop-blur-sm hover:scale-105 transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-        >
-          <ScoreRing
-            score={searchScore.score}
-            grade={ringGrade}
-            size={isCompact ? 34 : 38}
-            strokeWidth={3}
-          />
-        </button>
-
-        {/* Top-right Save Bookmark */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleSave(product);
-          }}
-          aria-pressed={isSaved}
-          aria-label={saveLabel}
-          className={`absolute top-2 right-2 inline-flex items-center justify-center w-9 h-9 rounded-xl border backdrop-blur-sm transition-colors cursor-pointer active:scale-95 before:content-[""] before:absolute before:-inset-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-            isSaved
-              ? 'border-teal-500/40 bg-white/92 dark:bg-[#131B24]/92 text-teal-600 dark:text-teal-400'
-              : 'border-slate-200/80 dark:border-slate-700/80 bg-white/88 dark:bg-[#131B24]/88 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-          }`}
-        >
-          <Bookmark className="w-4 h-4" fill={isSaved ? 'currentColor' : 'none'} />
-        </button>
       </div>
 
       {/* Card Body */}
       <div className={`flex flex-col flex-1 ${isCompact ? 'p-2.5 gap-2' : 'p-3.5 gap-3'}`}>
-        {/* Grade + Category Line */}
-        <div className="flex items-center justify-between gap-2 text-[11px] min-w-0">
-          <span className={`font-semibold truncate ${gradeClass}`}>
-            <span aria-hidden="true">{gradeSymbol} </span>
-            {gradeLabel}
-          </span>
-          {!isCompact && (
-            <span className="text-slate-400 dark:text-slate-500 truncate">
-              {product.categoryLabel[language] || product.categoryLabel.en}
-            </span>
-          )}
+        {/* Header Row: Score Ring + Grade/Category + Save Bookmark */}
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenScoreDetails(product);
+              }}
+              aria-label={`${t.score.tooltipBtn}: ${searchScore.score ?? '—'}`}
+              title={`${t.v2.searchScore.badgeShort}: ${gradeLabel}`}
+              className="shrink-0 rounded-full hover:scale-105 transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+            >
+              <ScoreRing
+                score={searchScore.score}
+                grade={ringGrade}
+                size={isCompact ? 32 : 36}
+                strokeWidth={3}
+              />
+            </button>
+
+            <div className="min-w-0 flex-1">
+              <div className={`text-[11px] font-semibold truncate leading-tight ${gradeClass}`}>
+                <span aria-hidden="true">{gradeSymbol} </span>
+                {gradeLabel}
+              </div>
+              {!isCompact && (
+                <div className="text-[11px] text-slate-400 dark:text-slate-500 truncate leading-tight mt-0.5">
+                  {product.categoryLabel[language] || product.categoryLabel.en}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSave(product);
+            }}
+            aria-pressed={isSaved}
+            aria-label={saveLabel}
+            className={`relative inline-flex items-center justify-center shrink-0 rounded-xl border transition-colors cursor-pointer active:scale-95 before:content-[""] before:absolute before:-inset-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+              isCompact ? 'w-8 h-8' : 'w-9 h-9'
+            } ${
+              isSaved
+                ? 'border-teal-500/40 bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400'
+                : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:border-slate-300 dark:hover:border-slate-600'
+            }`}
+          >
+            <Bookmark className="w-4 h-4" fill={isSaved ? 'currentColor' : 'none'} />
+          </button>
         </div>
 
         {/* Title */}

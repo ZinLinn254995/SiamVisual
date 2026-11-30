@@ -7,6 +7,7 @@ import type {
   DeepVideoIdeaBlueprint,
   ProductItem,
   RankBoardSnapshot,
+  RecentSearchEntry,
   VideoIdeaConcept,
   VideoIdeasStrategyPack,
 } from './src/types.ts';
@@ -42,6 +43,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 interface ServerRankBoardCacheFile {
+  latestDateRange?: 'last7Day' | 'last30Day';
   latest?: RankBoardSnapshot;
   last7Day?: RankBoardSnapshot;
   last30Day?: RankBoardSnapshot;
@@ -51,14 +53,76 @@ const RANK_BOARD_CACHE_DIR = path.resolve(__dirname, '.siamvisual-cache');
 const RANK_BOARD_CACHE_FILE = path.join(RANK_BOARD_CACHE_DIR, 'rank-board-latest.json');
 let rankBoardServerCache: ServerRankBoardCacheFile | null = null;
 
+function isValidServerRankBoardSnapshot(value: unknown): value is RankBoardSnapshot {
+  if (!value || typeof value !== 'object') return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.syncedAt === 'string' &&
+    Array.isArray(obj.products) &&
+    Array.isArray(obj.categoryMarket) &&
+    Boolean(obj.marketSummary) &&
+    typeof obj.marketSummary === 'object'
+  );
+}
+
+function compactServerRankBoardSnapshot(snapshot: RankBoardSnapshot): RankBoardSnapshot {
+  const normalizedRange: 'last7Day' | 'last30Day' =
+    snapshot.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
+  return {
+    ...snapshot,
+    dateRange: normalizedRange,
+    products: snapshot.products.slice(0, 100).map((p) => ({
+      id: p.id,
+      thaiTitle: p.thaiTitle,
+      clearTitle: p.clearTitle,
+      whatItIs: p.whatItIs,
+      whySilentWorks: p.whySilentWorks,
+      category: p.category,
+      categoryLabel: p.categoryLabel,
+      ...(p.kalodataCategoryId ? { kalodataCategoryId: p.kalodataCategoryId } : {}),
+      shopName: p.shopName,
+      priceThb: p.priceThb,
+      commissionRate: p.commissionRate,
+      commissionThb: p.commissionThb,
+      visualTags: p.visualTags,
+      ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}),
+      ...(p.imageUrls && p.imageUrls.length > 0 ? { imageUrls: p.imageUrls.slice(0, 3) } : {}),
+      ...(p.productUrl ? { productUrl: p.productUrl } : {}),
+      ...(p.kalodataMetrics ? { kalodataMetrics: p.kalodataMetrics } : {}),
+      ...(p.aiEnriched ? { aiEnriched: true } : {}),
+    })),
+  };
+}
+
 async function readServerRankBoardCache(): Promise<ServerRankBoardCacheFile> {
   if (rankBoardServerCache) return rankBoardServerCache;
   try {
     const raw = await fs.readFile(RANK_BOARD_CACHE_FILE, 'utf8');
     const parsed = JSON.parse(raw) as ServerRankBoardCacheFile;
     if (parsed && typeof parsed === 'object') {
-      rankBoardServerCache = parsed;
-      return parsed;
+      const normalized: ServerRankBoardCacheFile = {
+        ...(parsed.latestDateRange === 'last7Day' || parsed.latestDateRange === 'last30Day'
+          ? { latestDateRange: parsed.latestDateRange }
+          : {}),
+        ...(isValidServerRankBoardSnapshot(parsed.last7Day)
+          ? { last7Day: { ...parsed.last7Day, dateRange: 'last7Day' } }
+          : {}),
+        ...(isValidServerRankBoardSnapshot(parsed.last30Day)
+          ? { last30Day: { ...parsed.last30Day, dateRange: 'last30Day' } }
+          : {}),
+      };
+      if (isValidServerRankBoardSnapshot(parsed.latest)) {
+        const legacyRange: 'last7Day' | 'last30Day' =
+          parsed.latest.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
+        if (!normalized[legacyRange]) {
+          normalized[legacyRange] = { ...parsed.latest, dateRange: legacyRange };
+        }
+        if (!normalized.latestDateRange) {
+          normalized.latestDateRange = legacyRange;
+        }
+      }
+      rankBoardServerCache = normalized;
+      return normalized;
     }
   } catch {
     // No disk cache yet
@@ -67,42 +131,144 @@ async function readServerRankBoardCache(): Promise<ServerRankBoardCacheFile> {
   return rankBoardServerCache;
 }
 
-async function writeServerRankBoardSnapshot(snapshot: RankBoardSnapshot): Promise<void> {
+async function writeServerRankBoardSnapshot(
+  snapshot: RankBoardSnapshot,
+  options?: { onlyIfNewer?: boolean }
+): Promise<ServerRankBoardCacheFile> {
   try {
     const current = await readServerRankBoardCache();
-    const compactSnapshot: RankBoardSnapshot = {
-      ...snapshot,
-      products: snapshot.products.map((p) => ({
-        id: p.id,
-        thaiTitle: p.thaiTitle,
-        clearTitle: p.clearTitle,
-        whatItIs: p.whatItIs,
-        whySilentWorks: p.whySilentWorks,
-        category: p.category,
-        categoryLabel: p.categoryLabel,
-        ...(p.kalodataCategoryId ? { kalodataCategoryId: p.kalodataCategoryId } : {}),
-        shopName: p.shopName,
-        priceThb: p.priceThb,
-        commissionRate: p.commissionRate,
-        commissionThb: p.commissionThb,
-        visualTags: p.visualTags,
-        ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}),
-        ...(p.imageUrls && p.imageUrls.length > 0 ? { imageUrls: p.imageUrls.slice(0, 3) } : {}),
-        ...(p.productUrl ? { productUrl: p.productUrl } : {}),
-        ...(p.kalodataMetrics ? { kalodataMetrics: p.kalodataMetrics } : {}),
-        ...(p.aiEnriched ? { aiEnriched: true } : {}),
-      })),
-    };
+    const compactSnapshot = compactServerRankBoardSnapshot(snapshot);
+    const range = compactSnapshot.dateRange;
+    const existing = current[range];
+
+    if (options?.onlyIfNewer && existing) {
+      const incomingMs = Date.parse(compactSnapshot.syncedAt);
+      const existingMs = Date.parse(existing.syncedAt);
+      if (Number.isFinite(existingMs) && (!Number.isFinite(incomingMs) || incomingMs <= existingMs)) {
+        return current;
+      }
+    }
+
     const next: ServerRankBoardCacheFile = {
-      ...current,
-      latest: compactSnapshot,
-      [compactSnapshot.dateRange]: compactSnapshot,
+      ...(current.last7Day ? { last7Day: current.last7Day } : {}),
+      ...(current.last30Day ? { last30Day: current.last30Day } : {}),
+      [range]: compactSnapshot,
+      latestDateRange: options?.onlyIfNewer
+        ? current.latestDateRange ?? range
+        : range,
     };
     rankBoardServerCache = next;
     await fs.mkdir(RANK_BOARD_CACHE_DIR, { recursive: true });
     await fs.writeFile(RANK_BOARD_CACHE_FILE, JSON.stringify(next), 'utf8');
+    return next;
   } catch (err) {
     console.warn('Could not persist Rank Board snapshot to disk cache:', err);
+    return rankBoardServerCache ?? {};
+  }
+}
+
+interface ServerSearchHistoryCacheFile {
+  entries: RecentSearchEntry[];
+  discoverRecentId: string | null;
+  clearedAt: string | null;
+  updatedAt: string;
+}
+
+const SEARCH_HISTORY_CACHE_FILE = path.join(RANK_BOARD_CACHE_DIR, 'search-history.json');
+const MAX_SERVER_SEARCH_HISTORY = 30;
+let searchHistoryServerCache: ServerSearchHistoryCacheFile | null = null;
+
+function compactServerSearchHistoryProduct(p: ProductItem): ProductItem {
+  return {
+    id: p.id,
+    thaiTitle: p.thaiTitle,
+    clearTitle: p.clearTitle,
+    whatItIs: p.whatItIs,
+    whySilentWorks: p.whySilentWorks,
+    category: p.category,
+    categoryLabel: p.categoryLabel,
+    ...(p.kalodataCategoryId ? { kalodataCategoryId: p.kalodataCategoryId } : {}),
+    shopName: p.shopName,
+    priceThb: p.priceThb,
+    commissionRate: p.commissionRate,
+    commissionThb: p.commissionThb,
+    visualTags: Array.isArray(p.visualTags) ? p.visualTags : [],
+    ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}),
+    ...(p.imageUrls && p.imageUrls.length > 0 ? { imageUrls: p.imageUrls.slice(0, 3) } : {}),
+    ...(p.productUrl ? { productUrl: p.productUrl } : {}),
+    ...(p.kalodataMetrics ? { kalodataMetrics: p.kalodataMetrics } : {}),
+    ...(p.aiEnriched ? { aiEnriched: true } : {}),
+  };
+}
+
+function isValidServerSearchHistoryEntry(value: unknown): value is RecentSearchEntry {
+  if (!value || typeof value !== 'object') return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.id === 'string' &&
+    obj.id.trim().length > 0 &&
+    typeof obj.searchedAt === 'string' &&
+    typeof obj.query === 'string' &&
+    Array.isArray(obj.cateIds) &&
+    Array.isArray(obj.products)
+  );
+}
+
+function sanitizeServerSearchHistoryEntry(entry: RecentSearchEntry): RecentSearchEntry {
+  return {
+    id: entry.id.trim().slice(0, 80),
+    searchedAt: entry.searchedAt,
+    query: entry.query.slice(0, 2048),
+    cateIds: entry.cateIds.filter((id): id is string => typeof id === 'string').slice(0, 20),
+    cateLabels: Array.isArray(entry.cateLabels) ? entry.cateLabels.slice(0, 20) : [],
+    mode: entry.mode === 'single_link' ? 'single_link' : 'rank',
+    products: entry.products
+      .filter((p) => p && typeof p === 'object' && typeof p.id === 'string')
+      .slice(0, 250)
+      .map(compactServerSearchHistoryProduct),
+    creditsUsed: typeof entry.creditsUsed === 'number' ? entry.creditsUsed : null,
+  };
+}
+
+async function readServerSearchHistoryCache(): Promise<ServerSearchHistoryCacheFile> {
+  if (searchHistoryServerCache) return searchHistoryServerCache;
+  try {
+    const raw = await fs.readFile(SEARCH_HISTORY_CACHE_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<ServerSearchHistoryCacheFile>;
+    if (parsed && typeof parsed === 'object') {
+      const entries = Array.isArray(parsed.entries)
+        ? parsed.entries.filter(isValidServerSearchHistoryEntry).slice(0, MAX_SERVER_SEARCH_HISTORY)
+        : [];
+      searchHistoryServerCache = {
+        entries,
+        discoverRecentId:
+          typeof parsed.discoverRecentId === 'string' && parsed.discoverRecentId.trim()
+            ? parsed.discoverRecentId.trim()
+            : null,
+        clearedAt: typeof parsed.clearedAt === 'string' ? parsed.clearedAt : null,
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+      };
+      return searchHistoryServerCache;
+    }
+  } catch {
+    // No disk cache yet
+  }
+  searchHistoryServerCache = {
+    entries: [],
+    discoverRecentId: null,
+    clearedAt: null,
+    updatedAt: new Date(0).toISOString(),
+  };
+  return searchHistoryServerCache;
+}
+
+async function writeServerSearchHistoryCache(next: ServerSearchHistoryCacheFile): Promise<void> {
+  searchHistoryServerCache = next;
+  try {
+    await fs.mkdir(RANK_BOARD_CACHE_DIR, { recursive: true });
+    await fs.writeFile(SEARCH_HISTORY_CACHE_FILE, JSON.stringify(next), 'utf8');
+  } catch (err) {
+    console.warn('Could not persist Search History to disk cache:', err);
   }
 }
 
@@ -268,7 +434,7 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '4mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
@@ -343,25 +509,65 @@ async function startServer() {
     }
   });
 
-  // Zero-credit restore of the latest persisted Thailand TikTok Shop Rank Board snapshot
+  // Zero-credit restore of the latest persisted Thailand TikTok Shop Rank Board snapshots (7d + 30d)
   app.get('/api/rank-board/latest', async (req, res) => {
     try {
       const cache = await readServerRankBoardCache();
       const rawRange = typeof req.query?.dateRange === 'string' ? req.query.dateRange : '';
       const requestedRange: 'last7Day' | 'last30Day' | null =
         rawRange === 'last7Day' || rawRange === 'last30Day' ? rawRange : null;
+      const preferredLatest =
+        cache.latestDateRange === 'last30Day'
+          ? cache.last30Day ?? cache.last7Day ?? null
+          : cache.last7Day ?? cache.last30Day ?? null;
       const snapshot = requestedRange
         ? cache[requestedRange] ?? null
-        : cache.latest ?? cache.last7Day ?? cache.last30Day ?? null;
+        : preferredLatest;
       res.json({
         snapshot,
+        snapshots: {
+          last7Day: cache.last7Day ?? null,
+          last30Day: cache.last30Day ?? null,
+        },
+        latestDateRange: cache.latestDateRange ?? snapshot?.dateRange ?? null,
         availableRanges: {
           last7Day: Boolean(cache.last7Day),
           last30Day: Boolean(cache.last30Day),
         },
       });
     } catch {
-      res.json({ snapshot: null, availableRanges: { last7Day: false, last30Day: false } });
+      res.json({
+        snapshot: null,
+        snapshots: { last7Day: null, last30Day: null },
+        latestDateRange: null,
+        availableRanges: { last7Day: false, last30Day: false },
+      });
+    }
+  });
+
+  // Zero-credit client -> server cache sync so locally cached 7d/30d snapshots survive container resets
+  app.put('/api/rank-board/sync-cache', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const rawList = Array.isArray(body?.snapshots) ? body.snapshots : [];
+      let current = await readServerRankBoardCache();
+      for (const item of rawList) {
+        if (isValidServerRankBoardSnapshot(item)) {
+          current = await writeServerRankBoardSnapshot(item, { onlyIfNewer: true });
+        }
+      }
+      res.json({
+        snapshots: {
+          last7Day: current.last7Day ?? null,
+          last30Day: current.last30Day ?? null,
+        },
+        availableRanges: {
+          last7Day: Boolean(current.last7Day),
+          last30Day: Boolean(current.last30Day),
+        },
+      });
+    } catch {
+      res.status(500).json({ error: 'Could not sync Rank Board cache.' });
     }
   });
 
@@ -389,6 +595,154 @@ async function startServer() {
     } catch (err) {
       const mapped = mapApiError(err);
       res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
+    }
+  });
+
+  // Zero-credit persistent Search History endpoints (survives reloads, cache clears & localStorage quota limits)
+  app.get('/api/search-history', async (_req, res) => {
+    try {
+      const cache = await readServerSearchHistoryCache();
+      res.json(cache);
+    } catch {
+      res.json({
+        entries: [],
+        discoverRecentId: null,
+        clearedAt: null,
+        updatedAt: new Date(0).toISOString(),
+      });
+    }
+  });
+
+  app.post('/api/search-history/upsert', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const rawEntry = body?.entry;
+      if (!isValidServerSearchHistoryEntry(rawEntry)) {
+        res.status(400).json({ error: 'Valid search history entry is required.' });
+        return;
+      }
+      const sanitized = sanitizeServerSearchHistoryEntry(rawEntry);
+      const current = await readServerSearchHistoryCache();
+      const merged = [
+        sanitized,
+        ...current.entries.filter((item) => item.id !== sanitized.id),
+      ]
+        .sort((a, b) => Date.parse(b.searchedAt) - Date.parse(a.searchedAt))
+        .slice(0, MAX_SERVER_SEARCH_HISTORY);
+
+      const requestedDiscoverId =
+        typeof body?.discoverRecentId === 'string' && body.discoverRecentId.trim()
+          ? body.discoverRecentId.trim()
+          : current.discoverRecentId;
+
+      const next: ServerSearchHistoryCacheFile = {
+        entries: merged,
+        discoverRecentId: requestedDiscoverId ?? merged[0]?.id ?? null,
+        clearedAt: current.clearedAt,
+        updatedAt: new Date().toISOString(),
+      };
+      await writeServerSearchHistoryCache(next);
+      res.json({ ok: true, count: merged.length });
+    } catch {
+      res.status(500).json({ error: 'Failed to save search history.' });
+    }
+  });
+
+  app.put('/api/search-history/sync', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const rawEntries = Array.isArray(body?.entries) ? body.entries : [];
+      const current = await readServerSearchHistoryCache();
+      const map = new Map<string, RecentSearchEntry>();
+      for (const item of rawEntries) {
+        if (!isValidServerSearchHistoryEntry(item)) continue;
+        const clean = sanitizeServerSearchHistoryEntry(item);
+        map.set(clean.id, clean);
+      }
+      for (const item of current.entries) {
+        if (!map.has(item.id)) {
+          map.set(item.id, item);
+        }
+      }
+      const merged = Array.from(map.values())
+        .sort((a, b) => Date.parse(b.searchedAt) - Date.parse(a.searchedAt))
+        .slice(0, MAX_SERVER_SEARCH_HISTORY);
+
+      const requestedDiscoverId =
+        typeof body?.discoverRecentId === 'string' && body.discoverRecentId.trim()
+          ? body.discoverRecentId.trim()
+          : current.discoverRecentId;
+
+      const next: ServerSearchHistoryCacheFile = {
+        entries: merged,
+        discoverRecentId:
+          requestedDiscoverId && merged.some((e) => e.id === requestedDiscoverId)
+            ? requestedDiscoverId
+            : merged[0]?.id ?? null,
+        clearedAt: current.clearedAt,
+        updatedAt: new Date().toISOString(),
+      };
+      await writeServerSearchHistoryCache(next);
+      res.json(next);
+    } catch {
+      res.status(500).json({ error: 'Failed to sync search history.' });
+    }
+  });
+
+  app.patch('/api/search-history/discover-pin', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const discoverRecentId =
+        typeof body?.discoverRecentId === 'string' && body.discoverRecentId.trim()
+          ? body.discoverRecentId.trim()
+          : null;
+      const current = await readServerSearchHistoryCache();
+      const next: ServerSearchHistoryCacheFile = {
+        ...current,
+        discoverRecentId,
+        updatedAt: new Date().toISOString(),
+      };
+      await writeServerSearchHistoryCache(next);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Failed to update pinned search.' });
+    }
+  });
+
+  app.delete('/api/search-history/:id', async (req, res) => {
+    try {
+      const searchId = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+      const current = await readServerSearchHistoryCache();
+      const remaining = current.entries.filter((item) => item.id !== searchId);
+      const nextDiscoverId =
+        current.discoverRecentId === searchId
+          ? remaining[0]?.id ?? null
+          : current.discoverRecentId;
+      const next: ServerSearchHistoryCacheFile = {
+        entries: remaining,
+        discoverRecentId: nextDiscoverId,
+        clearedAt: current.clearedAt,
+        updatedAt: new Date().toISOString(),
+      };
+      await writeServerSearchHistoryCache(next);
+      res.json({ ok: true, count: remaining.length });
+    } catch {
+      res.status(500).json({ error: 'Failed to delete search history item.' });
+    }
+  });
+
+  app.delete('/api/search-history', async (_req, res) => {
+    try {
+      const next: ServerSearchHistoryCacheFile = {
+        entries: [],
+        discoverRecentId: null,
+        clearedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      await writeServerSearchHistoryCache(next);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Failed to clear search history.' });
     }
   });
 
