@@ -2127,3 +2127,107 @@ EXACT OUTPUT REQUIREMENTS:
         : 'PASSED (8/8 Checks Verified — Mute Test, 9:16 Safe Zone, Frame 0.1s Hook, Camera/Lighting/60-30-10, Zero-Friction Desire, Verbatim Anchors, Optical Buzzword-Free Keyframes, Stable 1+1 Motion & Foley Mix).',
   };
 }
+
+export interface ProductTitleTranslationResult {
+  my: string;
+  en: string;
+  th: string;
+}
+
+const titleTranslationCache = new Map<string, ProductTitleTranslationResult>();
+const TITLE_TRANSLATION_CACHE_MAX = 800;
+
+const titleTranslationSchema = {
+  type: Type.OBJECT,
+  properties: {
+    my: {
+      type: Type.STRING,
+      description: 'Natural, accurate, concise Burmese (Myanmar Unicode) translation of the product name.',
+    },
+    en: {
+      type: Type.STRING,
+      description: 'Natural, accurate, concise English translation of the product name.',
+    },
+    th: {
+      type: Type.STRING,
+      description: 'Natural, accurate, concise Thai translation of the product name.',
+    },
+  },
+  required: ['my', 'en', 'th'],
+};
+
+function normalizeTitleCacheKey(title: string, kind: 'title' | 'description'): string {
+  return `${kind}:${title.trim().replace(/\s+/g, ' ').toLowerCase()}`;
+}
+
+export async function translateProductTitle(
+  rawTitle: string,
+  kind: 'title' | 'description' = 'title'
+): Promise<ProductTitleTranslationResult> {
+  const maxLen = kind === 'description' ? 2500 : 400;
+  const cleanedInput = rawTitle.trim().slice(0, maxLen);
+  if (!cleanedInput) {
+    throw new Error('Text to translate is required.');
+  }
+
+  const cacheKey = normalizeTitleCacheKey(cleanedInput, kind);
+  const cached = titleTranslationCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const prompt =
+    kind === 'description'
+      ? `Translate this TikTok Shop seller product description accurately and clearly into Burmese (my), English (en), and Thai (th).
+
+Seller description:
+${cleanedInput}
+
+Rules:
+- Keep brand names, specs, quantities/sizes, ingredients, and key usage points accurate.
+- Preserve clear readability and line breaks where helpful, removing noisy spam emojis.
+- "my" MUST be natural Myanmar Unicode script (never untranslated Thai).
+- "en" MUST be natural, clear English (never untranslated Thai or Burmese).
+- "th" MUST be natural, clean Thai script.
+- Return valid JSON matching the schema with all three non-empty fields: my, en, th.`
+      : `Translate this TikTok Shop product title cleanly and accurately into Burmese (my), English (en), and Thai (th).
+
+Product title:
+${cleanedInput}
+
+Rules:
+- Keep brand names, model codes, and sizes/quantities (e.g., 50ml, 200g, SPF50+, 2in1) intact.
+- Remove spammy promo brackets/emojis like 🔥, ส่งฟรี, พร้อมส่ง, ของแท้100% so each translation reads cleanly as the actual product name.
+- "my" MUST be natural Myanmar Unicode script (never untranslated Thai).
+- "en" MUST be natural, concise English (never untranslated Thai or Burmese).
+- "th" MUST be natural, concise Thai script.
+- Return valid JSON matching the schema with all three non-empty fields: my, en, th.`;
+
+  const parsed = await generateStructuredJsonStream<ProductTitleTranslationResult>({
+    contents: prompt,
+    config: {
+      systemInstruction:
+        'You are a precise e-commerce product translator specializing in Thai, Burmese (Myanmar), and English.',
+      responseMimeType: 'application/json',
+      responseSchema: titleTranslationSchema,
+    },
+    timeoutMs: kind === 'description' ? 25_000 : 15_000,
+    label: kind === 'description' ? 'TRANSLATE_DESCRIPTION' : 'TRANSLATE_TITLE',
+  });
+
+  const result: ProductTitleTranslationResult = {
+    my: typeof parsed?.my === 'string' && parsed.my.trim() ? parsed.my.trim() : cleanedInput,
+    en: typeof parsed?.en === 'string' && parsed.en.trim() ? parsed.en.trim() : cleanedInput,
+    th: typeof parsed?.th === 'string' && parsed.th.trim() ? parsed.th.trim() : cleanedInput,
+  };
+
+  if (titleTranslationCache.size >= TITLE_TRANSLATION_CACHE_MAX) {
+    const oldestKey = titleTranslationCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      titleTranslationCache.delete(oldestKey);
+    }
+  }
+  titleTranslationCache.set(cacheKey, result);
+  return result;
+}
+

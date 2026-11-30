@@ -1,29 +1,44 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bookmark } from 'lucide-react';
-import { UI_STRINGS } from '../i18n';
+import { ArrowRight, Bookmark, ExternalLink } from 'lucide-react';
+import type { Translations } from '../i18n';
 import { getStudioFallbackImage } from '../lib/media';
-import { ensureProductV2Intelligence } from '../lib/productIntelligenceView';
+import {
+  ensureProductV2Intelligence,
+  type ExcludedIntelligenceCardItem,
+  type RankedIntelligenceCardItem,
+} from '../lib/productIntelligenceView';
 import {
   evaluateSearchOpportunityScore,
   type SearchOpportunityScoreResult,
   type SearchScoreGrade,
 } from '../lib/searchScoreEngine';
-import type { Language, ProductItem, ResultViewMode, ScoreGrade } from '../types';
+import { getTikTokShopProductUrl } from '../lib/tiktokLink';
+import type {
+  CardDensity,
+  Language,
+  ProductItem,
+  ResultViewMode,
+  ScoreGrade,
+} from '../types';
+import { TranslatableProductName } from './ProductNameTooltip';
 import { ScoreRing } from './ScoreRing';
 
 export interface ProductCardProps {
   product: ProductItem;
-  searchScore?: SearchOpportunityScoreResult;
-  rank?: number;
-  variant?: ResultViewMode;
+  intelligenceItem?: RankedIntelligenceCardItem | ExcludedIntelligenceCardItem;
+  index: number;
   language: Language;
   isSaved: boolean;
-  selected?: boolean;
+  viewMode: ResultViewMode;
+  density: CardDensity;
+  nowMs?: number;
+  t: Translations;
   onSelect: (product: ProductItem) => void;
   onToggleSave: (product: ProductItem) => void;
+  onOpenScoreDetails: (product: ProductItem) => void;
 }
 
-function mapGrade(grade: SearchScoreGrade): ScoreGrade {
+function mapSearchGradeToRingGrade(grade: SearchScoreGrade): ScoreGrade {
   switch (grade) {
     case 'TOP':
       return 'top';
@@ -31,27 +46,90 @@ function mapGrade(grade: SearchScoreGrade): ScoreGrade {
       return 'strong';
     case 'MODERATE':
       return 'fair';
+    case 'WEAK':
+    case 'NOT_MONETIZABLE':
     default:
       return 'low';
   }
 }
 
+function searchGradeSymbol(grade: SearchScoreGrade): string {
+  switch (grade) {
+    case 'TOP':
+      return '★';
+    case 'STRONG':
+      return '◆';
+    case 'MODERATE':
+      return '●';
+    default:
+      return '▾';
+  }
+}
+
+function getSearchGradeBadgeClass(grade: SearchScoreGrade): string {
+  switch (grade) {
+    case 'TOP':
+      return 'text-emerald-700 dark:text-emerald-400';
+    case 'STRONG':
+      return 'text-teal-700 dark:text-teal-400';
+    case 'MODERATE':
+      return 'text-amber-700 dark:text-amber-400';
+    case 'NOT_MONETIZABLE':
+    case 'WEAK':
+      return 'text-rose-700 dark:text-rose-400';
+    default:
+      return 'text-slate-500 dark:text-slate-400';
+  }
+}
+
+function formatCompactThb(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000) return `฿${(value / 1_000_000).toFixed(1)}M`;
+  if (abs >= 10_000) return `฿${Math.round(value / 1_000)}k`;
+  if (abs >= 1_000) return `฿${(value / 1_000).toFixed(1)}k`;
+  return `฿${Math.round(value).toLocaleString()}`;
+}
+
+function formatCompactCount(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (abs >= 10_000) return `${Math.round(value / 1_000)}k`;
+  if (abs >= 1_000) return `${(value / 1_000).toFixed(1)}k`;
+  return Math.round(value).toLocaleString();
+}
+
+function adaptWindowLabel(label: string, is30d: boolean): string {
+  if (!is30d) return label;
+  return label.replace(/7d/gi, '30d').replace(/၇\s*ရက်/g, '၃၀ ရက်');
+}
+
 export function ProductCard({
   product: rawProduct,
-  searchScore: precomputedScore,
-  rank,
-  variant = 'grid',
+  intelligenceItem,
   language,
   isSaved,
-  selected = false,
+  viewMode,
+  density,
+  nowMs,
+  t,
   onSelect,
   onToggleSave,
+  onOpenScoreDetails,
 }: ProductCardProps) {
-  const ui = UI_STRINGS[language];
   const product = useMemo(
-    () => (precomputedScore ? rawProduct : ensureProductV2Intelligence(rawProduct)),
-    [rawProduct, precomputedScore]
+    () => intelligenceItem?.product ?? ensureProductV2Intelligence(rawProduct, { nowMs }),
+    [intelligenceItem, rawProduct, nowMs]
   );
+
+  const searchScore: SearchOpportunityScoreResult = useMemo(
+    () =>
+      intelligenceItem?.searchScore ??
+      evaluateSearchOpportunityScore(product.validatedMetrics!),
+    [intelligenceItem, product.validatedMetrics]
+  );
+
   const fallbackSrc = getStudioFallbackImage(product.category);
   const [imgSrc, setImgSrc] = useState<string>(product.imageUrl || fallbackSrc);
   const [usingFallback, setUsingFallback] = useState<boolean>(!product.imageUrl);
@@ -66,23 +144,124 @@ export function ProductCard({
     }
   }, [product.id, product.imageUrl, fallbackSrc]);
 
-  const searchScore = useMemo(
-    () => precomputedScore ?? evaluateSearchOpportunityScore(product.validatedMetrics!),
-    [precomputedScore, product.validatedMetrics]
-  );
-  const scoreGrade = mapGrade(searchScore.grade);
+  const ringGrade = mapSearchGradeToRingGrade(searchScore.grade);
+  const gradeLabel = t.v2.searchScore.grades[searchScore.grade];
+  const gradeClass = getSearchGradeBadgeClass(searchScore.grade);
+  const gradeSymbol = searchGradeSymbol(searchScore.grade);
+
+  const dateRange =
+    product.kalodataMetrics?.dateRange ?? product.validatedMetrics?.dateRange ?? 'last7Day';
+  const is30d = dateRange === 'last30Day';
+
+  const salesLabel = adaptWindowLabel(t.card.sales7d, is30d);
+  const videoRevLabel = adaptWindowLabel(t.card.videoRev7d, is30d);
 
   const isZeroCommission =
     product.commissionRate === 0 || searchScore.status === 'NOT_MONETIZABLE';
   const priceText = product.priceThb !== null ? `฿${product.priceThb.toLocaleString()}` : '—';
-  const commText = product.commissionRate !== null ? `${product.commissionRate}%` : '—';
-  const saveLabel = isSaved ? ui.actions.unsave : ui.actions.save;
+  const commRateText = product.commissionRate !== null ? `${product.commissionRate}%` : '—';
+  const commThbText =
+    product.commissionThb !== null && product.commissionThb > 0
+      ? `฿${Math.round(product.commissionThb).toLocaleString()}`
+      : null;
 
-  const borderClass = selected
-    ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/30'
-    : 'border-[var(--border-default)] hover:border-[var(--border-strong)]';
+  const salesVal = product.kalodataMetrics?.salesVolume7d ?? null;
+  const videoRevVal = product.kalodataMetrics?.videoRevenueThb7d ?? null;
+  const tiktokUrl = getTikTokShopProductUrl(product);
+  const saveLabel = isSaved ? t.card.unsaveProduct : t.card.saveProduct;
+  const titleLeadingClass = language === 'my' ? 'leading-[1.55]' : 'leading-snug';
+  const isMicro = density === 'micro';
+  const isCompact = density === 'compact';
 
-  if (variant === 'list') {
+  // Micro Grid View (ultra-dense visual browsing)
+  if (viewMode === 'grid' && isMicro) {
+    return (
+      <article
+        data-product-id={product.id}
+        onClick={() => onSelect(product)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onSelect(product);
+          }
+        }}
+        className="group flex flex-col rounded-xl bg-white dark:bg-[#131B24] border border-slate-200 dark:border-slate-800 hover:border-teal-400 dark:hover:border-teal-600 overflow-hidden transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+      >
+        <div className="relative aspect-square w-full overflow-hidden bg-slate-50 dark:bg-[#0D131A] border-b border-slate-100 dark:border-slate-800/80">
+          <img
+            src={imgSrc}
+            alt={product.thaiTitle}
+            referrerPolicy="no-referrer"
+            loading="lazy"
+            onError={() => {
+              if (imgSrc !== fallbackSrc) {
+                setImgSrc(fallbackSrc);
+                setUsingFallback(true);
+              }
+            }}
+            className={`w-full h-full ${usingFallback ? 'object-cover' : 'object-contain p-1.5'}`}
+          />
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSave(product);
+            }}
+            aria-pressed={isSaved}
+            aria-label={saveLabel}
+            className={`absolute top-1 right-1 inline-flex items-center justify-center w-7 h-7 rounded-lg border backdrop-blur-sm transition-colors cursor-pointer before:content-[""] before:absolute before:-inset-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+              isSaved
+                ? 'border-teal-500/40 bg-white/90 dark:bg-[#131B24]/90 text-teal-600 dark:text-teal-400'
+                : 'border-slate-200/80 dark:border-slate-700/80 bg-white/85 dark:bg-[#131B24]/85 text-slate-500 dark:text-slate-300'
+            }`}
+          >
+            <Bookmark className="w-3.5 h-3.5" fill={isSaved ? 'currentColor' : 'none'} />
+          </button>
+        </div>
+
+        <div className="p-2 flex flex-col gap-1.5 flex-1">
+          <TranslatableProductName
+            as="h3"
+            text={product.thaiTitle}
+            product={product}
+            className={`text-[11px] font-medium text-slate-900 dark:text-slate-100 line-clamp-2 select-text ${titleLeadingClass}`}
+          />
+          <div className="mt-auto flex items-center justify-between gap-1 pt-0.5">
+            <div className="min-w-0">
+              <div className="text-xs font-mono-num font-semibold text-slate-900 dark:text-slate-100 truncate">
+                {priceText}
+              </div>
+              <div
+                className={`text-[10px] font-mono-num font-semibold truncate ${
+                  isZeroCommission
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-teal-700 dark:text-teal-400'
+                }`}
+              >
+                {commRateText}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenScoreDetails(product);
+              }}
+              aria-label={`${t.score.tooltipBtn}: ${searchScore.score ?? '—'}`}
+              className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 cursor-pointer"
+            >
+              <ScoreRing score={searchScore.score} grade={ringGrade} size={30} strokeWidth={2.75} />
+            </button>
+          </div>
+        </div>
+      </article>
+    );
+  }
+
+  // List View
+  if (viewMode === 'list') {
     return (
       <article
         onClick={() => onSelect(product)}
@@ -94,20 +273,13 @@ export function ProductCard({
             onSelect(product);
           }
         }}
-        className={`group flex items-center gap-3 p-3 rounded-[var(--radius-card)] bg-[var(--surface-card)] border transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${borderClass}`}
+        className={`group flex items-start sm:items-center gap-3 sm:gap-4 rounded-2xl bg-white dark:bg-[#131B24] border border-slate-200 dark:border-slate-800 hover:border-teal-400 dark:hover:border-teal-600 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+          isMicro ? 'p-2.5' : 'p-3 sm:p-4'
+        }`}
       >
-        {rank !== undefined && (
-          <span
-            className={`w-7 shrink-0 text-center font-mono-num tabular-nums text-xs font-semibold ${
-              rank <= 3 ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
-            }`}
-          >
-            #{rank}
-          </span>
-        )}
         <div
-          className={`w-20 h-20 rounded-xl overflow-hidden shrink-0 border border-[var(--border-subtle)] ${
-            usingFallback ? 'bg-[var(--surface-subtle)]' : 'bg-[var(--surface-subtle)] p-1.5'
+          className={`rounded-xl overflow-hidden shrink-0 border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-[#0D131A] ${
+            isMicro ? 'w-14 h-14' : isCompact ? 'w-16 h-16 sm:w-20 sm:h-20' : 'w-20 h-20 sm:w-24 sm:h-24'
           }`}
         >
           <img
@@ -121,32 +293,86 @@ export function ProductCard({
                 setUsingFallback(true);
               }
             }}
-            className={`w-full h-full ${usingFallback ? 'object-cover' : 'object-contain'}`}
+            className={`w-full h-full ${usingFallback ? 'object-cover' : 'object-contain p-1.5'}`}
           />
         </div>
 
-        <div className="flex-1 min-w-0 space-y-2">
-          <h3 className="text-sm font-medium text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors line-clamp-2 leading-snug">
-            {product.thaiTitle}
-          </h3>
+        <div className="flex-1 min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <span className={`font-semibold ${gradeClass}`}>
+              <span aria-hidden="true">{gradeSymbol} </span>
+              {gradeLabel}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="truncate max-w-[140px]">
+              {product.categoryLabel[language] || product.categoryLabel.en}
+            </span>
+            {!isMicro && product.shopName && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="truncate max-w-[140px]">{product.shopName}</span>
+              </>
+            )}
+          </div>
 
-          <div className="flex items-center gap-2.5 text-sm font-mono-num tabular-nums">
-            <span className="font-semibold text-[var(--text-primary)]">{priceText}</span>
-            <span aria-hidden="true" className="text-[var(--border-strong)]">
-              ·
+          <TranslatableProductName
+            as="h3"
+            text={product.thaiTitle}
+            product={product}
+            className={`text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-teal-700 dark:group-hover:text-teal-300 transition-colors line-clamp-2 select-text ${titleLeadingClass}`}
+          />
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono-num">
+            <span className="font-semibold text-slate-900 dark:text-slate-100">
+              {priceText}
             </span>
             <span
               className={`font-semibold ${
-                isZeroCommission ? 'text-[var(--danger)]' : 'text-[var(--accent-text)]'
+                isZeroCommission
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-teal-700 dark:text-teal-400'
               }`}
             >
-              {commText}
+              {commRateText}
+              {commThbText ? ` (${commThbText})` : ''}
             </span>
+            {!isMicro && (
+              <>
+                <span className="text-slate-500 dark:text-slate-400">
+                  {salesLabel}: <strong className="text-slate-700 dark:text-slate-200">{formatCompactCount(salesVal)}</strong>
+                </span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  {videoRevLabel}: <strong className="text-slate-700 dark:text-slate-200">{formatCompactThb(videoRevVal)}</strong>
+                </span>
+              </>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <ScoreRing score={searchScore.score} grade={scoreGrade} size={38} strokeWidth={3} />
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenScoreDetails(product);
+            }}
+            aria-label={`${t.v2.searchScore.badgeShort}: ${searchScore.score ?? '—'}`}
+            title={`${t.v2.searchScore.badgeShort}: ${gradeLabel}`}
+            className="inline-flex flex-col items-center gap-0.5 rounded-xl p-1 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+          >
+            <ScoreRing
+              score={searchScore.score}
+              grade={ringGrade}
+              size={isMicro ? 34 : 40}
+              strokeWidth={3}
+            />
+            {!isMicro && (
+              <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-none">
+                {t.v2.searchScore.badgeShort}
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={(e) => {
@@ -155,10 +381,10 @@ export function ProductCard({
             }}
             aria-pressed={isSaved}
             aria-label={saveLabel}
-            className={`inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-[var(--radius-control)] transition-colors cursor-pointer shrink-0 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+            className={`relative inline-flex items-center justify-center w-9 h-9 rounded-xl border transition-colors cursor-pointer before:content-[""] before:absolute before:-inset-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
               isSaved
-                ? 'text-[var(--accent-text)] bg-[var(--accent-soft)]'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
+                ? 'border-teal-500/40 bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300'
+                : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
             <Bookmark className="w-4 h-4" fill={isSaved ? 'currentColor' : 'none'} />
@@ -168,8 +394,10 @@ export function ProductCard({
     );
   }
 
+  // Grid View (spacious / standard / compact)
   return (
     <article
+      data-product-id={product.id}
       onClick={() => onSelect(product)}
       role="button"
       tabIndex={0}
@@ -179,13 +407,10 @@ export function ProductCard({
           onSelect(product);
         }
       }}
-      className={`group flex flex-col rounded-[var(--radius-card)] bg-[var(--surface-card)] border overflow-hidden transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${borderClass}`}
+      className="group flex flex-col rounded-2xl bg-white dark:bg-[#131B24] border border-slate-200 dark:border-slate-800 hover:border-teal-400 dark:hover:border-teal-600 overflow-hidden transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
     >
-      <div
-        className={`relative aspect-square w-full overflow-hidden border-b border-[var(--border-subtle)] ${
-          usingFallback ? 'bg-[var(--surface-subtle)]' : 'bg-[var(--surface-subtle)] p-2'
-        }`}
-      >
+      {/* Product Image Header */}
+      <div className="relative aspect-square w-full overflow-hidden bg-slate-50 dark:bg-[#0D131A] border-b border-slate-100 dark:border-slate-800/80">
         <img
           src={imgSrc}
           alt={product.thaiTitle}
@@ -198,22 +423,30 @@ export function ProductCard({
             }
           }}
           className={`w-full h-full transition-transform duration-200 group-hover:scale-[1.03] ${
-            usingFallback ? 'object-cover' : 'object-contain'
+            usingFallback ? 'object-cover' : 'object-contain p-2.5'
           }`}
         />
 
-        {rank !== undefined && (
-          <span
-            className={`absolute top-1.5 left-1.5 px-2 py-0.5 rounded-lg border backdrop-blur-sm font-mono-num tabular-nums text-[11px] font-semibold ${
-              rank <= 3
-                ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                : 'border-[var(--border-default)] bg-[var(--surface-overlay)] text-[var(--text-primary)]'
-            }`}
-          >
-            #{rank}
-          </span>
-        )}
+        {/* Top-left Score Ring Trigger */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenScoreDetails(product);
+          }}
+          aria-label={`${t.score.tooltipBtn}: ${searchScore.score ?? '—'}`}
+          title={`${t.v2.searchScore.badgeShort}: ${gradeLabel}`}
+          className="absolute top-2 left-2 rounded-full bg-white/92 dark:bg-[#131B24]/92 p-0.5 shadow-sm border border-slate-200/80 dark:border-slate-700/80 backdrop-blur-sm hover:scale-105 transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+        >
+          <ScoreRing
+            score={searchScore.score}
+            grade={ringGrade}
+            size={isCompact ? 34 : 38}
+            strokeWidth={3}
+          />
+        </button>
 
+        {/* Top-right Save Bookmark */}
         <button
           type="button"
           onClick={(e) => {
@@ -222,37 +455,125 @@ export function ProductCard({
           }}
           aria-pressed={isSaved}
           aria-label={saveLabel}
-          className={`absolute top-1.5 right-1.5 inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-control)] border backdrop-blur-sm transition-colors cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 before:content-[""] before:absolute before:-inset-1 ${
+          className={`absolute top-2 right-2 inline-flex items-center justify-center w-9 h-9 rounded-xl border backdrop-blur-sm transition-colors cursor-pointer active:scale-95 before:content-[""] before:absolute before:-inset-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
             isSaved
-              ? 'border-[var(--accent-border)] bg-[var(--surface-overlay)] text-[var(--accent-text)]'
-              : 'border-[var(--border-default)] bg-[var(--surface-overlay)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              ? 'border-teal-500/40 bg-white/92 dark:bg-[#131B24]/92 text-teal-600 dark:text-teal-400'
+              : 'border-slate-200/80 dark:border-slate-700/80 bg-white/88 dark:bg-[#131B24]/88 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <Bookmark className="w-4 h-4" fill={isSaved ? 'currentColor' : 'none'} />
         </button>
       </div>
 
-      <div className="flex flex-col flex-1 p-3 gap-2.5">
-        <h3 className="text-[13px] sm:text-sm font-medium text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors line-clamp-2 leading-snug min-h-[2.4em]">
-          {product.thaiTitle}
-        </h3>
+      {/* Card Body */}
+      <div className={`flex flex-col flex-1 ${isCompact ? 'p-2.5 gap-2' : 'p-3.5 gap-3'}`}>
+        {/* Grade + Category Line */}
+        <div className="flex items-center justify-between gap-2 text-[11px] min-w-0">
+          <span className={`font-semibold truncate ${gradeClass}`}>
+            <span aria-hidden="true">{gradeSymbol} </span>
+            {gradeLabel}
+          </span>
+          {!isCompact && (
+            <span className="text-slate-400 dark:text-slate-500 truncate">
+              {product.categoryLabel[language] || product.categoryLabel.en}
+            </span>
+          )}
+        </div>
 
-        <div className="mt-auto pt-1 flex items-center justify-between gap-2">
-          <div className="min-w-0 flex flex-col">
-            <span className="text-sm font-mono-num tabular-nums font-semibold text-[var(--text-primary)] truncate">
+        {/* Title */}
+        <TranslatableProductName
+          as="h3"
+          text={product.thaiTitle}
+          product={product}
+          className={`font-semibold text-slate-900 dark:text-slate-100 group-hover:text-teal-700 dark:group-hover:text-teal-300 transition-colors line-clamp-2 select-text ${
+            isCompact ? 'text-xs' : 'text-sm'
+          } ${titleLeadingClass}`}
+        />
+
+        {/* 2-Column Core Metrics Grid */}
+        <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+          <div className="rounded-lg bg-slate-50 dark:bg-[#0D131A] px-2 py-1.5 min-w-0">
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+              {t.card.price}
+            </div>
+            <div className="text-xs sm:text-sm font-mono-num font-semibold text-slate-900 dark:text-slate-100 truncate">
               {priceText}
-            </span>
-            <span
-              className={`text-xs font-mono-num tabular-nums font-semibold truncate ${
-                isZeroCommission ? 'text-[var(--danger)]' : 'text-[var(--accent-text)]'
-              }`}
-            >
-              {commText}
-            </span>
+            </div>
           </div>
 
-          <ScoreRing score={searchScore.score} grade={scoreGrade} size={36} strokeWidth={3} />
+          <div className="rounded-lg bg-slate-50 dark:bg-[#0D131A] px-2 py-1.5 min-w-0">
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+              {t.card.commission}
+            </div>
+            <div
+              className={`text-xs sm:text-sm font-mono-num font-semibold truncate ${
+                isZeroCommission
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-teal-700 dark:text-teal-400'
+              }`}
+            >
+              {commRateText}
+              {!isCompact && commThbText ? (
+                <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400 ml-1">
+                  {commThbText}
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          {!isCompact && (
+            <>
+              <div className="rounded-lg bg-slate-50 dark:bg-[#0D131A] px-2 py-1.5 min-w-0">
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  {salesLabel}
+                </div>
+                <div className="text-xs font-mono-num font-semibold text-slate-800 dark:text-slate-200 truncate">
+                  {formatCompactCount(salesVal)}
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-slate-50 dark:bg-[#0D131A] px-2 py-1.5 min-w-0">
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  {videoRevLabel}
+                </div>
+                <div className="text-xs font-mono-num font-semibold text-slate-800 dark:text-slate-200 truncate">
+                  {formatCompactThb(videoRevVal)}
+                </div>
+              </div>
+            </>
+          )}
         </div>
+
+        {/* Footer Actions */}
+        {!isCompact && (
+          <div className="mt-auto pt-1 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect(product);
+              }}
+              className="flex-1 min-h-[38px] px-3 rounded-xl bg-teal-600 hover:bg-teal-700 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+            >
+              <span className="truncate">{t.card.createPlan}</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+            </button>
+
+            {tiktokUrl && (
+              <a
+                href={tiktokUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                aria-label={t.card.openTikTokShop}
+                title={t.card.openTikTokShop}
+                className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:border-slate-300 dark:hover:border-slate-600 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
+          </div>
+        )}
       </div>
     </article>
   );

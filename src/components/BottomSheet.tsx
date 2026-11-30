@@ -1,4 +1,10 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type TouchEvent as ReactTouchEvent,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useBackHistoryLayer } from '../lib/backHistory';
 
@@ -6,10 +12,15 @@ export interface BottomSheetProps {
   isOpen: boolean;
   onClose: () => void;
   historyKey: string;
-  mode?: 'responsive' | 'sheet' | 'dialog';
+  variant?: 'sheet' | 'dialog';
   maxWidthClass?: string;
+  zIndexClass?: string;
+  backdropClassName?: string;
+  panelClassName?: string;
   ariaLabel?: string;
   labelledBy?: string;
+  showHandleOnDesktop?: boolean;
+  showMobileHandle?: boolean;
   children: ReactNode;
 }
 
@@ -22,11 +33,11 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
-let lockCount = 0;
-let prevOverflow = '';
-const openStack: symbol[] = [];
+let bodyScrollLockCount = 0;
+let previousBodyOverflow = '';
+const activeSheetStack: symbol[] = [];
 
-function getFocusable(root: HTMLElement): HTMLElement[] {
+function getFocusableElements(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
     (el) => el.offsetParent !== null || el.getClientRects().length > 0
   );
@@ -36,10 +47,15 @@ export function BottomSheet({
   isOpen,
   onClose,
   historyKey,
-  mode = 'responsive',
-  maxWidthClass = 'max-w-md',
+  variant = 'sheet',
+  maxWidthClass = 'max-w-lg',
+  zIndexClass = 'z-50',
+  backdropClassName = 'bg-slate-950/50 backdrop-blur-[2px]',
+  panelClassName = '',
   ariaLabel,
   labelledBy,
+  showHandleOnDesktop = false,
+  showMobileHandle = true,
   children,
 }: BottomSheetProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -49,20 +65,29 @@ export function BottomSheet({
   onCloseRef.current = onClose;
 
   const [keyboardInset, setKeyboardInset] = useState(0);
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartYRef = useRef<number | null>(null);
+  const dragStartTimeRef = useRef<number>(0);
 
   useBackHistoryLayer(isOpen, onClose, historyKey);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setDragOffsetY(0);
+      setIsDragging(false);
+      dragStartYRef.current = null;
+      return;
+    }
 
     const token = Symbol(historyKey);
-    openStack.push(token);
+    activeSheetStack.push(token);
 
-    if (lockCount === 0) {
-      prevOverflow = document.body.style.overflow;
+    if (bodyScrollLockCount === 0) {
+      previousBodyOverflow = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
     }
-    lockCount += 1;
+    bodyScrollLockCount += 1;
 
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -70,7 +95,7 @@ export function BottomSheet({
     const raf = window.requestAnimationFrame(() => {
       const panel = panelRef.current;
       if (!panel || panel.contains(document.activeElement)) return;
-      const focusables = getFocusable(panel);
+      const focusables = getFocusableElements(panel);
       if (focusables.length > 0) {
         focusables[0].focus({ preventScroll: true });
       } else {
@@ -79,7 +104,7 @@ export function BottomSheet({
     });
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (openStack[openStack.length - 1] !== token) return;
+      if (activeSheetStack[activeSheetStack.length - 1] !== token) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -89,7 +114,7 @@ export function BottomSheet({
       if (e.key === 'Tab') {
         const panel = panelRef.current;
         if (!panel) return;
-        const focusables = getFocusable(panel);
+        const focusables = getFocusableElements(panel);
         if (focusables.length === 0) {
           e.preventDefault();
           panel.focus();
@@ -126,19 +151,21 @@ export function BottomSheet({
     window.addEventListener('keydown', handleKeyDown, true);
     window.addEventListener('resize', syncViewport, { passive: true });
     vv?.addEventListener('resize', syncViewport, { passive: true });
+    vv?.addEventListener('scroll', syncViewport, { passive: true });
 
     return () => {
       window.cancelAnimationFrame(raf);
       window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('resize', syncViewport);
       vv?.removeEventListener('resize', syncViewport);
+      vv?.removeEventListener('scroll', syncViewport);
 
-      const idx = openStack.lastIndexOf(token);
-      if (idx !== -1) openStack.splice(idx, 1);
+      const idx = activeSheetStack.lastIndexOf(token);
+      if (idx !== -1) activeSheetStack.splice(idx, 1);
 
-      lockCount = Math.max(0, lockCount - 1);
-      if (lockCount === 0) {
-        document.body.style.overflow = prevOverflow;
+      bodyScrollLockCount = Math.max(0, bodyScrollLockCount - 1);
+      if (bodyScrollLockCount === 0) {
+        document.body.style.overflow = previousBodyOverflow;
       }
 
       const prevEl = previousFocusRef.current;
@@ -149,27 +176,68 @@ export function BottomSheet({
     };
   }, [isOpen, historyKey]);
 
-  const wrapperClass =
-    mode === 'sheet'
-      ? 'items-end justify-center p-0'
-      : mode === 'dialog'
-        ? 'items-center justify-center p-4 sm:p-6'
-        : 'items-end sm:items-center justify-center p-0 sm:p-6';
+  const handleTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    const target = e.target as HTMLElement | null;
+    const isOnHandle = Boolean(target?.closest('[data-sheet-handle]'));
+    const scrollHost = target?.closest('[data-sheet-scroll]') as HTMLElement | null;
+    if (!isOnHandle && scrollHost && scrollHost.scrollTop > 0) {
+      dragStartYRef.current = null;
+      return;
+    }
+    if (!isOnHandle && variant === 'dialog') {
+      dragStartYRef.current = null;
+      return;
+    }
+    dragStartYRef.current = e.touches[0].clientY;
+    dragStartTimeRef.current = Date.now();
+  };
 
-  const panelClass =
-    mode === 'sheet'
-      ? 'rounded-t-2xl border-t border-x pb-safe max-h-[88dvh]'
-      : mode === 'dialog'
-        ? 'rounded-2xl border max-h-[88dvh]'
-        : 'rounded-t-2xl sm:rounded-2xl border-t border-x sm:border pb-safe sm:pb-0 max-h-[88dvh]';
+  const handleTouchMove = (e: ReactTouchEvent<HTMLDivElement>) => {
+    if (dragStartYRef.current === null || e.touches.length !== 1) return;
+    const dy = e.touches[0].clientY - dragStartYRef.current;
+    if (dy <= 0) {
+      setDragOffsetY(0);
+      return;
+    }
+    setIsDragging(true);
+    setDragOffsetY(Math.min(320, dy));
+  };
 
-  const showHandle = mode === 'sheet' || mode === 'responsive';
+  const handleTouchEnd = () => {
+    if (dragStartYRef.current === null) return;
+    const elapsed = Math.max(1, Date.now() - dragStartTimeRef.current);
+    const velocity = dragOffsetY / elapsed;
+    const shouldDismiss = dragOffsetY > 96 || (dragOffsetY > 40 && velocity > 0.45);
+    dragStartYRef.current = null;
+    setIsDragging(false);
+    setDragOffsetY(0);
+    if (shouldDismiss) {
+      onCloseRef.current();
+    }
+  };
+
+  const wrapperLayoutClass =
+    variant === 'dialog'
+      ? 'items-end sm:items-center justify-center p-0 sm:p-6'
+      : 'items-end justify-center p-0 sm:p-4';
+
+  const panelShapeClass =
+    variant === 'dialog'
+      ? 'rounded-t-2xl sm:rounded-2xl border-t border-x sm:border max-h-[90dvh]'
+      : 'rounded-t-2xl sm:rounded-2xl border-t border-x sm:border max-h-[92dvh]';
+
+  const handleVisibilityClass = showHandleOnDesktop
+    ? 'flex'
+    : showMobileHandle
+      ? 'flex sm:hidden'
+      : 'hidden';
 
   return (
     <AnimatePresence>
       {isOpen && (
         <div
-          className={`fixed inset-0 z-50 flex ${wrapperClass}`}
+          className={`fixed inset-0 ${zIndexClass} flex ${wrapperLayoutClass}`}
           style={keyboardInset > 0 ? { paddingBottom: `${keyboardInset}px` } : undefined}
           role="dialog"
           aria-modal="true"
@@ -180,40 +248,47 @@ export function BottomSheet({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0.01 : 0.16 }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.18 }}
             onClick={onClose}
-            className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+            className={`fixed inset-0 ${backdropClassName}`}
           />
 
           <motion.div
             ref={panelRef}
             tabIndex={-1}
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 20 }}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            onTouchCancel={handleTouchEnd}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 24 }}
             animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
-            transition={{ duration: prefersReducedMotion ? 0.01 : 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className={`relative z-10 w-full ${maxWidthClass} flex flex-col overflow-hidden bg-[var(--surface-card)] border-[var(--border-default)] focus:outline-none ${panelClass}`}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 20 }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.22, ease: [0.16, 1, 0.3, 1] }}
+            style={
+              dragOffsetY > 0
+                ? {
+                    transform: `translateY(${dragOffsetY}px)`,
+                    transition: isDragging ? 'none' : 'transform 180ms ease-out',
+                  }
+                : undefined
+            }
+            className={`relative z-10 w-full ${maxWidthClass} flex flex-col overflow-hidden bg-white dark:bg-[#131B24] border-slate-200 dark:border-slate-800 shadow-2xl focus:outline-none ${panelShapeClass} ${panelClassName}`}
           >
-            {showHandle && (
-              <div
-                className={`${
-                  mode === 'sheet' ? 'flex' : 'flex sm:hidden'
-                } justify-center pt-3 pb-1 shrink-0`}
-              >
-                <span
-                  aria-hidden="true"
-                  className="w-9 h-1 rounded-full bg-[var(--border-strong)]"
-                />
-              </div>
-            )}
-            <div className="overflow-y-auto flex-1">{children}</div>
+            <div
+              data-sheet-handle="true"
+              className={`${handleVisibilityClass} justify-center pt-2.5 pb-1 shrink-0 touch-none cursor-grab active:cursor-grabbing`}
+            >
+              <span
+                aria-hidden="true"
+                className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-600"
+              />
+            </div>
+            <div data-sheet-scroll="true" className="overflow-y-auto flex-1 min-h-0 flex flex-col">
+              {children}
+            </div>
           </motion.div>
         </div>
       )}
     </AnimatePresence>
   );
-}
-
-export function Dialog(props: Omit<BottomSheetProps, 'mode'>) {
-  return <BottomSheet {...props} mode="dialog" />;
 }

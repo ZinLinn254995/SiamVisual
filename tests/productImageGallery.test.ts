@@ -7,7 +7,7 @@ import {
   sanitizeDownloadFilename,
 } from '../server/imageDownload.ts';
 import { extractAllProductImageUrls } from '../server/kalodata.ts';
-import { UI_STRINGS } from '../src/i18n.ts';
+import { TRANSLATIONS } from '../src/i18n.ts';
 import {
   buildProductGalleryImages,
   ProductImageGallery,
@@ -125,37 +125,39 @@ test('ProductImageGallery renders swipeable gallery with thumbnails, Fullscreen,
   assert.equal(gallery.urls.length, 3);
   assert.equal(gallery.isFallbackOnly, false);
 
-  const myUi = UI_STRINGS.my;
+  const myT = TRANSLATIONS.my;
   const myHtml = renderToStaticMarkup(
     React.createElement(ProductImageGallery, {
       product,
-      fullscreenLabel: myUi.detail.fullscreen,
-      downloadLabel: myUi.detail.downloadImage,
-      closeLabel: myUi.actions.close,
-      prevLabel: myUi.discover.pagination.prev,
-      nextLabel: myUi.discover.pagination.next,
+      isSaved: false,
+      backLabel: myT.studio.backToResults,
+      hasFetchedDetails: true,
+      t: myT,
+      onBack: () => {},
+      onToggleSave: () => {},
     })
   );
 
   assert.ok(myHtml.includes('1 / 3'));
-  assert.ok(myHtml.includes(myUi.detail.fullscreen));
-  assert.ok(myHtml.includes(myUi.detail.downloadImage));
+  assert.ok(myHtml.includes(myT.studio.gallery.fullscreenBtn));
+  assert.ok(myHtml.includes(myT.studio.gallery.saveImageBtn));
   assert.ok(myHtml.includes('cover-1.jpg'));
 
-  const enUi = UI_STRINGS.en;
+  const enT = TRANSLATIONS.en;
   const enHtml = renderToStaticMarkup(
     React.createElement(ProductImageGallery, {
       product,
-      fullscreenLabel: enUi.detail.fullscreen,
-      downloadLabel: enUi.detail.downloadImage,
-      closeLabel: enUi.actions.close,
-      prevLabel: enUi.discover.pagination.prev,
-      nextLabel: enUi.discover.pagination.next,
+      isSaved: false,
+      backLabel: enT.studio.backToResults,
+      hasFetchedDetails: true,
+      t: enT,
+      onBack: () => {},
+      onToggleSave: () => {},
     })
   );
 
   assert.ok(enHtml.includes('1 / 3'));
-  assert.ok(enHtml.includes(enUi.detail.fullscreen));
-  assert.ok(enHtml.includes(enUi.detail.downloadImage));
+  assert.ok(enHtml.includes(enT.studio.gallery.fullscreenBtn));
+  assert.ok(enHtml.includes(enT.studio.gallery.saveImageBtn));
   assert.ok(!/[\u1000-\u109F]/.test(enHtml), 'English gallery render must not leak Burmese text');
 });

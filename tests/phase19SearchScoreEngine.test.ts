@@ -3,7 +3,7 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ProductCard } from '../src/components/ProductCard.tsx';
-import { UI_STRINGS } from '../src/i18n.ts';
+import { TRANSLATIONS } from '../src/i18n.ts';
 import {
   applyDiscoveryFiltersAndSort,
   DEFAULT_DISCOVERY_FILTER_STATE,
@@ -299,16 +299,21 @@ test('Phase 19: ProductCard renders unified Search Score cleanly in my and en wi
   assert.ok(entry.searchScore.score !== null && entry.searchScore.score >= 80);
 
   for (const lang of ['my', 'en'] as const) {
-    const ui = UI_STRINGS[lang];
+    const t = TRANSLATIONS[lang];
     const cardHtml = renderToStaticMarkup(
       React.createElement(ProductCard, {
         product: entry.product,
-        searchScore: entry.searchScore,
+        intelligenceItem: entry,
+        index: 0,
         language: lang,
         isSaved: false,
-        variant: 'grid',
+        viewMode: 'grid',
+        density: 'standard',
+        nowMs: NOW_MS,
+        t,
         onSelect: () => {},
         onToggleSave: () => {},
+        onOpenScoreDetails: () => {},
       })
     );
 
@@ -316,7 +321,7 @@ test('Phase 19: ProductCard renders unified Search Score cleanly in my and en wi
     assert.ok(cardHtml.includes(entry.product.thaiTitle));
     assert.ok(cardHtml.includes('฿390'));
     assert.ok(cardHtml.includes('15%'));
-    assert.ok(cardHtml.includes(ui.actions.save));
+    assert.ok(cardHtml.includes(t.card.saveProduct));
     assert.ok(!cardHtml.includes('Data Confidence'));
     assert.ok(!cardHtml.includes('Insufficient Data'));
     assert.ok(!cardHtml.includes('cr)'));

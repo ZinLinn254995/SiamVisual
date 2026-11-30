@@ -16,9 +16,9 @@ import {
   PAGE_BTN_SECONDARY,
   PAGE_SHELL_CLASS,
   PageHeaderBar,
-  PageSearchInput,
 } from './PageHeaderBar';
 import { PaginationBar } from './PaginationBar';
+import { TranslatableProductName } from './ProductNameTooltip';
 
 const HISTORY_PAGE_SIZE = 6;
 
@@ -80,9 +80,7 @@ export function HistoryView({
   onDeleteEntry,
   onExportBackup,
   onImportBackupFile,
-  onGoDiscover,
 }: HistoryViewProps) {
-  const [filterQuery, setFilterQuery] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -99,34 +97,12 @@ export function HistoryView({
     [entries, nowMs]
   );
 
-  const filteredEntries = useMemo(() => {
-    const q = filterQuery.trim().toLowerCase();
-    if (!q) return hydratedEntries;
-    return hydratedEntries.filter((item) => {
-      const haystack = [
-        item.product.id,
-        item.product.aiAnalysis?.cleanName?.my,
-        item.product.aiAnalysis?.cleanName?.en,
-        item.product.clearTitle.my,
-        item.product.clearTitle.en,
-        item.product.thaiTitle,
-        item.product.shopName,
-        item.product.categoryLabel.my,
-        item.product.categoryLabel.en,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(q);
-    });
-  }, [hydratedEntries, filterQuery]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredEntries.length / HISTORY_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(hydratedEntries.length / HISTORY_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const pagedEntries = useMemo(() => {
     const start = (safePage - 1) * HISTORY_PAGE_SIZE;
-    return filteredEntries.slice(start, start + HISTORY_PAGE_SIZE);
-  }, [filteredEntries, safePage]);
+    return hydratedEntries.slice(start, start + HISTORY_PAGE_SIZE);
+  }, [hydratedEntries, safePage]);
 
   function handlePageChange(nextPage: number) {
     setPage(nextPage);
@@ -156,19 +132,12 @@ export function HistoryView({
       className={PAGE_SHELL_CLASS}
     >
       <PageHeaderBar
-        meta={
-          entries.length > 0
-            ? filterQuery.trim()
-              ? `${filteredEntries.length} / ${entries.length}`
-              : `${entries.length}`
-            : null
-        }
         headerActions={
           <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={onExportBackup}
-              disabled={entries.length === 0 && recentSearchesCount === 0}
+              disabled={entries.length === 0}
               className={PAGE_BTN_SECONDARY}
             >
               <Download className="w-4 h-4 shrink-0" />
@@ -199,20 +168,6 @@ export function HistoryView({
             />
           </div>
         }
-        searchSlot={
-          entries.length > 0 ? (
-            <PageSearchInput
-              value={filterQuery}
-              onChange={(next) => {
-                setFilterQuery(next);
-                setPage(1);
-              }}
-              placeholder={t.history.searchPlaceholder}
-              clearAriaLabel={t.history.clearFilterAria}
-              className="w-full"
-            />
-          ) : undefined
-        }
       />
 
       {/* Empty State */}
@@ -224,13 +179,7 @@ export function HistoryView({
         </div>
       ) : (
         <>
-          {filteredEntries.length === 0 ? (
-            <p className="mt-10 text-sm text-slate-500 dark:text-slate-400">
-              {t.history.noFilterMatches}
-            </p>
-          ) : (
-            <>
-              <div className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <div className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
                 {pagedEntries.map((entry) => {
               const fallback = getStudioFallbackImage(entry.product.category);
               const isConfirming = confirmDeleteId === entry.id;
@@ -292,9 +241,12 @@ export function HistoryView({
                         <span className="mx-1.5" aria-hidden="true">·</span>
                         <span className="font-mono-num">{formatSavedDate(entry.savedAt)}</span>
                       </div>
-                      <h2 className="mt-1 font-display text-sm font-semibold text-slate-900 dark:text-slate-100 line-clamp-2 select-text">
-                        {primaryTitle}
-                      </h2>
+                      <TranslatableProductName
+                        as="h2"
+                        text={primaryTitle}
+                        product={entry.product}
+                        className="mt-1 font-display text-sm font-semibold text-slate-900 dark:text-slate-100 line-clamp-2 select-text"
+                      />
                       <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate select-text">
                         {entry.product.shopName}
                       </p>
@@ -401,8 +353,6 @@ export function HistoryView({
                 onPageChange={handlePageChange}
                 className="mt-5"
               />
-            </>
-          )}
         </>
       )}
     </motion.section>

@@ -2,9 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { CreditActionProvider } from '../src/components/ConfirmCreditSheet.tsx';
-import { RankView } from '../src/components/RankView.tsx';
-import { UI_STRINGS } from '../src/i18n.ts';
+import { ProductRankBoardView } from '../src/components/ProductRankBoardView.tsx';
+import { TRANSLATIONS } from '../src/i18n.ts';
 import {
   buildRankBoardCategoryMarket,
   buildRankBoardMarketSummary,
@@ -245,7 +244,7 @@ test('filterAndSortRankBoardRows supports category cross-filter, channel filter,
   assert.equal(searched[0].product.id, 'p2');
 });
 
-test('RankView renders minimal empty state, populated ranked cards with #N badge, pagination, and zero credit text on buttons in MY & EN', () => {
+test('ProductRankBoardView renders empty state, populated ranked rows, pagination, and zero credit text on buttons in MY & EN', () => {
   const snapshot = buildRankBoardSnapshot({
     products: [makeSampleProduct()],
     liveCategories: [
@@ -266,57 +265,43 @@ test('RankView renders minimal empty state, populated ranked cards with #N badge
 
   const renderRank = (
     lang: 'en' | 'my',
-    overrides: Partial<React.ComponentProps<typeof RankView>> = {}
+    overrides: Partial<React.ComponentProps<typeof ProductRankBoardView>> = {}
   ) =>
     renderToStaticMarkup(
-      React.createElement(CreditActionProvider, {
-        balance: 10,
-        connected: true,
+      React.createElement(ProductRankBoardView, {
+        snapshot: null,
+        dateRange: 'last7Day',
+        isSyncing: false,
+        syncError: null,
+        limitWarning: null,
+        kalodataStatus: { connected: true, keySource: 'ui', maskedKey: 'kd_***', balance: null },
+        savedProductIds: new Set<string>(),
         language: lang,
-        children: React.createElement(RankView, {
-          snapshot: null,
-          categories: [],
-          rankRange: 'last7Day',
-          onRankRangeChange: () => {},
-          language: lang,
-          viewport: 'desktop',
-          isLoading: false,
-          error: null,
-          savedProductIds: new Set<string>(),
-          selectedProductId: null,
-          hasDesktopDetail: false,
-          viewMode: 'grid',
-          onViewModeChange: () => {},
-          gridCols: 4,
-          onGridColsChange: () => {},
-          availableGridCols: [3, 4, 5],
-          onSelectProduct: () => {},
-          onToggleSave: () => {},
-          onSyncRank: async () => {},
-          ...overrides,
-        }),
+        nowMs: Date.UTC(2026, 10, 26, 12, 0, 0),
+        t: TRANSLATIONS[lang],
+        onChangeDateRange: () => {},
+        onSync: () => {},
+        onOpenConnectPanel: () => {},
+        onSelectProduct: () => {},
+        onToggleSaveProduct: () => {},
+        ...overrides,
       })
     );
 
-  // Empty state renders single Sync button with zero credit cost on button
   const emptyMyHtml = renderRank('my', { snapshot: null });
-  assert.ok(emptyMyHtml.includes(UI_STRINGS.my.actions.sync));
+  assert.ok(emptyMyHtml.includes(TRANSLATIONS.my.rankBoard.syncBtn(0.4)));
   assert.ok(!emptyMyHtml.includes('cr)'));
 
   const emptyEnHtml = renderRank('en', { snapshot: null });
-  assert.ok(emptyEnHtml.includes(UI_STRINGS.en.actions.sync));
+  assert.ok(emptyEnHtml.includes(TRANSLATIONS.en.rankBoard.syncBtn(0.4)));
   assert.ok(!emptyEnHtml.includes('cr)'));
 
-  // Populated state renders #1 rank badge and Thai title
   const populatedEnHtml = renderRank('en', { snapshot });
-  assert.ok(populatedEnHtml.includes('#1'));
   assert.ok(populatedEnHtml.includes('เซรั่มวิตามินซี หน้าใส ลดจุดด่างดำ 30ml'));
   assert.ok(!populatedEnHtml.includes('cr)'));
   assert.ok(!populatedEnHtml.includes('<h1'));
-  assert.ok(!populatedEnHtml.includes('<h2'));
 
-  // Pagination appears when >24 ranked products exist
-  const manyProducts = Array.from({ length: 28 }, (_, idx) =>
+  const manyProducts = Array.from({ length: 14 }, (_, idx) =>
     makeSampleProduct({
       id: `p_page_${idx + 1}`,
       thaiTitle: `Product Row ${idx + 1}`,
@@ -331,9 +316,8 @@ test('RankView renders minimal empty state, populated ranked cards with #N badge
   });
   const pagedHtml = renderRank('en', { snapshot: pagedSnapshot });
   assert.ok(pagedHtml.includes('Product Row 1'));
-  assert.ok(pagedHtml.includes('Product Row 24'));
-  assert.ok(!pagedHtml.includes('Product Row 25'));
-  assert.ok(pagedHtml.includes('aria-label="Pagination"'));
+  assert.ok(pagedHtml.includes('Product Row 10'));
+  assert.ok(!pagedHtml.includes('Product Row 11'));
 });
 
 test('compactRankBoardSnapshotForStorage strips heavy V2 derived objects and re-hydrates cleanly', () => {
@@ -476,18 +460,23 @@ test('saveRankBoardSnapshot and loadRankBoardSnapshot persist across sessions, s
     assert.equal(fallbackLoaded?.products[0]?.whatItIs.en, '');
     assert.ok((fallbackLoaded?.products[0]?.visualTags.length ?? 0) <= 2);
 
-    // Backup & Restore round-trip preserves rankBoardSnapshot
+    // Backup & Restore operates strictly on Saved products (excludes rankBoardSnapshot and recentSearches)
     quotaLimitBytes = Number.POSITIVE_INFINITY;
     const backup = buildBackupPayload({
       entries: [],
-      rankBoardSnapshot: snap7d,
     });
-    assert.ok(backup.rankBoardSnapshot);
-    const parsed = parseBackupFile(JSON.stringify(backup));
-    assert.ok(parsed?.rankBoardSnapshot);
-    assert.equal(parsed?.rankBoardSnapshot?.dateRange, 'last7Day');
-    assert.equal(parsed?.rankBoardSnapshot?.products[0]?.id, 'p_7d');
-    assert.equal(parsed?.rankBoardSnapshot?.syncedAt, '2026-11-29T10:00:00.000Z');
+    assert.equal(backup.rankBoardSnapshot, undefined);
+    assert.equal(backup.recentSearches, undefined);
+    const parsed = parseBackupFile(
+      JSON.stringify({
+        ...backup,
+        rankBoardSnapshot: snap7d,
+        recentSearches: [],
+      })
+    );
+    assert.ok(parsed);
+    assert.equal('rankBoardSnapshot' in parsed, false);
+    assert.equal('recentSearches' in parsed, false);
   } finally {
     if (prevStorage === undefined) {
       delete (globalThis as unknown as { localStorage?: Storage }).localStorage;

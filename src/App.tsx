@@ -2,11 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   Check,
-  Columns3,
-  LayoutGrid,
-  List,
   RefreshCw,
-  Search,
   WifiOff,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -15,12 +11,7 @@ import { CreditConfirmDialog, type CreditConfirmRequest } from './components/Cre
 import { DiscoveryFilterBar } from './components/DiscoveryFilterBar';
 import { HistoryView } from './components/HistoryView';
 import { KalodataBar } from './components/KalodataBar';
-import {
-  PAGE_BTN_PRIMARY,
-  PAGE_SHELL_CLASS,
-  PageHeaderBar,
-  PageSearchInput,
-} from './components/PageHeaderBar';
+import { PAGE_SHELL_CLASS } from './components/PageHeaderBar';
 import { ProductCard } from './components/ProductCard';
 import { ProductRankBoardView, RANK_BOARD_SYNC_COST } from './components/ProductRankBoardView';
 import { ScoreDetailDialog } from './components/ScoreDetailDialog';
@@ -78,13 +69,10 @@ import {
   loadRankBoardSnapshotFromIdb,
   loadRecentSearches,
   loadResultGridCols,
-  loadResultListZoom,
-  loadResultViewMode,
   loadSavedHistory,
   loadThemePreference,
   mergeKalodataMetrics,
   mergeRestoredHistory,
-  mergeRestoredRecentSearches,
   mergeValidatedMetricsSnapshots,
   parseBackupFile,
   persistDeepInsightsCache,
@@ -104,8 +92,6 @@ import {
   saveProductAnalysisForProduct,
   saveRankBoardSnapshot,
   saveResultGridCols,
-  saveResultListZoom,
-  saveResultViewMode,
   saveThemePreference,
   syncProductInSavedHistory,
   toggleSavedProduct,
@@ -133,8 +119,6 @@ import type {
   RankBoardSnapshot,
   RecentSearchEntry,
   ResultGridCols,
-  ResultListZoom,
-  ResultViewMode,
   SavedHistoryEntry,
   SearchDateRange,
   SeoLanguagePreference,
@@ -299,7 +283,6 @@ export default function App() {
 
   // Search controls start clean with recommended defaults (100 items · 7d · Monetizable)
   const [query, setQuery] = useState<string>('');
-  const [discoverLocalFilter, setDiscoverLocalFilter] = useState<string>('');
   const [isSearchDrawerOpen, setIsSearchDrawerOpen] = useState<boolean>(false);
   const [searchPageSize, setSearchPageSize] = useState<SearchPageSizeOption>(
     DEFAULT_SEARCH_PAGE_SIZE
@@ -322,11 +305,9 @@ export default function App() {
   const headerHiddenRef = useRef<boolean>(false);
   const bottomNavHiddenRef = useRef<boolean>(false);
   const [selectedCateIds, setSelectedCateIds] = useState<string[]>([]);
-  const [resultViewMode, setResultViewMode] = useState<ResultViewMode>(() => loadResultViewMode());
   const [storedGridCols, setStoredGridCols] = useState<ResultGridCols | null>(() =>
     loadResultGridCols()
   );
-  const [listZoomLevel, setListZoomLevel] = useState<ResultListZoom>(() => loadResultListZoom());
   const [viewportTier, setViewportTier] = useState<'mobile' | 'tablet' | 'desktop'>(() => {
     if (typeof window === 'undefined') return 'desktop';
     if (window.innerWidth < 640) return 'mobile';
@@ -338,7 +319,6 @@ export default function App() {
   const zoomHudTimerRef = useRef<number | null>(null);
   const lastPinchEndedAtRef = useRef<number>(0);
   const [zoomHudText, setZoomHudText] = useState<string | null>(null);
-  const [zoomDirection, setZoomDirection] = useState<1 | -1 | 0>(0);
   const [showPinchHint, setShowPinchHint] = useState<boolean>(() => !loadPinchHintSeen());
 
   const [evaluationNowMs, setEvaluationNowMs] = useState<number>(() => Date.now());
@@ -1196,7 +1176,6 @@ export default function App() {
     );
     setProducts(hydrated);
     setSelectedCateIds([]);
-    setDiscoverLocalFilter('');
     setDiscoveryFilter(
       resolveAppliedDiscoveryFilterAfterSearch(entry.mode, RECOMMENDED_DISCOVERY_FILTER_STATE)
     );
@@ -1538,7 +1517,6 @@ export default function App() {
     if (options?.cateIdsOverride !== undefined) setSelectedCateIds(effectiveCateIds);
     if (options?.pageSizeOverride !== undefined) setSearchPageSize(effectivePageSize);
     if (options?.dateRangeOverride !== undefined) setSearchDateRange(effectiveDateRange);
-    if (!isAppend) setDiscoverLocalFilter('');
 
     if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
       if (!isAppend) {
@@ -2570,7 +2548,7 @@ export default function App() {
   }
 
   function handleExportBackup() {
-    exportHistoryBackup(history, kalodataLimits, recentSearches, rankBoardSnapshot);
+    exportHistoryBackup(history);
     showToast(t.history.backupSuccess, 'neutral');
   }
 
@@ -2582,94 +2560,82 @@ export default function App() {
         showToast(t.history.restoreError, 'error');
         return;
       }
+      const importedIds = new Set(parsed.entries.map((entry) => entry.product.id));
       const { merged, addedCount } = mergeRestoredHistory(history, parsed.entries);
       setHistory(merged);
-      if (parsed.limits) {
-        setKalodataLimits(parsed.limits);
-        saveKalodataLimits(parsed.limits);
-      }
+
       let cachesRestored = false;
       if (parsed.deepInsightsCache) {
-        const mergedDeepCache = {
-          ...loadDeepInsightsCache(),
-          ...parsed.deepInsightsCache,
-        };
-        persistDeepInsightsCache(mergedDeepCache);
-        cachesRestored = true;
+        const filteredDeep: typeof parsed.deepInsightsCache = {};
+        for (const [id, rec] of Object.entries(parsed.deepInsightsCache)) {
+          if (importedIds.has(id)) filteredDeep[id] = rec;
+        }
+        if (Object.keys(filteredDeep).length > 0) {
+          persistDeepInsightsCache({
+            ...loadDeepInsightsCache(),
+            ...filteredDeep,
+          });
+          cachesRestored = true;
+        }
       }
       if (parsed.productAnalysisCache) {
-        const mergedAnalysisCache = {
-          ...loadProductAnalysisCache(),
-          ...parsed.productAnalysisCache,
-        };
-        persistProductAnalysisCache(mergedAnalysisCache);
-        cachesRestored = true;
+        const filteredAnalysis: typeof parsed.productAnalysisCache = {};
+        for (const [id, rec] of Object.entries(parsed.productAnalysisCache)) {
+          if (importedIds.has(id)) filteredAnalysis[id] = rec;
+        }
+        if (Object.keys(filteredAnalysis).length > 0) {
+          persistProductAnalysisCache({
+            ...loadProductAnalysisCache(),
+            ...filteredAnalysis,
+          });
+          cachesRestored = true;
+        }
       }
       if (parsed.ideaPlansCache) {
         const currentIdeaCache = loadIdeaPlansCache();
         const mergedIdeaCache = { ...currentIdeaCache };
+        let hasIdeaUpdates = false;
         for (const [productId, plans] of Object.entries(parsed.ideaPlansCache)) {
+          if (!importedIds.has(productId)) continue;
           mergedIdeaCache[productId] = {
             ...(currentIdeaCache[productId] ?? {}),
             ...plans,
           };
+          hasIdeaUpdates = true;
         }
-        persistIdeaPlansCache(mergedIdeaCache);
-        if (selectedProductIdRef.current) {
-          setActiveIdeaPlans((prev) => ({
-            ...prev,
-            ...(mergedIdeaCache[selectedProductIdRef.current!] ?? {}),
-          }));
+        if (hasIdeaUpdates) {
+          persistIdeaPlansCache(mergedIdeaCache);
+          if (selectedProductIdRef.current && importedIds.has(selectedProductIdRef.current)) {
+            setActiveIdeaPlans((prev) => ({
+              ...prev,
+              ...(mergedIdeaCache[selectedProductIdRef.current!] ?? {}),
+            }));
+          }
+          cachesRestored = true;
         }
-        cachesRestored = true;
       }
       if (parsed.productSnapshots) {
-        const { merged: mergedSnapshots } = mergeRestoredProductSnapshots(
-          productSnapshots,
-          parsed.productSnapshots
-        );
-        setProductSnapshots(mergedSnapshots);
-        cachesRestored = true;
-      }
-      if (parsed.rankBoardSnapshot) {
-        const nowMs = Date.now();
-        const hydratedRankBoard: RankBoardSnapshot = {
-          ...parsed.rankBoardSnapshot,
-          products: hydrateProductsFromStorage(parsed.rankBoardSnapshot.products, { nowMs }),
-        };
-        setRankBoardSnapshot(hydratedRankBoard);
-        setRankBoardDateRange(hydratedRankBoard.dateRange);
-        saveRankBoardSnapshot(hydratedRankBoard);
-        cachesRestored = true;
-      }
-      let searchesAdded = 0;
-      if (parsed.recentSearches && parsed.recentSearches.length > 0) {
-        const { merged: mergedSearches, addedCount: addedSearches } =
-          mergeRestoredRecentSearches(recentSearches, parsed.recentSearches);
-        searchesAdded = addedSearches;
-        setRecentSearches(mergedSearches);
-        if (!hasSearched && mergedSearches[0]) {
-          loadRecentEntryIntoHome(mergedSearches[0]);
+        const filteredSnapshots: typeof parsed.productSnapshots = {};
+        for (const [id, snaps] of Object.entries(parsed.productSnapshots)) {
+          if (importedIds.has(id)) filteredSnapshots[id] = snaps;
+        }
+        if (Object.keys(filteredSnapshots).length > 0) {
+          const { merged: mergedSnapshots } = mergeRestoredProductSnapshots(
+            productSnapshots,
+            filteredSnapshots
+          );
+          setProductSnapshots(mergedSnapshots);
+          cachesRestored = true;
         }
       }
       if (cachesRestored) {
         const nowMs = Date.now();
         setEvaluationNowMs(nowMs);
-        setProducts((prev) =>
-          prev.length > 0
-            ? sortProductsByV2Overall(hydrateProductsFromStorage(prev, { nowMs }), { nowMs })
-            : prev
-        );
         setSelectedProduct((prev) =>
-          prev ? hydrateProductFromStorage(prev, { nowMs }) : prev
+          prev && importedIds.has(prev.id) ? hydrateProductFromStorage(prev, { nowMs }) : prev
         );
       }
-      showToast(
-        searchesAdded > 0
-          ? t.history.restoreSuccessWithSearches(addedCount, merged.length, searchesAdded)
-          : t.history.restoreSuccessCount(addedCount, merged.length),
-        'neutral'
-      );
+      showToast(t.history.restoreSuccessCount(addedCount, merged.length), 'neutral');
     } catch {
       showToast(t.history.restoreError, 'error');
     }
@@ -2716,29 +2682,12 @@ export default function App() {
       !isSameAsActiveSearchScope
   );
 
-  const isLocalKeywordFilterActive = Boolean(products.length > 0 && discoverLocalFilter.trim());
-
   const filteredProducts = useMemo(() => {
-    let list = products;
-    if (isCategoryFilterActive) {
-      list = list.filter((product) =>
-        doesProductMatchSelectedCategories(product, selectedCateIds, categories)
-      );
-    }
-    const q = discoverLocalFilter.trim().toLowerCase();
-    if (q) {
-      list = list.filter(
-        (product) =>
-          product.thaiTitle.toLowerCase().includes(q) ||
-          product.clearTitle.en.toLowerCase().includes(q) ||
-          product.clearTitle.my.toLowerCase().includes(q) ||
-          (product.shopName && product.shopName.toLowerCase().includes(q)) ||
-          product.categoryLabel.en.toLowerCase().includes(q) ||
-          product.id.toLowerCase().includes(q)
-      );
-    }
-    return list;
-  }, [products, isCategoryFilterActive, selectedCateIds, categories, discoverLocalFilter]);
+    if (!isCategoryFilterActive) return products;
+    return products.filter((product) =>
+      doesProductMatchSelectedCategories(product, selectedCateIds, categories)
+    );
+  }, [products, isCategoryFilterActive, selectedCateIds, categories]);
 
   const intelligenceView = useMemo(
     () =>
@@ -2818,103 +2767,56 @@ export default function App() {
     return allCat ? [allCat, ...matchingNonAll] : matchingNonAll;
   }, [categories, categoryMatchCounts, products.length, lastSearchMode, selectedCateIds]);
 
-  // Gallery zoom sequence ordered from smallest card (most cols = Image + Name only) to largest card (fewest cols)
+  // Gallery zoom sequence ordered from smallest card (most cols = micro grid) to largest card (fewest cols)
+  // Mobile: 3 / 1, Tablet: 4 / 2, Desktop: 5 / 3
   const zoomColsSequence: ResultGridCols[] = useMemo(
     () =>
       viewportTier === 'mobile'
-        ? [3, 2, 1]
+        ? [3, 1]
         : viewportTier === 'tablet'
-          ? [4, 3, 2, 1]
-          : [5, 4, 3, 2],
+          ? [4, 2]
+          : [5, 3],
     [viewportTier]
   );
 
   const defaultGridCols: ResultGridCols =
-    viewportTier === 'mobile' ? 2 : viewportTier === 'tablet' ? 2 : 3;
+    viewportTier === 'mobile' ? 1 : viewportTier === 'tablet' ? 2 : 3;
 
   const effectiveGridCols: ResultGridCols = (() => {
-    if (storedGridCols === null) return defaultGridCols;
-    const maxCols = zoomColsSequence[0];
-    const minCols = zoomColsSequence[zoomColsSequence.length - 1];
-    if (storedGridCols < minCols) return minCols;
-    if (storedGridCols > maxCols) return maxCols;
-    return storedGridCols;
+    if (storedGridCols !== null && zoomColsSequence.includes(storedGridCols)) {
+      return storedGridCols;
+    }
+    return defaultGridCols;
   })();
 
   const zoomIndex = Math.max(0, zoomColsSequence.indexOf(effectiveGridCols));
 
-  const gridCardDensity: CardDensity = (() => {
+  const cardDensity: CardDensity = (() => {
     if (zoomIndex === 0) return 'micro';
-    if (
-      (viewportTier === 'desktop' && effectiveGridCols === 4) ||
-      (viewportTier === 'tablet' && effectiveGridCols === 3) ||
-      (viewportTier === 'mobile' && effectiveGridCols === 2)
-    ) {
-      return 'compact';
-    }
-    if (
-      (viewportTier === 'desktop' && effectiveGridCols === 2) ||
-      (viewportTier === 'tablet' && effectiveGridCols === 1) ||
-      (viewportTier === 'mobile' && effectiveGridCols === 1)
-    ) {
-      return 'spacious';
-    }
+    if (viewportTier === 'mobile' && effectiveGridCols === 1) return 'spacious';
     return 'standard';
   })();
 
-  const cardDensity: CardDensity =
-    resultViewMode === 'list'
-      ? listZoomLevel === 0
-        ? 'micro'
-        : listZoomLevel === 1
-          ? 'compact'
-          : 'spacious'
-      : gridCardDensity;
-
   const activeGridLayoutClass = (() => {
-    if (effectiveGridCols === 1) return 'grid grid-cols-1 gap-5';
-    if (effectiveGridCols === 2) {
-      return `grid grid-cols-2 ${gridCardDensity === 'compact' ? 'gap-3' : 'gap-6'}`;
-    }
+    if (effectiveGridCols === 1) return 'grid grid-cols-1 gap-4';
+    if (effectiveGridCols === 2) return 'grid grid-cols-2 gap-4';
     if (effectiveGridCols === 3) {
-      return `grid grid-cols-3 ${
-        gridCardDensity === 'micro'
-          ? 'gap-2'
-          : gridCardDensity === 'compact'
-            ? 'gap-4'
-            : 'gap-6'
-      }`;
+      return cardDensity === 'micro' ? 'grid grid-cols-3 gap-2' : 'grid grid-cols-3 gap-5';
     }
-    if (effectiveGridCols === 4) {
-      return `grid grid-cols-4 ${gridCardDensity === 'micro' ? 'gap-2.5' : 'gap-4'}`;
-    }
+    if (effectiveGridCols === 4) return 'grid grid-cols-4 gap-2.5';
     return 'grid grid-cols-5 gap-2.5';
   })();
 
-  const activeListGapClass =
-    listZoomLevel === 0 ? 'gap-1.5' : listZoomLevel === 1 ? 'gap-2' : 'gap-3';
-
-  const layoutTransitionKey =
-    resultViewMode === 'list' ? `list-${listZoomLevel}` : `grid-${effectiveGridCols}`;
-
   // Keep latest zoom state in refs so Android Gallery two-finger pinch never tears down mid-gesture
   const zoomGestureStateRef = useRef({
-    viewMode: resultViewMode,
     zoomIndex,
-    listZoomLevel,
     sequence: zoomColsSequence,
     microLabel: t.discover.microViewTag,
-    listCompactLabel: t.discover.listCompactTag,
-    listDetailedLabel: t.discover.listDetailedTag,
   });
   zoomGestureStateRef.current = {
-    viewMode: resultViewMode,
     zoomIndex,
-    listZoomLevel,
     sequence: zoomColsSequence,
     microLabel: t.discover.microViewTag,
-    listCompactLabel: t.discover.listCompactTag,
-    listDetailedLabel: t.discover.listDetailedTag,
   };
 
   const canPinchResults =
@@ -2923,9 +2825,7 @@ export default function App() {
     !isSearchDrawerOpen &&
     !scoreDialogProduct &&
     !creditConfirmRequest &&
-    (resultViewMode === 'list'
-      ? displayedRankedEntries.length > 0
-      : displayedRankedEntries.length > 1);
+    displayedRankedEntries.length > 1;
 
   const dismissPinchHint = () => {
     setShowPinchHint(false);
@@ -2957,7 +2857,7 @@ export default function App() {
   const dismissPinchHintRef = useRef(dismissPinchHint);
   dismissPinchHintRef.current = dismissPinchHint;
 
-  // Compensate scroll offset synchronously when grid/list density changes so visible product stays anchored
+  // Compensate scroll offset synchronously when grid density changes so visible product stays anchored
   useLayoutEffect(() => {
     const anchor = pendingScrollAnchorRef.current;
     if (!anchor) return;
@@ -2975,7 +2875,7 @@ export default function App() {
         break;
       }
     }
-  }, [effectiveGridCols, listZoomLevel, resultViewMode]);
+  }, [effectiveGridCols]);
 
   // Show one-time pinch gesture hint on mobile/tablet and persist dismissal in localStorage
   useEffect(() => {
@@ -3066,31 +2966,6 @@ export default function App() {
       if (now - lastStepAt < 130) return false;
 
       const state = zoomGestureStateRef.current;
-
-      if (state.viewMode === 'list') {
-        const nextLevel = Math.max(
-          0,
-          Math.min(2, state.listZoomLevel + direction)
-        ) as ResultListZoom;
-        if (nextLevel === state.listZoomLevel) return false;
-        lastStepAt = now;
-        scrollAnchorActionRef.current();
-        dismissPinchHintRef.current();
-        state.listZoomLevel = nextLevel;
-        setZoomDirection(direction);
-        setListZoomLevel(nextLevel);
-        saveResultListZoom(nextLevel);
-        const label =
-          nextLevel === 0
-            ? `List · ${state.microLabel}`
-            : nextLevel === 1
-              ? `List · ${state.listCompactLabel}`
-              : `List · ${state.listDetailedLabel}`;
-        triggerHapticAndHud(label);
-        pulseContainerFeedback(direction);
-        return true;
-      }
-
       const nextIdx = Math.max(
         0,
         Math.min(state.sequence.length - 1, state.zoomIndex + direction)
@@ -3101,7 +2976,6 @@ export default function App() {
       dismissPinchHintRef.current();
       const nextCols = state.sequence[nextIdx];
       state.zoomIndex = nextIdx;
-      setZoomDirection(direction);
       setStoredGridCols(nextCols);
       saveResultGridCols(nextCols);
       const label = nextIdx === 0 ? `${nextCols}× · ${state.microLabel}` : `${nextCols}×`;
@@ -3364,54 +3238,6 @@ export default function App() {
     };
   }, []);
 
-  function handleSelectViewMode(next: ResultViewMode) {
-    if (next === resultViewMode) return;
-    captureResultsScrollAnchor();
-    setZoomDirection(0);
-    setResultViewMode(next);
-    saveResultViewMode(next);
-  }
-
-  function handleCycleResultDensity() {
-    captureResultsScrollAnchor();
-    if (showPinchHint) {
-      dismissPinchHint();
-    }
-    const triggerQuickHud = (label: string) => {
-      setZoomHudText(label);
-      if (zoomHudTimerRef.current !== null) {
-        window.clearTimeout(zoomHudTimerRef.current);
-      }
-      zoomHudTimerRef.current = window.setTimeout(() => {
-        setZoomHudText(null);
-        zoomHudTimerRef.current = null;
-      }, 900);
-    };
-
-    if (resultViewMode === 'list') {
-      const nextLevel = ((listZoomLevel + 1) % 3) as ResultListZoom;
-      setZoomDirection(1);
-      setListZoomLevel(nextLevel);
-      saveResultListZoom(nextLevel);
-      const label =
-        nextLevel === 0
-          ? `List · ${t.discover.microViewTag}`
-          : nextLevel === 1
-            ? `List · ${t.discover.listCompactTag}`
-            : `List · ${t.discover.listDetailedTag}`;
-      triggerQuickHud(label);
-      return;
-    }
-
-    const nextIdx = (zoomIndex + 1) % zoomColsSequence.length;
-    const nextCols = zoomColsSequence[nextIdx];
-    setZoomDirection(nextIdx > zoomIndex ? 1 : -1);
-    setStoredGridCols(nextCols);
-    saveResultGridCols(nextCols);
-    const label = nextIdx === 0 ? `${nextCols}× · ${t.discover.microViewTag}` : `${nextCols}×`;
-    triggerQuickHud(label);
-  }
-
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#0B1117] text-[#0F172A] dark:text-[#F1F5F9] transition-colors duration-200">
       <TopBar
@@ -3444,6 +3270,8 @@ export default function App() {
           setIsHeaderHidden(false);
           setIsBottomNavHidden(false);
         }}
+        onOpenNewSearch={() => setIsSearchDrawerOpen(true)}
+        isSearching={isSearching}
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         searchHistoryCount={recentSearches.length}
@@ -3561,7 +3389,7 @@ export default function App() {
       </AnimatePresence>
 
       {/* Main Content Viewport */}
-      <main className="flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0 mobile-landscape-main">
+      <main className="flex-1 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-24 mobile-landscape-main">
         <AnimatePresence mode="wait">
           {activeTab === 'discover' && (
             <motion.div
@@ -3593,97 +3421,44 @@ export default function App() {
                 </div>
               )}
 
-              {/* Unified Title-Free Toolbar: Local Filter Search + New Live Search */}
-              <PageHeaderBar
-                anchorRef={searchSectionRef}
-                meta={
-                  hasSearched && !isSearching && !searchError && products.length > 0
-                    ? `${
-                        isCategoryFilterActive || isLocalKeywordFilterActive
-                          ? `${filteredProducts.length} / ${products.length}`
-                          : `${products.length}`
-                      } · ${
-                        products[0]?.kalodataMetrics?.dateRange === 'last30Day' ||
-                        products[0]?.validatedMetrics?.dateRange === 'last30Day'
-                          ? '30D'
-                          : '7D'
-                      }`
-                    : null
-                }
-                searchSlot={
-                  products.length > 0 ? (
-                    <PageSearchInput
-                      value={discoverLocalFilter}
-                      onChange={setDiscoverLocalFilter}
-                      placeholder="Filter loaded products..."
-                      clearAriaLabel={t.history.clearFilterAria}
-                      className="w-full"
-                    />
-                  ) : undefined
-                }
-                headerActions={
-                  <button
-                    type="button"
-                    disabled={isSearching}
-                    onClick={() => setIsSearchDrawerOpen(true)}
-                    className={`${PAGE_BTN_PRIMARY} ${products.length > 0 ? 'w-full md:w-auto' : ''}`}
-                  >
-                    <Search className="w-4 h-4 shrink-0" />
-                    <span>{isSearching ? t.search.searchingButton : 'New Search'}</span>
-                  </button>
-                }
-              />
+              {/* Scroll Anchor for CompactFilterBar */}
+              <section ref={searchSectionRef} aria-hidden="true" className="h-0" />
 
               {/* Results / Loading / Error Area */}
               <section>
                 {isSearching ? (
                   <div>
-                    {resultViewMode === 'list' && !isSingleLinkValid ? (
-                      <div className="flex flex-col gap-3">
-                        {[1, 2, 3, 4].map((slot) => (
+                    <div
+                      className={
+                        isSingleLinkValid
+                          ? 'grid grid-cols-1 max-w-md mx-auto gap-6'
+                          : activeGridLayoutClass
+                      }
+                    >
+                      {(isSingleLinkValid ? [1] : [1, 2, 3, 4, 5, 6]).map((slot) => (
+                        <div
+                          key={slot}
+                          className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/80 dark:border-slate-800 overflow-hidden"
+                        >
                           <div
-                            key={slot}
-                            className="flex flex-row rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/80 dark:border-slate-800 overflow-hidden"
-                          >
-                            <div className="w-24 sm:w-36 md:w-44 aspect-square sm:aspect-[4/3] bg-slate-200/70 dark:bg-slate-800/70 animate-pulse shrink-0" />
-                            <div className="flex-1 p-4 space-y-2.5">
-                              <div className="h-3 w-32 rounded bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
-                              <div className="h-5 w-3/4 rounded bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
-                              <div className="h-3 w-1/2 rounded bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
-                              <div className="h-8 w-full rounded bg-slate-200/60 dark:bg-slate-800/60 animate-pulse mt-2" />
-                            </div>
+                            className={`${
+                              cardDensity === 'micro' ? 'aspect-square' : 'aspect-[4/3]'
+                            } bg-slate-200/70 dark:bg-slate-800/70 animate-pulse`}
+                          />
+                          <div className={cardDensity === 'micro' ? 'p-2.5 space-y-2' : 'p-5 space-y-3'}>
+                            <div className="h-3 w-24 rounded bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
+                            <div className="h-4 w-4/5 rounded bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
+                            <div className="h-3 w-2/3 rounded bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
+                            {cardDensity !== 'micro' && (
+                              <>
+                                <div className="h-10 w-full rounded bg-slate-200/60 dark:bg-slate-800/60 animate-pulse" />
+                                <div className="h-9 w-full rounded-lg bg-slate-200/70 dark:bg-slate-800/70 animate-pulse mt-3" />
+                              </>
+                            )}
                           </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div
-                        className={
-                          isSingleLinkValid
-                            ? 'grid grid-cols-1 max-w-md mx-auto gap-6'
-                            : activeGridLayoutClass
-                        }
-                      >
-                        {(isSingleLinkValid ? [1] : [1, 2, 3, 4, 5, 6]).map((slot) => (
-                          <div
-                            key={slot}
-                            className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/80 dark:border-slate-800 overflow-hidden"
-                          >
-                            <div
-                              className={`${
-                                cardDensity === 'compact' ? 'aspect-square sm:aspect-[4/3]' : 'aspect-[4/3]'
-                              } bg-slate-200/70 dark:bg-slate-800/70 animate-pulse`}
-                            />
-                            <div className={cardDensity === 'compact' ? 'p-3 space-y-2' : 'p-5 space-y-3'}>
-                              <div className="h-3 w-24 rounded bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
-                              <div className="h-4 w-4/5 rounded bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
-                              <div className="h-3 w-2/3 rounded bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
-                              <div className="h-10 w-full rounded bg-slate-200/60 dark:bg-slate-800/60 animate-pulse" />
-                              <div className="h-9 w-full rounded-lg bg-slate-200/70 dark:bg-slate-800/70 animate-pulse mt-3" />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 ) : searchError ? (
                   <div className="max-w-lg mx-auto p-6 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 text-center">
@@ -3767,75 +3542,18 @@ export default function App() {
                                 setDiscoveryFilter(next);
                               }}
                               rightSlot={
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={handleCycleResultDensity}
-                                    aria-label={
-                                      resultViewMode === 'grid'
-                                        ? t.discover.gridColsLabel(effectiveGridCols)
-                                        : listZoomLevel === 0
-                                          ? `List · ${t.discover.microViewTag}`
-                                          : listZoomLevel === 1
-                                            ? `List · ${t.discover.listCompactTag}`
-                                            : `List · ${t.discover.listDetailedTag}`
-                                    }
-                                    title={
-                                      resultViewMode === 'grid'
-                                        ? t.discover.gridColsLabel(effectiveGridCols)
-                                        : t.discover.pinchZoomHint
-                                    }
-                                    className="h-9 sm:h-8 px-2.5 rounded-lg border border-slate-200/95 dark:border-slate-700/90 bg-white dark:bg-[#131B24] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1 transition-all active:scale-95 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                                  >
-                                    <Columns3 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-                                    <span className="font-mono-num font-semibold">
-                                      {resultViewMode === 'grid'
-                                        ? `${effectiveGridCols}×`
-                                        : listZoomLevel === 0
-                                          ? t.discover.microViewTag
-                                          : listZoomLevel === 1
-                                            ? t.discover.listCompactTag
-                                            : t.discover.listDetailedTag}
-                                    </span>
-                                  </button>
-
-                                  <div
-                                    role="group"
-                                    aria-label="Result layout view"
-                                    className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shrink-0"
-                                  >
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSelectViewMode('grid')}
-                                      aria-pressed={resultViewMode === 'grid'}
-                                      aria-label={t.discover.viewGrid}
-                                      title={t.discover.viewGrid}
-                                      className={`h-8 sm:h-7 px-2 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                                        resultViewMode === 'grid'
-                                          ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
-                                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                                      }`}
-                                    >
-                                      <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                                      <span className="hidden md:inline">Grid</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSelectViewMode('list')}
-                                      aria-pressed={resultViewMode === 'list'}
-                                      aria-label={t.discover.viewList}
-                                      title={t.discover.viewList}
-                                      className={`h-8 sm:h-7 px-2 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                                        resultViewMode === 'list'
-                                          ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
-                                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                                      }`}
-                                    >
-                                      <List className="w-3.5 h-3.5 shrink-0" />
-                                      <span className="hidden md:inline">List</span>
-                                    </button>
-                                  </div>
-                                </>
+                                <span className="text-xs font-mono-num tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                  {`${
+                                    isCategoryFilterActive
+                                      ? `${filteredProducts.length} / ${products.length}`
+                                      : `${products.length}`
+                                  } · ${
+                                    products[0]?.kalodataMetrics?.dateRange === 'last30Day' ||
+                                    products[0]?.validatedMetrics?.dateRange === 'last30Day'
+                                      ? '30D'
+                                      : '7D'
+                                  }`}
+                                </span>
                               }
                             />
                           )}
@@ -3906,15 +3624,9 @@ export default function App() {
                             >
                               <div
                                 className={
-                                  resultViewMode === 'list'
-                                    ? `flex flex-col ${activeListGapClass} ${
-                                        displayedRankedEntries.length === 1
-                                          ? 'max-w-3xl mx-auto'
-                                          : ''
-                                      }`
-                                    : displayedRankedEntries.length === 1
-                                      ? 'grid grid-cols-1 max-w-md mx-auto gap-6'
-                                      : activeGridLayoutClass
+                                  displayedRankedEntries.length === 1
+                                    ? 'grid grid-cols-1 max-w-md mx-auto gap-6'
+                                    : activeGridLayoutClass
                                 }
                               >
                                 {displayedRankedEntries.map((entry, index) => (
@@ -3925,7 +3637,7 @@ export default function App() {
                                     index={index}
                                     language={uiLanguage}
                                     isSaved={savedProductIds.has(entry.product.id)}
-                                    viewMode={resultViewMode}
+                                    viewMode="grid"
                                     density={cardDensity}
                                     nowMs={evaluationNowMs}
                                     t={t}
@@ -3991,7 +3703,6 @@ export default function App() {
                             type="button"
                             onClick={() => {
                               setSelectedCateIds([]);
-                              setDiscoverLocalFilter('');
                             }}
                             className="h-10 px-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B24] hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                           >
@@ -4230,8 +3941,8 @@ export default function App() {
             className={`fixed ${
               isBottomNavHidden
                 ? 'bottom-[calc(1rem+env(safe-area-inset-bottom))]'
-                : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))]'
-            } lg:bottom-6 left-1/2 -translate-x-1/2 z-40 pointer-events-none px-3.5 py-1.5 rounded-xl bg-slate-900/90 dark:bg-slate-100/95 text-white dark:text-slate-950 text-xs font-mono-num font-semibold shadow-sm backdrop-blur-sm whitespace-nowrap transition-[bottom] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]`}
+                : 'bottom-[calc(5.75rem+env(safe-area-inset-bottom))]'
+            } lg:bottom-24 left-1/2 -translate-x-1/2 z-40 pointer-events-none px-3.5 py-1.5 rounded-xl bg-slate-900/90 dark:bg-slate-100/95 text-white dark:text-slate-950 text-xs font-mono-num font-semibold shadow-sm backdrop-blur-sm whitespace-nowrap transition-[bottom] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]`}
           >
             {zoomHudText}
           </motion.div>

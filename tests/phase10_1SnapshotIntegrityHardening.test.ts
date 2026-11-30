@@ -1425,7 +1425,7 @@ describe('Phase 10.1 — Snapshot Data Integrity & Historical Timestamp Hardenin
     );
     assert.equal(parsedV1?.entries.length, 1);
 
-    // v2 (entries + limits + recentSearches)
+    // v2 (legacy backup with limits + recentSearches ignores non-saved-product data and restores entries)
     const parsedV2 = parseBackupFile(
       JSON.stringify({
         app: 'SiamVisual',
@@ -1446,8 +1446,8 @@ describe('Phase 10.1 — Snapshot Data Integrity & Historical Timestamp Hardenin
       { nowMs: NOW_MS }
     );
     assert.equal(parsedV2?.entries.length, 1);
-    assert.equal(parsedV2?.limits?.maxSpendCredits, 50);
-    assert.equal(parsedV2?.recentSearches?.length, 1);
+    assert.equal('limits' in (parsedV2 || {}), false);
+    assert.equal('recentSearches' in (parsedV2 || {}), false);
 
     // v3 (+ deepInsightsCache)
     const parsedV3 = parseBackupFile(
@@ -1493,8 +1493,6 @@ describe('Phase 10.1 — Snapshot Data Integrity & Historical Timestamp Hardenin
       JSON.stringify(
         buildBackupPayload({
           entries: [entry],
-          limits: { maxSpendCredits: 100, minBalanceReserve: 20, trackedSpentCredits: 3 },
-          recentSearches: [],
           deepInsightsCache: {},
           productAnalysisCache: {},
           productSnapshots: { compat_1: [snap] },
@@ -1504,7 +1502,6 @@ describe('Phase 10.1 — Snapshot Data Integrity & Historical Timestamp Hardenin
       { nowMs: NOW_MS, importedAt: NOW_ISO }
     );
     assert.equal(parsedV5?.entries.length, 1);
-    assert.equal(parsedV5?.limits?.maxSpendCredits, 100);
     assert.equal(parsedV5?.productSnapshots?.compat_1?.length, 1);
     assert.equal(
       parsedV5?.productSnapshots?.compat_1?.[0].trustStatus,

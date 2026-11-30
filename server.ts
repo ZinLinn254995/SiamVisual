@@ -29,6 +29,7 @@ import {
   generateVisualProductionSheetWithAi,
   searchSilentVisualProducts,
   syncThailandRankBoard,
+  translateProductTitle,
 } from './server/productService.ts';
 import { sanitizeProductPayloadForAi } from './server/productSanitizer.ts';
 import {
@@ -462,6 +463,25 @@ async function startServer() {
       }
       const explained = await explainExistingProducts(rawProducts);
       res.json({ products: explained });
+    } catch (err) {
+      const mapped = mapApiError(err);
+      res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
+    }
+  });
+
+  // Fast on-demand product title & seller description translation (Burmese + English + Thai, 0 Kalodata credits)
+  app.post('/api/products/translate-title', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const kind = body?.kind === 'description' ? 'description' : 'title';
+      const maxLen = kind === 'description' ? 2500 : 400;
+      const title = typeof body?.title === 'string' ? body.title.trim().slice(0, maxLen) : '';
+      if (!title) {
+        res.status(400).json({ error: 'Text to translate is required.' });
+        return;
+      }
+      const translations = await translateProductTitle(title, kind);
+      res.json(translations);
     } catch (err) {
       const mapped = mapApiError(err);
       res.status(mapped.status).json({ error: mapped.message, code: mapped.code });

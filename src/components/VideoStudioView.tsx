@@ -30,6 +30,7 @@ import type {
   VisualReferenceImageMode,
 } from '../types';
 import { ensureProductV2Intelligence } from '../lib/productIntelligenceView.ts';
+import { TranslatableProductName } from './ProductNameTooltip';
 import {
   evaluateSearchOpportunityScore,
   type SearchScoreGrade,
@@ -504,9 +505,12 @@ export function VideoStudioView({
               />
             </button>
 
-            <h1 className="font-display text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 select-text leading-snug">
-              {product.thaiTitle}
-            </h1>
+            <TranslatableProductName
+              as="h1"
+              text={product.thaiTitle}
+              product={product}
+              className="font-display text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 select-text leading-snug"
+            />
           </div>
         </div>
 
@@ -1201,15 +1205,25 @@ export function VideoStudioView({
 
                   {deep.description ? (
                     <div>
-                      <div className="font-semibold text-slate-800 dark:text-slate-200">
-                        {t.studio.deepDescLabel}
-                      </div>
+                      <TranslatableProductName
+                        as="div"
+                        text={t.studio.deepDescLabel}
+                        sourceText={deep.description}
+                        kind="description"
+                        className="inline-block font-semibold text-slate-800 dark:text-slate-200"
+                      />
                       <div className="mt-1.5">
-                        <p className="text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line select-text">
-                          {isDescExpanded || deep.description.length <= 320
-                            ? deep.description
-                            : `${deep.description.slice(0, 320).trimEnd()}…`}
-                        </p>
+                        <TranslatableProductName
+                          as="p"
+                          text={
+                            isDescExpanded || deep.description.length <= 320
+                              ? deep.description
+                              : `${deep.description.slice(0, 320).trimEnd()}…`
+                          }
+                          sourceText={deep.description}
+                          kind="description"
+                          className="text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line select-text"
+                        />
                         {deep.description.length > 320 && (
                           <button
                             type="button"

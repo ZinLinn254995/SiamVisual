@@ -28,6 +28,7 @@ import {
   PageSearchInput,
 } from './PageHeaderBar';
 import { PaginationBar } from './PaginationBar';
+import { TranslatableProductName } from './ProductNameTooltip';
 import {
   type ComputedRankProductRow,
   computeRankProductRow,
@@ -1351,9 +1352,12 @@ export function ProductRankBoardView({
                           className="w-14 h-14 rounded-lg object-cover border border-slate-200/80 dark:border-slate-700/80 shrink-0 bg-slate-100 dark:bg-slate-800"
                         />
                         <div className="min-w-0">
-                          <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 line-clamp-2 leading-snug">
-                            {inspectedRow.product.thaiTitle}
-                          </h3>
+                          <TranslatableProductName
+                            as="h3"
+                            text={inspectedRow.product.thaiTitle}
+                            product={inspectedRow.product}
+                            className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 line-clamp-2 leading-snug"
+                          />
                           <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
                             {inspectedRow.product.shopName}
                           </p>
@@ -1661,9 +1665,12 @@ export function ProductRankBoardView({
                                   className="w-11 h-11 rounded-lg object-cover border border-slate-200/80 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-800 shrink-0"
                                 />
                                 <div className="min-w-0">
-                                  <div className="font-medium text-slate-900 dark:text-slate-100 group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors line-clamp-2 leading-snug">
-                                    {row.product.thaiTitle}
-                                  </div>
+                                  <TranslatableProductName
+                                    as="div"
+                                    text={row.product.thaiTitle}
+                                    product={row.product}
+                                    className="font-medium text-slate-900 dark:text-slate-100 group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors line-clamp-2 leading-snug"
+                                  />
                                   <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
                                     {row.product.shopName} ·{' '}
                                     {language === 'my' ? row.categoryNameMy : row.categoryNameEn}
@@ -1822,13 +1829,14 @@ export function ProductRankBoardView({
                             </span>
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div
+                            <TranslatableProductName
+                              as="div"
+                              text={row.product.thaiTitle}
+                              product={row.product}
                               className={`text-xs font-semibold text-slate-900 dark:text-slate-100 line-clamp-2 select-text ${
                                 language === 'my' ? 'leading-[1.55]' : 'leading-snug'
                               }`}
-                            >
-                              {row.product.thaiTitle}
-                            </div>
+                            />
                             <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate select-text">
                               {row.product.shopName} ·{' '}
                               {language === 'my' ? row.categoryNameMy : row.categoryNameEn}

@@ -1113,56 +1113,51 @@ export function hydrateProductsFromStorage(
   return products.map((product) => hydrateProductFromStorage(product, options));
 }
 
+function pickRecordForIds<T>(
+  source: Record<string, T>,
+  allowedIds: Set<string>
+): Record<string, T> {
+  const result: Record<string, T> = {};
+  for (const [id, value] of Object.entries(source)) {
+    if (allowedIds.has(id)) {
+      result[id] = value;
+    }
+  }
+  return result;
+}
+
 export function buildBackupPayload(params: {
   entries: SavedHistoryEntry[];
-  limits?: KalodataLimitSettings;
-  recentSearches?: RecentSearchEntry[];
   deepInsightsCache?: Record<string, SavedDeepInsightRecord>;
   productAnalysisCache?: Record<string, ProductAiAnalysis>;
   ideaPlansCache?: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
   productSnapshots?: Record<string, ProductObservationSnapshot[]>;
-  rankBoardSnapshot?: RankBoardSnapshot | null;
   exportedAt?: string;
 }): BackupPayload {
-  const deepInsightsCache = params.deepInsightsCache ?? loadDeepInsightsCache();
-  const productAnalysisCache = params.productAnalysisCache ?? loadProductAnalysisCache();
-  const ideaPlansCache = params.ideaPlansCache ?? loadIdeaPlansCache();
-  const productSnapshots = params.productSnapshots ?? loadProductSnapshotsFromStorage();
-  const rawRankBoard =
-    params.rankBoardSnapshot !== undefined
-      ? params.rankBoardSnapshot
-      : loadRankBoardSnapshot();
-  const rankBoardSnapshot = rawRankBoard
-    ? compactRankBoardSnapshotForStorage(rawRankBoard)
-    : null;
+  const savedProductIds = new Set(params.entries.map((entry) => entry.product.id));
+  const deepInsightsCache =
+    params.deepInsightsCache ?? pickRecordForIds(loadDeepInsightsCache(), savedProductIds);
+  const productAnalysisCache =
+    params.productAnalysisCache ?? pickRecordForIds(loadProductAnalysisCache(), savedProductIds);
+  const ideaPlansCache =
+    params.ideaPlansCache ?? pickRecordForIds(loadIdeaPlansCache(), savedProductIds);
+  const productSnapshots =
+    params.productSnapshots ?? pickRecordForIds(loadProductSnapshotsFromStorage(), savedProductIds);
 
   return {
     app: 'SiamVisual',
     version: 5,
     exportedAt: params.exportedAt ?? new Date().toISOString(),
     entries: params.entries,
-    limits: params.limits,
-    recentSearches: params.recentSearches,
     deepInsightsCache,
     productAnalysisCache,
     ideaPlansCache,
     productSnapshots,
-    ...(rankBoardSnapshot ? { rankBoardSnapshot } : {}),
   };
 }
 
-export function exportHistoryBackup(
-  entries: SavedHistoryEntry[],
-  limits?: KalodataLimitSettings,
-  recentSearches?: RecentSearchEntry[],
-  rankBoardSnapshot?: RankBoardSnapshot | null
-): void {
-  const payload = buildBackupPayload({
-    entries,
-    limits,
-    recentSearches,
-    rankBoardSnapshot,
-  });
+export function exportHistoryBackup(entries: SavedHistoryEntry[]): void {
+  const payload = buildBackupPayload({ entries });
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
     type: 'application/json;charset=utf-8',
   });
@@ -1170,7 +1165,7 @@ export function exportHistoryBackup(
   const anchor = document.createElement('a');
   const dateStamp = new Date().toISOString().slice(0, 10);
   anchor.href = url;
-  anchor.download = `siamvisual-backup-${dateStamp}.json`;
+  anchor.download = `siamvisual-saved-products-${dateStamp}.json`;
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
@@ -1179,13 +1174,10 @@ export function exportHistoryBackup(
 
 export interface ParsedBackupResult {
   entries: SavedHistoryEntry[];
-  limits?: KalodataLimitSettings;
-  recentSearches?: RecentSearchEntry[];
   deepInsightsCache?: Record<string, SavedDeepInsightRecord>;
   productAnalysisCache?: Record<string, ProductAiAnalysis>;
   ideaPlansCache?: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
   productSnapshots?: Record<string, ProductObservationSnapshot[]>;
-  rankBoardSnapshot?: RankBoardSnapshot | null;
 }
 
 export function parseBackupFile(
@@ -1198,39 +1190,14 @@ export function parseBackupFile(
     if (!parsed || typeof parsed !== 'object') return null;
 
     let rawEntries: unknown[] = [];
-    let limits: KalodataLimitSettings | undefined;
-    let recentSearches: RecentSearchEntry[] | undefined;
     let deepInsightsCache: Record<string, SavedDeepInsightRecord> | undefined;
     let productAnalysisCache: Record<string, ProductAiAnalysis> | undefined;
     let ideaPlansCache: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>> | undefined;
     let productSnapshots: Record<string, ProductObservationSnapshot[]> | undefined;
-    let rankBoardSnapshot: RankBoardSnapshot | undefined;
 
     if ('entries' in parsed && Array.isArray((parsed as BackupPayload).entries)) {
       const payload = parsed as BackupPayload;
       rawEntries = payload.entries;
-      if (payload.limits && typeof payload.limits === 'object') {
-        const l = payload.limits;
-        limits = {
-          maxSpendCredits:
-            typeof l.maxSpendCredits === 'number' && Number.isFinite(l.maxSpendCredits) && l.maxSpendCredits > 0
-              ? Math.round(l.maxSpendCredits * 100) / 100
-              : null,
-          minBalanceReserve:
-            typeof l.minBalanceReserve === 'number' && Number.isFinite(l.minBalanceReserve) && l.minBalanceReserve >= 0
-              ? Math.round(l.minBalanceReserve * 100) / 100
-              : null,
-          trackedSpentCredits:
-            typeof l.trackedSpentCredits === 'number' && Number.isFinite(l.trackedSpentCredits) && l.trackedSpentCredits >= 0
-              ? Math.round(l.trackedSpentCredits * 100) / 100
-              : 0,
-        };
-      }
-      if (Array.isArray(payload.recentSearches)) {
-        recentSearches = payload.recentSearches
-          .filter(isValidRecentSearchEntry)
-          .slice(0, MAX_RECENT_SEARCHES);
-      }
       if (
         payload.deepInsightsCache &&
         typeof payload.deepInsightsCache === 'object' &&
@@ -1266,9 +1233,6 @@ export function parseBackupFile(
           productSnapshots = sanitized;
         }
       }
-      if (isValidRankBoardSnapshot(payload.rankBoardSnapshot)) {
-        rankBoardSnapshot = compactRankBoardSnapshotForStorage(payload.rankBoardSnapshot);
-      }
     } else if (Array.isArray(parsed)) {
       rawEntries = parsed;
     } else {
@@ -1277,13 +1241,10 @@ export function parseBackupFile(
 
     return {
       entries: rawEntries.filter(isValidHistoryEntry),
-      limits,
-      recentSearches,
       deepInsightsCache,
       productAnalysisCache,
       ideaPlansCache,
       productSnapshots,
-      rankBoardSnapshot,
     };
   } catch {
     return null;
