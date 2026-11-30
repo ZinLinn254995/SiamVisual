@@ -274,76 +274,57 @@ export function VideoIdeasSection({
           )}
         </div>
 
-        {/* Step 1: Choose Production Mode (Human Filming vs AI Video Creation) */}
-        <div className="space-y-1.5">
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-            {vi.productionModeLabel}
-          </p>
-          <div
-            role="radiogroup"
-            aria-label={vi.productionModeLabel}
-            className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+        {/* Production Mode Selector (Human Filming vs AI Video Creation) */}
+        <div
+          role="radiogroup"
+          aria-label={vi.productionModeLabel}
+          className="grid grid-cols-2 gap-2"
+        >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={productionMode === 'human_filming'}
+            data-testid="production-mode-human"
+            disabled={isAnalyzingProduct}
+            onClick={() => setProductionMode('human_filming')}
+            className={`h-10 px-3 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+              productionMode === 'human_filming'
+                ? 'border-teal-600 dark:border-teal-400 bg-teal-50/55 dark:bg-teal-950/35 text-slate-900 dark:text-slate-100'
+                : 'border-slate-200 dark:border-slate-700/90 bg-white dark:bg-[#131B24] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+            }`}
           >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={productionMode === 'human_filming'}
-              data-testid="production-mode-human"
-              disabled={isAnalyzingProduct}
-              onClick={() => setProductionMode('human_filming')}
-              className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-60 flex items-start gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+            <Video
+              className={`w-4 h-4 shrink-0 ${
                 productionMode === 'human_filming'
-                  ? 'border-teal-600 dark:border-teal-400 bg-teal-50/55 dark:bg-teal-950/35'
-                  : 'border-slate-200 dark:border-slate-700/90 bg-white dark:bg-[#131B24] hover:border-slate-300 dark:hover:border-slate-600'
+                  ? 'text-teal-600 dark:text-teal-400'
+                  : 'text-slate-400 dark:text-slate-500'
               }`}
-            >
-              <Video
-                className={`w-4 h-4 mt-0.5 shrink-0 ${
-                  productionMode === 'human_filming'
-                    ? 'text-teal-600 dark:text-teal-400'
-                    : 'text-slate-400 dark:text-slate-500'
-                }`}
-              />
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
-                  {vi.modeHumanLabel}
-                </div>
-                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                  {vi.modeHumanSub}
-                </div>
-              </div>
-            </button>
+            />
+            <span className="text-xs font-semibold truncate">{vi.modeHumanLabel}</span>
+          </button>
 
-            <button
-              type="button"
-              role="radio"
-              aria-checked={productionMode === 'ai_production'}
-              data-testid="production-mode-ai"
-              disabled={isAnalyzingProduct}
-              onClick={() => setProductionMode('ai_production')}
-              className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-60 flex items-start gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+          <button
+            type="button"
+            role="radio"
+            aria-checked={productionMode === 'ai_production'}
+            data-testid="production-mode-ai"
+            disabled={isAnalyzingProduct}
+            onClick={() => setProductionMode('ai_production')}
+            className={`h-10 px-3 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+              productionMode === 'ai_production'
+                ? 'border-teal-600 dark:border-teal-400 bg-teal-50/55 dark:bg-teal-950/35 text-slate-900 dark:text-slate-100'
+                : 'border-slate-200 dark:border-slate-700/90 bg-white dark:bg-[#131B24] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+            }`}
+          >
+            <Clapperboard
+              className={`w-4 h-4 shrink-0 ${
                 productionMode === 'ai_production'
-                  ? 'border-teal-600 dark:border-teal-400 bg-teal-50/55 dark:bg-teal-950/35'
-                  : 'border-slate-200 dark:border-slate-700/90 bg-white dark:bg-[#131B24] hover:border-slate-300 dark:hover:border-slate-600'
+                  ? 'text-teal-600 dark:text-teal-400'
+                  : 'text-slate-400 dark:text-slate-500'
               }`}
-            >
-              <Clapperboard
-                className={`w-4 h-4 mt-0.5 shrink-0 ${
-                  productionMode === 'ai_production'
-                    ? 'text-teal-600 dark:text-teal-400'
-                    : 'text-slate-400 dark:text-slate-500'
-                }`}
-              />
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
-                  {vi.modeAiLabel}
-                </div>
-                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                  {vi.modeAiSub}
-                </div>
-              </div>
-            </button>
-          </div>
+            />
+            <span className="text-xs font-semibold truncate">{vi.modeAiLabel}</span>
+          </button>
         </div>
 
         {/* Auto-growing 1-line Hint Textbox + Generate / Try Another CTA */}
@@ -536,15 +517,9 @@ export function VideoIdeasSection({
 
       {/* Empty State */}
       {!isAnalyzingProduct && !activeIdea && !analysisError && (
-        <div className="px-4 py-8 sm:px-6 sm:py-10 border-t border-slate-100 dark:border-slate-800 text-center">
-          <div className="mx-auto w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800/80 text-teal-600 dark:text-teal-400 inline-flex items-center justify-center">
-            <Sparkles className="w-4 h-4" />
-          </div>
-          <p className="mt-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <div className="px-4 py-8 sm:px-6 border-t border-slate-100 dark:border-slate-800 text-center">
+          <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
             {vi.emptyTitle}
-          </p>
-          <p className="mt-1.5 max-w-md mx-auto text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            {vi.emptyHint}
           </p>
         </div>
       )}

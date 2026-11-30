@@ -156,7 +156,6 @@ export function HistoryView({
       className={PAGE_SHELL_CLASS}
     >
       <PageHeaderBar
-        title={t.history.title}
         meta={
           entries.length > 0
             ? filterQuery.trim()
@@ -164,7 +163,6 @@ export function HistoryView({
               : `${entries.length}`
             : null
         }
-        actionsLayout="responsive"
         headerActions={
           <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
             <button
@@ -219,15 +217,10 @@ export function HistoryView({
 
       {/* Empty State */}
       {entries.length === 0 ? (
-        <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 px-6 py-10 text-center max-w-md mx-auto mt-2">
-          <button
-            type="button"
-            onClick={onGoDiscover}
-            className={PAGE_BTN_PRIMARY}
-          >
-            <span>{t.history.goDiscover}</span>
-            <ArrowRight className="w-4 h-4 shrink-0" />
-          </button>
+        <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 px-6 py-12 text-center max-w-md mx-auto mt-4">
+          <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+            {t.history.emptyTitle}
+          </p>
         </div>
       ) : (
         <>

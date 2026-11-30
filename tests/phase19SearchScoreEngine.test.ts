@@ -3,8 +3,7 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ProductCard } from '../src/components/ProductCard.tsx';
-import { ScoreDetailContent } from '../src/components/ScoreDetailDialog.tsx';
-import { TRANSLATIONS } from '../src/i18n.ts';
+import { UI_STRINGS } from '../src/i18n.ts';
 import {
   applyDiscoveryFiltersAndSort,
   DEFAULT_DISCOVERY_FILTER_STATE,
@@ -284,7 +283,7 @@ test('Phase 19: search_score_desc sorts highest Search Score first and sinks 0% 
   );
 });
 
-test('Phase 19: ProductCard and visual ScoreDetailContent render unified Search Score cleanly in my and en with zero legacy clutter', () => {
+test('Phase 19: ProductCard renders unified Search Score cleanly in my and en with zero legacy clutter', () => {
   const rankProduct = makeRankOnlyProduct({
     id: '1731000000000001099',
     priceThb: 390,
@@ -300,51 +299,26 @@ test('Phase 19: ProductCard and visual ScoreDetailContent render unified Search 
   assert.ok(entry.searchScore.score !== null && entry.searchScore.score >= 80);
 
   for (const lang of ['my', 'en'] as const) {
-    const t = TRANSLATIONS[lang];
+    const ui = UI_STRINGS[lang];
     const cardHtml = renderToStaticMarkup(
       React.createElement(ProductCard, {
         product: entry.product,
-        intelligenceItem: entry,
-        index: 0,
+        searchScore: entry.searchScore,
         language: lang,
         isSaved: false,
-        viewMode: 'grid',
-        density: 'spacious',
-        nowMs: NOW_MS,
-        t,
+        variant: 'grid',
         onSelect: () => {},
         onToggleSave: () => {},
-        onOpenScoreDetails: () => {},
       })
     );
 
     assert.ok(cardHtml.includes(String(entry.searchScore.score)));
-    assert.ok(cardHtml.includes(t.v2.searchScore.badgeShort));
-    assert.ok(cardHtml.includes(t.v2.searchScore.grades[entry.searchScore.grade]));
-    assert.ok(cardHtml.includes(t.card.price));
-    assert.ok(cardHtml.includes(t.card.commission));
+    assert.ok(cardHtml.includes(entry.product.thaiTitle));
+    assert.ok(cardHtml.includes('฿390'));
+    assert.ok(cardHtml.includes('15%'));
+    assert.ok(cardHtml.includes(ui.actions.save));
     assert.ok(!cardHtml.includes('Data Confidence'));
     assert.ok(!cardHtml.includes('Insufficient Data'));
-
-    const dialogHtml = renderToStaticMarkup(
-      React.createElement(ScoreDetailContent, {
-        product: entry.product,
-        language: lang,
-        nowMs: NOW_MS,
-        t,
-        onClose: () => {},
-      })
-    );
-
-    assert.ok(dialogHtml.includes(`${entry.searchScore.score}/100`));
-    assert.ok(dialogHtml.includes(t.v2.searchScore.compositionTitle));
-    assert.ok(dialogHtml.includes(t.v2.searchScore.channelsTitle));
-    assert.ok(dialogHtml.includes(t.v2.searchScore.priceSweetSpotTitle));
-    assert.ok(dialogHtml.includes(t.v2.searchScore.earningSnapshotTitle));
-    assert.ok(dialogHtml.includes(t.v2.searchScore.videoPoolLabel));
-    assert.ok(!dialogHtml.includes('Insufficient Data'));
-    assert.ok(!dialogHtml.includes('Data Confidence'));
-    assert.ok(!dialogHtml.includes('Studio Visual Reference'));
-    assert.ok(!dialogHtml.includes('Metric Provenance'));
+    assert.ok(!cardHtml.includes('cr)'));
   }
 });

@@ -205,12 +205,8 @@ export function DiscoveryFilterBar({
           </div>
 
           {rightSlot && (
-            <div className="sm:hidden flex items-center gap-1.5 shrink-0">{rightSlot}</div>
+            <div className="flex items-center gap-1.5 shrink-0">{rightSlot}</div>
           )}
-
-          <span className="hidden sm:inline-flex lg:hidden items-center text-xs font-mono-num tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
-            {copy.showingCount(counts.filteredCount, counts.totalCount)}
-          </span>
         </div>
       </div>
 

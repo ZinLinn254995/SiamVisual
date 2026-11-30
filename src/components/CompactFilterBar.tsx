@@ -155,18 +155,8 @@ export function CompactFilterBar({
                 ? t.search.searchingButton
                 : isSingleLinkValid
                   ? t.search.searchSingleButton
-                  : t.search.searchButton}
+                  : 'New Search'}
             </span>
-            {!isSearching && (
-              <span className="font-mono-num tabular-nums text-[10.5px] opacity-85">
-                ~{leanSearchCost}cr
-              </span>
-            )}
-            {!isSearching && !isSingleLinkValid && (
-              <span className="hidden lg:inline font-mono-num tabular-nums text-[11px] opacity-85">
-                ({searchPageSize})
-              </span>
-            )}
           </button>
         </div>
       </div>

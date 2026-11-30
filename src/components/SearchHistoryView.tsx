@@ -149,18 +149,14 @@ export function SearchHistoryView({
       transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
       className={PAGE_SHELL_CLASS}
     >
-      <PageHeaderBar
-        title={t.searchHistoryPage.title}
-        meta={
-          entries.length > 0
-            ? filterQuery.trim()
+      {entries.length > 0 && (
+        <PageHeaderBar
+          meta={
+            filterQuery.trim()
               ? `${filteredEntries.length} / ${entries.length}`
               : `${entries.length}`
-            : null
-        }
-        actionsLayout="wrap"
-        headerActions={
-          entries.length > 0 ? (
+          }
+          headerActions={
             confirmClearAll ? (
               <>
                 <button
@@ -191,10 +187,8 @@ export function SearchHistoryView({
                 <span>{t.searchHistoryPage.clearAllBtn}</span>
               </button>
             )
-          ) : undefined
-        }
-        searchSlot={
-          entries.length > 0 ? (
+          }
+          searchSlot={
             <PageSearchInput
               value={filterQuery}
               onChange={(next) => {
@@ -205,21 +199,16 @@ export function SearchHistoryView({
               clearAriaLabel={t.history.clearFilterAria}
               className="w-full"
             />
-          ) : undefined
-        }
-      />
+          }
+        />
+      )}
 
       {/* Empty State */}
       {entries.length === 0 ? (
-        <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 px-6 py-10 text-center max-w-md mx-auto mt-2">
-          <button
-            type="button"
-            onClick={onGoDiscover}
-            className={PAGE_BTN_PRIMARY}
-          >
-            <span>{t.searchHistoryPage.goDiscover}</span>
-            <ArrowRight className="w-4 h-4 shrink-0" />
-          </button>
+        <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 px-6 py-12 text-center max-w-md mx-auto mt-6">
+          <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+            {t.searchHistoryPage.emptyTitle}
+          </p>
         </div>
       ) : (
         <>

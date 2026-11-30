@@ -7,12 +7,11 @@ import {
   sanitizeDownloadFilename,
 } from '../server/imageDownload.ts';
 import { extractAllProductImageUrls } from '../server/kalodata.ts';
-import { TRANSLATIONS } from '../src/i18n.ts';
+import { UI_STRINGS } from '../src/i18n.ts';
 import {
   buildProductGalleryImages,
   ProductImageGallery,
 } from '../src/components/ProductImageGallery.tsx';
-import { VideoStudioView } from '../src/components/VideoStudioView.tsx';
 import type { ProductItem } from '../src/types.ts';
 
 function makeGalleryProduct(overrides?: Partial<ProductItem>): ProductItem {
@@ -120,57 +119,43 @@ test('sanitizeDownloadFilename strips header injection / traversal characters an
   assert.equal(sanitizeDownloadFilename('', 'image/jpeg'), 'product-image.jpg');
 });
 
-test('ProductImageGallery and VideoStudioView render full-bleed top gallery with all thumbnails, Fullscreen, Save Image, and Save All in Burmese & English', () => {
+test('ProductImageGallery renders swipeable gallery with thumbnails, Fullscreen, and Download in Burmese & English', () => {
   const product = makeGalleryProduct();
   const gallery = buildProductGalleryImages(product);
   assert.equal(gallery.urls.length, 3);
   assert.equal(gallery.isFallbackOnly, false);
 
+  const myUi = UI_STRINGS.my;
   const myHtml = renderToStaticMarkup(
     React.createElement(ProductImageGallery, {
       product,
-      isSaved: false,
-      backLabel: TRANSLATIONS.my.studio.backToResults,
-      hasFetchedDetails: false,
-      t: TRANSLATIONS.my,
-      onBack: () => {},
-      onToggleSave: () => {},
+      fullscreenLabel: myUi.detail.fullscreen,
+      downloadLabel: myUi.detail.downloadImage,
+      closeLabel: myUi.actions.close,
+      prevLabel: myUi.discover.pagination.prev,
+      nextLabel: myUi.discover.pagination.next,
     })
   );
 
   assert.ok(myHtml.includes('1 / 3'));
-  assert.ok(myHtml.includes(TRANSLATIONS.my.studio.gallery.fullscreenBtn));
+  assert.ok(myHtml.includes(myUi.detail.fullscreen));
+  assert.ok(myHtml.includes(myUi.detail.downloadImage));
   assert.ok(myHtml.includes('cover-1.jpg'));
-  assert.ok(myHtml.includes(TRANSLATIONS.my.studio.backToResults));
 
-  // English mode renders full-bleed studio with zero Burmese script leakage
-  const enStudioHtml = renderToStaticMarkup(
-    React.createElement(VideoStudioView, {
+  const enUi = UI_STRINGS.en;
+  const enHtml = renderToStaticMarkup(
+    React.createElement(ProductImageGallery, {
       product,
-      isSaved: true,
-      ideaPlans: {},
-      generatingIdeaIndex: null,
-      planErrorByIdea: {},
-      isEnrichingProduct: false,
-      isAnalyzingProduct: false,
-      enrichError: null,
-      analysisError: null,
-      cameFromHistory: false,
-      language: 'en',
-      kalodataStatus: { connected: false, keySource: 'none', maskedKey: null, balance: null },
-      kalodataLimits: { maxSpendCredits: null, minBalanceReserve: null, trackedSpentCredits: 0 },
-      t: TRANSLATIONS.en,
-      onBack: () => {},
-      onToggleSave: () => {},
-      onGenerateIdeaPlan: () => {},
-      onFetchDeepInsights: async () => {},
-      onAnalyzeProduct: async () => {},
-      onOpenScoreDetails: () => {},
+      fullscreenLabel: enUi.detail.fullscreen,
+      downloadLabel: enUi.detail.downloadImage,
+      closeLabel: enUi.actions.close,
+      prevLabel: enUi.discover.pagination.prev,
+      nextLabel: enUi.discover.pagination.next,
     })
   );
 
-  assert.ok(enStudioHtml.includes('1 / 3'));
-  assert.ok(enStudioHtml.includes(TRANSLATIONS.en.studio.gallery.fullscreenBtn));
-  assert.ok(enStudioHtml.includes(TRANSLATIONS.en.studio.backToResults));
-  assert.ok(!/[\u1000-\u109F]/.test(enStudioHtml), 'English Studio render must not leak Burmese text');
+  assert.ok(enHtml.includes('1 / 3'));
+  assert.ok(enHtml.includes(enUi.detail.fullscreen));
+  assert.ok(enHtml.includes(enUi.detail.downloadImage));
+  assert.ok(!/[\u1000-\u109F]/.test(enHtml), 'English gallery render must not leak Burmese text');
 });

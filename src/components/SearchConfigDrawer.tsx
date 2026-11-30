@@ -332,7 +332,7 @@ export function SearchConfigDrawer({
                     {isConnected && !linkInfo.isLinkOrId && (
                       <button
                         type="button"
-                        disabled={isSyncingCategories || Boolean(searchLimitWarning)}
+                        disabled={isSyncingCategories}
                         onClick={onSyncCategories}
                         className="text-[11px] font-medium text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-400 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded-xs"
                       >
@@ -606,7 +606,7 @@ export function SearchConfigDrawer({
                   </button>
                   <button
                     type="submit"
-                    disabled={isSearching || isOffline || Boolean(searchLimitWarning) || isLinkBroken}
+                    disabled={isSearching || isLinkBroken}
                     className="flex-1 sm:flex-initial h-11 px-5 rounded-xl bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap disabled:opacity-55 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                   >
                     {isSingleLinkValid ? (

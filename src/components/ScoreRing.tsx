@@ -78,36 +78,36 @@ export function getScoreTone(grade: ScoreGrade): ScoreTone {
   switch (grade) {
     case 'top':
       return {
-        stroke: '#10B981', // Emerald 500
+        stroke: '#10B981',
         textClass: 'text-emerald-700 dark:text-emerald-400',
         labelClass: 'text-emerald-700 dark:text-emerald-400',
         barClass: 'bg-emerald-500 dark:bg-emerald-400',
-        trackClass: 'stroke-slate-200 dark:stroke-slate-700/80',
+        trackClass: 'stroke-zinc-200 dark:stroke-slate-700/80',
       };
     case 'strong':
       return {
-        stroke: '#0D9488', // Teal 600
+        stroke: '#0D9488',
         textClass: 'text-teal-700 dark:text-teal-400',
         labelClass: 'text-teal-700 dark:text-teal-400',
         barClass: 'bg-teal-500 dark:bg-teal-400',
-        trackClass: 'stroke-slate-200 dark:stroke-slate-700/80',
+        trackClass: 'stroke-zinc-200 dark:stroke-slate-700/80',
       };
     case 'fair':
       return {
-        stroke: '#D97706', // Amber 600
-        textClass: 'text-amber-800 dark:text-amber-400',
-        labelClass: 'text-amber-800 dark:text-amber-400',
+        stroke: '#D97706',
+        textClass: 'text-amber-700 dark:text-amber-400',
+        labelClass: 'text-amber-700 dark:text-amber-400',
         barClass: 'bg-amber-500 dark:bg-amber-400',
-        trackClass: 'stroke-slate-200 dark:stroke-slate-700/80',
+        trackClass: 'stroke-zinc-200 dark:stroke-slate-700/80',
       };
     case 'low':
     default:
       return {
-        stroke: '#E11D48', // Rose 600
+        stroke: '#E11D48',
         textClass: 'text-rose-700 dark:text-rose-400',
         labelClass: 'text-rose-700 dark:text-rose-400',
         barClass: 'bg-rose-500 dark:bg-rose-400',
-        trackClass: 'stroke-slate-200 dark:stroke-slate-700/80',
+        trackClass: 'stroke-zinc-200 dark:stroke-slate-700/80',
       };
   }
 }
@@ -118,11 +118,11 @@ export function getV2ScoreTone(
 ): ScoreTone {
   if (score === null) {
     return {
-      stroke: '#64748B',
-      textClass: 'text-slate-600 dark:text-slate-400',
-      labelClass: 'text-slate-600 dark:text-slate-400',
-      barClass: 'bg-slate-500 dark:bg-slate-400',
-      trackClass: 'stroke-slate-200 dark:stroke-slate-700/80',
+      stroke: '#71717A',
+      textClass: 'text-zinc-500 dark:text-slate-400',
+      labelClass: 'text-zinc-500 dark:text-slate-400',
+      barClass: 'bg-zinc-400 dark:bg-slate-500',
+      trackClass: 'stroke-zinc-200 dark:stroke-slate-700/80',
     };
   }
   const resolvedGrade: ScoreGrade =
@@ -131,7 +131,7 @@ export function getV2ScoreTone(
   return getScoreTone(resolvedGrade);
 }
 
-interface ScoreRingProps {
+export interface ScoreRingProps {
   score: number | null;
   grade: ScoreGrade;
   size?: number;
@@ -142,8 +142,8 @@ interface ScoreRingProps {
 export function ScoreRing({
   score,
   grade,
-  size = 44,
-  strokeWidth = 3.5,
+  size = 40,
+  strokeWidth = 3.25,
   className,
 }: ScoreRingProps) {
   const isWithheld = score === null || !Number.isFinite(score);
@@ -153,18 +153,18 @@ export function ScoreRing({
   const dashOffset = isWithheld ? circumference : circumference * (1 - safeScore / 100);
   const tone = isWithheld ? getV2ScoreTone(null) : getScoreTone(grade);
   const textSizeClass =
-    size >= 60
-      ? 'text-xl'
-      : size >= 50
-        ? 'text-sm sm:text-base'
+    size >= 56
+      ? 'text-base'
+      : size >= 44
+        ? 'text-xs'
         : size <= 32
-          ? 'text-[11px]'
-          : 'text-xs';
+          ? 'text-[10px]'
+          : 'text-[11px]';
 
   return (
     <div
       className={`relative inline-flex items-center justify-center shrink-0 select-none ${className ?? ''}`}
-      style={className ? undefined : { width: size, height: size }}
+      style={{ width: size, height: size }}
     >
       <svg
         viewBox={`0 0 ${size} ${size}`}
@@ -196,7 +196,7 @@ export function ScoreRing({
         )}
       </svg>
       <span
-        className={`absolute font-mono-num font-bold leading-none ${tone.textClass} ${textSizeClass}`}
+        className={`absolute font-mono-num font-semibold leading-none ${tone.textClass} ${textSizeClass}`}
       >
         {isWithheld ? '—' : safeScore}
       </span>

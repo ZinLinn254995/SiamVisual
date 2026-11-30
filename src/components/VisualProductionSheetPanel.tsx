@@ -128,14 +128,11 @@ export function VisualProductionSheetPanel({
       {/* Header & Primary Action Row */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2.5">
-          <div className="min-w-0 space-y-0.5">
+          <div className="min-w-0">
             <h4 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <Film className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
               <span>{vp.sectionTitle}</span>
             </h4>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              {vp.sectionSubtitle}
-            </p>
           </div>
 
           {sheet && !isGeneratingVisualPrompts && (
@@ -533,18 +530,6 @@ export function VisualProductionSheetPanel({
                   </div>
                 );
               })}
-            </div>
-          </div>
-
-          {/* Section C: Compact 8/8 Self-QA Verification */}
-          <div
-            data-testid="visual-qa-status"
-            className="rounded-lg border border-emerald-200/80 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/20 px-3.5 py-2.5 flex items-start gap-2 text-xs text-emerald-800 dark:text-emerald-300"
-          >
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-            <div className="min-w-0 leading-relaxed select-text">
-              <span className="font-semibold mr-1.5">{vp.sectionCTitle}:</span>
-              <span>{sheet.qaStatus}</span>
             </div>
           </div>
         </div>

@@ -86,7 +86,6 @@ export function PageSearchInput({
 
 export interface PageHeaderBarProps {
   anchorRef?: RefObject<HTMLElement | null>;
-  title: string;
   meta?: string | null;
   headerActions?: ReactNode;
   actionsLayout?: 'inline' | 'responsive' | 'wrap';
@@ -94,50 +93,47 @@ export interface PageHeaderBarProps {
   footerSlot?: ReactNode;
 }
 
+/**
+ * Title-free unified page toolbar shared across Discover, Rank Board, Search History, and Saved Products.
+ * Keeps search + actions on one clean responsive bar on tablet/desktop and neatly stacked on mobile.
+ */
 export function PageHeaderBar({
   anchorRef,
-  title,
   meta,
   headerActions,
-  actionsLayout = 'responsive',
   searchSlot,
   footerSlot,
 }: PageHeaderBarProps) {
-  const rowLayoutClass =
-    actionsLayout === 'inline'
-      ? 'flex items-center justify-between gap-2.5 sm:gap-4 min-w-0'
-      : actionsLayout === 'wrap'
-        ? 'flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 min-w-0'
-        : 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 min-w-0';
-
-  const actionsContainerClass =
-    actionsLayout === 'inline'
-      ? 'flex items-center gap-1.5 sm:gap-2 shrink-0'
-      : actionsLayout === 'wrap'
-        ? 'flex flex-wrap items-center gap-2 shrink-0'
-        : 'flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0';
+  const hasTopRow = Boolean(searchSlot || headerActions);
 
   return (
     <section
       ref={anchorRef}
-      className="pb-3.5 sm:pb-4 mb-3.5 sm:mb-4 border-b border-slate-200/85 dark:border-slate-800/90 space-y-2.5 sm:space-y-3"
+      className="pb-3 sm:pb-3.5 mb-3.5 sm:mb-4 border-b border-slate-200/85 dark:border-slate-800/90 space-y-2.5"
     >
-      <div className={rowLayoutClass}>
-        <div className="min-w-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-          <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white leading-snug truncate">
-            {title}
-          </h1>
-          {meta && (
-            <span className="text-xs font-mono-num tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              {meta}
-            </span>
+      {hasTopRow && (
+        <div className="flex flex-col md:flex-row md:items-center gap-2 sm:gap-2.5 min-w-0">
+          {searchSlot && <div className="flex-1 min-w-0">{searchSlot}</div>}
+
+          {headerActions && (
+            <div
+              className={`flex flex-wrap items-center gap-2 shrink-0 ${
+                searchSlot ? 'justify-between md:justify-end' : 'justify-between sm:justify-end w-full'
+              }`}
+            >
+              {headerActions}
+            </div>
           )}
         </div>
+      )}
 
-        {headerActions && <div className={actionsContainerClass}>{headerActions}</div>}
-      </div>
-
-      {searchSlot && <div>{searchSlot}</div>}
+      {meta && (
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <span className="text-xs font-mono-num tabular-nums text-slate-500 dark:text-slate-400 truncate">
+            {meta}
+          </span>
+        </div>
+      )}
 
       {footerSlot && <div>{footerSlot}</div>}
     </section>

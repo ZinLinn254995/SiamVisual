@@ -772,17 +772,11 @@ export function VideoStudioView({
                         </div>
                       </div>
                     </div>
-                    <span
-                      className={`font-mono-num text-xs whitespace-nowrap shrink-0 ${
-                        hasFetchedDetailsLayer && !enrichOpts.includeDetails
-                          ? 'text-[11px] font-medium text-slate-400 dark:text-slate-500'
-                          : 'font-semibold text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      {hasFetchedDetailsLayer && !enrichOpts.includeDetails
-                        ? t.studio.deepLayerRefetchHint
-                        : `~${SINGLE_DETAIL_COST} cr`}
-                    </span>
+                    {hasFetchedDetailsLayer && !enrichOpts.includeDetails && (
+                      <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0">
+                        {t.studio.deepLayerRefetchHint}
+                      </span>
+                    )}
                   </div>
                   {enrichOpts.includeDetails && (
                     <div className="flex items-center justify-end gap-2 pl-7 sm:pl-6 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
@@ -862,17 +856,11 @@ export function VideoStudioView({
                       </div>
                     </div>
                   </div>
-                  <span
-                    className={`font-mono-num text-xs whitespace-nowrap shrink-0 ${
-                      hasFetchedSpecsLayer && !enrichOpts.includeSpecs
-                        ? 'text-[11px] font-medium text-slate-400 dark:text-slate-500'
-                        : 'font-semibold text-slate-700 dark:text-slate-300'
-                    }`}
-                  >
-                    {hasFetchedSpecsLayer && !enrichOpts.includeSpecs
-                      ? t.studio.deepLayerRefetchHint
-                      : `~${SINGLE_SPECS_COST} cr`}
-                  </span>
+                  {hasFetchedSpecsLayer && !enrichOpts.includeSpecs && (
+                    <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0">
+                      {t.studio.deepLayerRefetchHint}
+                    </span>
+                  )}
                 </div>
 
                 {/* Buyer Reviews */}
@@ -923,45 +911,22 @@ export function VideoStudioView({
                       </div>
                     </div>
                   </div>
-                  <span
-                    className={`font-mono-num text-xs whitespace-nowrap shrink-0 ${
-                      hasFetchedCommentsLayer && !enrichOpts.includeComments
-                        ? 'text-[11px] font-medium text-slate-400 dark:text-slate-500'
-                        : 'font-semibold text-slate-700 dark:text-slate-300'
-                    }`}
-                  >
-                    {hasFetchedCommentsLayer && !enrichOpts.includeComments
-                      ? t.studio.deepLayerRefetchHint
-                      : `~${SINGLE_COMMENTS_COST} cr`}
-                  </span>
+                  {hasFetchedCommentsLayer && !enrichOpts.includeComments && (
+                    <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0">
+                      {t.studio.deepLayerRefetchHint}
+                    </span>
+                  )}
                 </div>
               </div>
 
-              {enrichLimitWarning && (
-                <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                  {enrichLimitWarning}
-                </p>
-              )}
               {enrichError && (
                 <p className="text-xs font-medium text-red-600 dark:text-red-400">{enrichError}</p>
               )}
 
               <div className="flex flex-wrap items-center justify-end gap-3">
-                {isOffline && (
-                  <span className="text-xs font-medium text-amber-700 dark:text-amber-400 mr-auto">
-                    {t.kalodata.offlineNotice}
-                  </span>
-                )}
-
                 <button
                   type="button"
-                  disabled={
-                    isOffline ||
-                    !kalodataStatus.connected ||
-                    enrichEstimatedCost <= 0 ||
-                    Boolean(enrichLimitWarning) ||
-                    isEnrichingProduct
-                  }
+                  disabled={enrichEstimatedCost <= 0 || isEnrichingProduct}
                   onClick={() => onFetchDeepInsights(enrichOpts)}
                   className="h-10 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center gap-2 transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                 >

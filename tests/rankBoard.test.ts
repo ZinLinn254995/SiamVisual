@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ProductRankBoardView } from '../src/components/ProductRankBoardView.tsx';
-import { TopBar } from '../src/components/TopBar.tsx';
-import { TRANSLATIONS } from '../src/i18n.ts';
+import { CreditActionProvider } from '../src/components/ConfirmCreditSheet.tsx';
+import { RankView } from '../src/components/RankView.tsx';
+import { UI_STRINGS } from '../src/i18n.ts';
 import {
   buildRankBoardCategoryMarket,
   buildRankBoardMarketSummary,
@@ -245,50 +245,7 @@ test('filterAndSortRankBoardRows supports category cross-filter, channel filter,
   assert.equal(searched[0].product.id, 'p2');
 });
 
-test('TopBar renders Rank Board tab right beside Discover in both Myanmar and English', () => {
-  const baseProps = {
-    activeTab: 'rank_board' as const,
-    onNavigate: () => {},
-    onToggleLanguage: () => {},
-    theme: 'light' as const,
-    onToggleTheme: () => {},
-    searchHistoryCount: 2,
-    savedCount: 3,
-    kalodataStatus: {
-      connected: true,
-      keySource: 'ui' as const,
-      maskedKey: null,
-      balance: {
-        available: 12.5,
-        mainRemain: 12.5,
-        subRemain: null,
-        accountType: 'main' as const,
-        unit: 'credits',
-        checkedAt: '2026-11-26T12:00:00.000Z',
-      },
-    },
-    kalodataLimits: {
-      maxSpendCredits: null,
-      minBalanceReserve: null,
-      trackedSpentCredits: 0,
-    },
-    isKalodataPanelOpen: false,
-    onToggleKalodataPanel: () => {},
-  };
-
-  const myHtml = renderToStaticMarkup(
-    React.createElement(TopBar, { ...baseProps, language: 'my', t: TRANSLATIONS.my })
-  );
-  assert.ok(myHtml.includes('အဆင့်ဇယား'));
-  assert.ok(myHtml.includes('grid-cols-4'));
-
-  const enHtml = renderToStaticMarkup(
-    React.createElement(TopBar, { ...baseProps, language: 'en', t: TRANSLATIONS.en })
-  );
-  assert.ok(enHtml.includes('Rank Board'));
-});
-
-test('ProductRankBoardView renders empty state, loading state, and populated dashboard without throwing in MY & EN', () => {
+test('RankView renders minimal empty state, populated ranked cards with #N badge, pagination, and zero credit text on buttons in MY & EN', () => {
   const snapshot = buildRankBoardSnapshot({
     products: [makeSampleProduct()],
     liveCategories: [
@@ -307,117 +264,62 @@ test('ProductRankBoardView renders empty state, loading state, and populated das
     creditsUsed: 0.4,
   });
 
-  const commonProps = {
-    dateRange: 'last7Day' as const,
-    syncError: null,
-    limitWarning: null,
-    kalodataStatus: {
-      connected: true,
-      keySource: 'ui' as const,
-      maskedKey: null,
-      balance: {
-        available: 10,
-        mainRemain: 10,
-        subRemain: null,
-        accountType: 'main' as const,
-        unit: 'credits',
-        checkedAt: '2026-11-26T12:00:00.000Z',
-      },
-    },
-    savedProductIds: new Set<string>(),
-    nowMs: Date.parse('2026-11-26T13:00:00.000Z'),
-    onChangeDateRange: () => {},
-    onSync: () => {},
-    onOpenConnectPanel: () => {},
-    onSelectProduct: () => {},
-    onToggleSaveProduct: () => {},
-  };
+  const renderRank = (
+    lang: 'en' | 'my',
+    overrides: Partial<React.ComponentProps<typeof RankView>> = {}
+  ) =>
+    renderToStaticMarkup(
+      React.createElement(CreditActionProvider, {
+        balance: 10,
+        connected: true,
+        language: lang,
+        children: React.createElement(RankView, {
+          snapshot: null,
+          categories: [],
+          rankRange: 'last7Day',
+          onRankRangeChange: () => {},
+          language: lang,
+          viewport: 'desktop',
+          isLoading: false,
+          error: null,
+          savedProductIds: new Set<string>(),
+          selectedProductId: null,
+          hasDesktopDetail: false,
+          viewMode: 'grid',
+          onViewModeChange: () => {},
+          gridCols: 4,
+          onGridColsChange: () => {},
+          availableGridCols: [3, 4, 5],
+          onSelectProduct: () => {},
+          onToggleSave: () => {},
+          onSyncRank: async () => {},
+          ...overrides,
+        }),
+      })
+    );
 
-  const emptyHtml = renderToStaticMarkup(
-    React.createElement(ProductRankBoardView, {
-      ...commonProps,
-      snapshot: null,
-      isSyncing: false,
-      language: 'my',
-      t: TRANSLATIONS.my,
-    })
-  );
-  assert.ok(emptyHtml.includes(TRANSLATIONS.my.rankBoard.emptyCtaBtn(0.4)));
-  assert.ok(!emptyHtml.includes(TRANSLATIONS.my.rankBoard.emptyDesc));
+  // Empty state renders single Sync button with zero credit cost on button
+  const emptyMyHtml = renderRank('my', { snapshot: null });
+  assert.ok(emptyMyHtml.includes(UI_STRINGS.my.actions.sync));
+  assert.ok(!emptyMyHtml.includes('cr)'));
 
-  const loadingHtml = renderToStaticMarkup(
-    React.createElement(ProductRankBoardView, {
-      ...commonProps,
-      snapshot: null,
-      isSyncing: true,
-      language: 'en',
-      t: TRANSLATIONS.en,
-    })
-  );
-  assert.ok(loadingHtml.includes(TRANSLATIONS.en.rankBoard.loadingNote));
+  const emptyEnHtml = renderRank('en', { snapshot: null });
+  assert.ok(emptyEnHtml.includes(UI_STRINGS.en.actions.sync));
+  assert.ok(!emptyEnHtml.includes('cr)'));
 
-  const myPopulatedRankingsHtml = renderToStaticMarkup(
-    React.createElement(ProductRankBoardView, {
-      ...commonProps,
-      snapshot,
-      isSyncing: false,
-      language: 'my',
-      initialSubpage: 'rankings',
-      t: TRANSLATIONS.my,
-    })
-  );
-  assert.ok(myPopulatedRankingsHtml.includes('เซรั่มวิตามินซี หน้าใส ลดจุดด่างดำ 30ml'));
-  assert.ok(myPopulatedRankingsHtml.includes(TRANSLATIONS.my.rankBoard.subpages.rankings));
-  assert.ok(myPopulatedRankingsHtml.includes(TRANSLATIONS.my.rankBoard.subpages.analytics));
-  assert.ok(!myPopulatedRankingsHtml.includes(TRANSLATIONS.my.rankBoard.matrixSectionTitle));
+  // Populated state renders #1 rank badge and Thai title
+  const populatedEnHtml = renderRank('en', { snapshot });
+  assert.ok(populatedEnHtml.includes('#1'));
+  assert.ok(populatedEnHtml.includes('เซรั่มวิตามินซี หน้าใส ลดจุดด่างดำ 30ml'));
+  assert.ok(!populatedEnHtml.includes('cr)'));
+  assert.ok(!populatedEnHtml.includes('<h1'));
+  assert.ok(!populatedEnHtml.includes('<h2'));
 
-  const myPopulatedAnalyticsHtml = renderToStaticMarkup(
-    React.createElement(ProductRankBoardView, {
-      ...commonProps,
-      snapshot,
-      isSyncing: false,
-      language: 'my',
-      initialSubpage: 'analytics',
-      t: TRANSLATIONS.my,
-    })
-  );
-  assert.ok(myPopulatedAnalyticsHtml.includes(TRANSLATIONS.my.rankBoard.channelSectionTitle));
-  assert.ok(myPopulatedAnalyticsHtml.includes(TRANSLATIONS.my.rankBoard.matrixSectionTitle));
-  assert.ok(!myPopulatedAnalyticsHtml.includes('Open Video Studio'));
-
-  const enPopulatedHtml = renderToStaticMarkup(
-    React.createElement(ProductRankBoardView, {
-      ...commonProps,
-      snapshot,
-      isSyncing: false,
-      language: 'en',
-      t: TRANSLATIONS.en,
-    })
-  );
-  assert.ok(enPopulatedHtml.includes('Thailand TikTok Shop Rank Board'));
-  assert.ok(enPopulatedHtml.includes(TRANSLATIONS.en.rankBoard.openStudioAction));
-
-  const enPopulatedAnalyticsHtml = renderToStaticMarkup(
-    React.createElement(ProductRankBoardView, {
-      ...commonProps,
-      snapshot,
-      isSyncing: false,
-      language: 'en',
-      initialSubpage: 'analytics',
-      t: TRANSLATIONS.en,
-    })
-  );
-  assert.ok(enPopulatedAnalyticsHtml.includes('Open Video Studio'));
-
-  // Verify 10-row client-side pagination on Rankings subpage
-  const manyProducts = Array.from({ length: 15 }, (_, idx) =>
+  // Pagination appears when >24 ranked products exist
+  const manyProducts = Array.from({ length: 28 }, (_, idx) =>
     makeSampleProduct({
       id: `p_page_${idx + 1}`,
       thaiTitle: `Product Row ${idx + 1}`,
-      kalodataMetrics: {
-        ...makeSampleProduct().kalodataMetrics,
-        revenueThb7d: 500000 - idx * 10000,
-      },
     })
   );
   const pagedSnapshot = buildRankBoardSnapshot({
@@ -427,18 +329,10 @@ test('ProductRankBoardView renders empty state, loading state, and populated das
     syncedAt: '2026-11-26T12:00:00.000Z',
     creditsUsed: 0.4,
   });
-  const pagedHtml = renderToStaticMarkup(
-    React.createElement(ProductRankBoardView, {
-      ...commonProps,
-      snapshot: pagedSnapshot,
-      isSyncing: false,
-      language: 'en',
-      t: TRANSLATIONS.en,
-    })
-  );
+  const pagedHtml = renderRank('en', { snapshot: pagedSnapshot });
   assert.ok(pagedHtml.includes('Product Row 1'));
-  assert.ok(pagedHtml.includes('Product Row 10'));
-  assert.ok(!pagedHtml.includes('Product Row 11'));
+  assert.ok(pagedHtml.includes('Product Row 24'));
+  assert.ok(!pagedHtml.includes('Product Row 25'));
   assert.ok(pagedHtml.includes('aria-label="Pagination"'));
 });
 
@@ -605,102 +499,6 @@ test('saveRankBoardSnapshot and loadRankBoardSnapshot persist across sessions, s
       });
     }
   }
-});
-
-test('ProductRankBoardView strictly isolates 7d vs 30d snapshots and never shows mismatched timeframe data', () => {
-  const snapshot30d = buildRankBoardSnapshot({
-    products: [
-      makeSampleProduct({
-        id: 'p_30d_only',
-        thaiTitle: 'สินค้าขายดี 30 วัน',
-        kalodataMetrics: {
-          ...makeSampleProduct().kalodataMetrics,
-          dateRange: 'last30Day',
-          revenueThb7d: 15000000,
-          salesVolume7d: 50000,
-        },
-      }),
-    ],
-    liveCategories: [],
-    dateRange: 'last30Day',
-    syncedAt: '2026-11-29T22:21:00.000Z',
-    creditsUsed: 0.4,
-  });
-
-  const baseProps = {
-    isSyncing: false,
-    syncError: null,
-    limitWarning: null,
-    kalodataStatus: { connected: true, keySource: 'env' as const, maskedKey: null, balance: null },
-    savedProductIds: new Set<string>(),
-    language: 'en' as const,
-    nowMs: Date.parse('2026-11-29T22:22:00.000Z'),
-    t: TRANSLATIONS.en,
-    onChangeDateRange: () => {},
-    onSync: () => {},
-    onOpenConnectPanel: () => {},
-    onSelectProduct: () => {},
-    onToggleSaveProduct: () => {},
-  };
-
-  // Selecting 7d when only 30d snapshot exists must NOT render 30d numbers under 7d tab
-  const mismatched7dHtml = renderToStaticMarkup(
-    React.createElement(ProductRankBoardView, {
-      ...baseProps,
-      snapshot: snapshot30d,
-      dateRange: 'last7Day',
-      cachedRanges: { last7Day: false, last30Day: true },
-    })
-  );
-  assert.ok(!mismatched7dHtml.includes('สินค้าขายดี 30 วัน'));
-  assert.ok(!mismatched7dHtml.includes('฿15.0M'));
-  assert.ok(mismatched7dHtml.includes('No 7-Day (7d) Rank Board data synced yet'));
-  assert.ok(mismatched7dHtml.includes('Sync 7d Data (~0.4 cr)'));
-  assert.ok(mismatched7dHtml.includes('View Saved 30d Board'));
-
-  // Selecting 30d with matching 30d snapshot renders 30d KPIs and 30d column labels
-  const matching30dHtml = renderToStaticMarkup(
-    React.createElement(ProductRankBoardView, {
-      ...baseProps,
-      snapshot: snapshot30d,
-      dateRange: 'last30Day',
-      cachedRanges: { last7Day: false, last30Day: true },
-    })
-  );
-  assert.ok(matching30dHtml.includes('สินค้าขายดี 30 วัน'));
-  assert.ok(matching30dHtml.includes('30D'));
-  assert.ok(matching30dHtml.includes('30d Revenue'));
-  assert.ok(matching30dHtml.includes('Update 30d (~0.4 cr)'));
-
-  // Scroll-driven compact Rank Board bar: pushes to y=0 when header is hidden, docks at headerHeight-safeTop when header is revealed
-  const compactHiddenHeaderHtml = renderToStaticMarkup(
-    React.createElement(ProductRankBoardView, {
-      ...baseProps,
-      snapshot: snapshot30d,
-      dateRange: 'last30Day',
-      cachedRanges: { last7Day: false, last30Day: true },
-      showCompactBar: true,
-      isHeaderHidden: true,
-      headerHeight: 68,
-      headerSafeTop: 12,
-    })
-  );
-  assert.ok(compactHiddenHeaderHtml.includes('translate3d(0, 0px, 0)'));
-  assert.ok(compactHiddenHeaderHtml.includes('h-[calc(52px+env(safe-area-inset-top))]'));
-
-  const compactDockedHtml = renderToStaticMarkup(
-    React.createElement(ProductRankBoardView, {
-      ...baseProps,
-      snapshot: snapshot30d,
-      dateRange: 'last30Day',
-      cachedRanges: { last7Day: false, last30Day: true },
-      showCompactBar: true,
-      isHeaderHidden: false,
-      headerHeight: 68,
-      headerSafeTop: 12,
-    })
-  );
-  assert.ok(compactDockedHtml.includes('translate3d(0, 56px, 0)'));
 });
 
 

@@ -1,32 +1,25 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowDown,
   Check,
   Columns3,
   LayoutGrid,
-  Link2,
   List,
   RefreshCw,
   Search,
   WifiOff,
-  X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { BottomSheet } from './components/BottomSheet';
 import { CompactFilterBar } from './components/CompactFilterBar';
+import { CreditConfirmDialog, type CreditConfirmRequest } from './components/CreditConfirmDialog';
 import { DiscoveryFilterBar } from './components/DiscoveryFilterBar';
 import { HistoryView } from './components/HistoryView';
 import { KalodataBar } from './components/KalodataBar';
 import {
   PAGE_BTN_PRIMARY,
-  PAGE_SEARCH_CLEAR_BTN_CLASS,
-  PAGE_SEGMENT_ITEM_ACTIVE,
-  PAGE_SEGMENT_ITEM_BASE,
-  PAGE_SEGMENT_ITEM_IDLE,
-  PAGE_SEGMENT_TRACK,
   PAGE_SHELL_CLASS,
   PageHeaderBar,
+  PageSearchInput,
 } from './components/PageHeaderBar';
 import { ProductCard } from './components/ProductCard';
 import { ProductRankBoardView, RANK_BOARD_SYNC_COST } from './components/ProductRankBoardView';
@@ -306,6 +299,7 @@ export default function App() {
 
   // Search controls start clean with recommended defaults (100 items · 7d · Monetizable)
   const [query, setQuery] = useState<string>('');
+  const [discoverLocalFilter, setDiscoverLocalFilter] = useState<string>('');
   const [isSearchDrawerOpen, setIsSearchDrawerOpen] = useState<boolean>(false);
   const [searchPageSize, setSearchPageSize] = useState<SearchPageSizeOption>(
     DEFAULT_SEARCH_PAGE_SIZE
@@ -415,7 +409,9 @@ export default function App() {
   });
   const pendingTabScrollRestoreRef = useRef<ScrollableTab | null>(null);
   const [ptrPullDistance, setPtrPullDistance] = useState<number>(0);
-  const [ptrConfirmScope, setPtrConfirmScope] = useState<'discover' | 'rank_board' | null>(null);
+  const [creditConfirmRequest, setCreditConfirmRequest] = useState<CreditConfirmRequest | null>(
+    null
+  );
 
   function saveTabScrollPosition(tab: ActiveTab) {
     if (tab === 'studio' || typeof window === 'undefined') return;
@@ -913,7 +909,7 @@ export default function App() {
       isKalodataPanelOpen ||
       isSearchDrawerOpen ||
       Boolean(scoreDialogProduct) ||
-      Boolean(ptrConfirmScope);
+      Boolean(creditConfirmRequest);
 
     if (!canShowCompact) {
       compactActiveRef.current = false;
@@ -1075,7 +1071,7 @@ export default function App() {
     isKalodataPanelOpen,
     isSearchDrawerOpen,
     scoreDialogProduct,
-    ptrConfirmScope,
+    creditConfirmRequest,
     viewportTier,
   ]);
 
@@ -1200,6 +1196,7 @@ export default function App() {
     );
     setProducts(hydrated);
     setSelectedCateIds([]);
+    setDiscoverLocalFilter('');
     setDiscoveryFilter(
       resolveAppliedDiscoveryFilterAfterSearch(entry.mode, RECOMMENDED_DISCOVERY_FILTER_STATE)
     );
@@ -1541,6 +1538,7 @@ export default function App() {
     if (options?.cateIdsOverride !== undefined) setSelectedCateIds(effectiveCateIds);
     if (options?.pageSizeOverride !== undefined) setSearchPageSize(effectivePageSize);
     if (options?.dateRangeOverride !== undefined) setSearchDateRange(effectiveDateRange);
+    if (!isAppend) setDiscoverLocalFilter('');
 
     if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
       if (!isAppend) {
@@ -1764,16 +1762,114 @@ export default function App() {
   }
 
   function handleDrawerSearchSubmit(config: SearchConfigDraft) {
-    setIsSearchDrawerOpen(false);
-    runProductSearch({
-      pageNumber: 1,
-      append: false,
-      forceRefresh: false,
-      queryOverride: config.query,
-      cateIdsOverride: config.cateIds,
-      pageSizeOverride: config.pageSize,
-      dateRangeOverride: config.dateRange,
-      filterStateOverride: config.filterState,
+    const draftLink = inspectQueryLink(config.query);
+    const isLink = draftLink.isLinkOrId;
+    const windowTag = config.dateRange === 'last30Day' ? '30d' : '7d';
+    const detail = isLink
+      ? draftLink.productId
+        ? `Product ID ${draftLink.productId}`
+        : 'TikTok Short Link'
+      : config.query.trim()
+        ? `“${config.query.trim()}” · ${config.pageSize} items · ${windowTag}`
+        : `${config.pageSize} items · ${windowTag}`;
+
+    setCreditConfirmRequest({
+      title: isLink ? 'Check Product Link' : 'Run Live Search',
+      actionLabel: 'Search',
+      estimatedCost: LEAN_SEARCH_COST,
+      detail,
+      onConfirm: () => {
+        setIsSearchDrawerOpen(false);
+        void runProductSearch({
+          pageNumber: 1,
+          append: false,
+          forceRefresh: false,
+          queryOverride: config.query,
+          cateIdsOverride: config.cateIds,
+          pageSizeOverride: config.pageSize,
+          dateRangeOverride: config.dateRange,
+          filterStateOverride: config.filterState,
+        });
+      },
+    });
+  }
+
+  function requestSyncLiveCategories() {
+    setCreditConfirmRequest({
+      title: 'Sync Live Categories',
+      actionLabel: 'Sync',
+      estimatedCost: LEAN_SEARCH_COST,
+      detail: 'Thailand TikTok Shop categories',
+      onConfirm: () => handleSyncLiveCategories(),
+    });
+  }
+
+  function requestSyncRankBoard(targetDateRange?: SearchDateRange) {
+    const effectiveRange: SearchDateRange =
+      targetDateRange ?? rankBoardDateRange ?? 'last7Day';
+    setCreditConfirmRequest({
+      title: 'Sync Rank Board',
+      actionLabel: 'Sync',
+      estimatedCost: RANK_BOARD_SYNC_COST,
+      detail: `${effectiveRange === 'last30Day' ? '30d' : '7d'} · Top 100`,
+      onConfirm: () => handleSyncRankBoard(effectiveRange),
+    });
+  }
+
+  function requestLoadMorePage() {
+    const nextPage = currentSearchPage + 1;
+    setCreditConfirmRequest({
+      title: 'Load More Products',
+      actionLabel: 'Load More',
+      estimatedCost: LEAN_SEARCH_COST,
+      detail: `Page ${nextPage} · ${searchPageSize} items`,
+      onConfirm: () =>
+        runProductSearch({
+          pageNumber: nextPage,
+          append: true,
+          forceRefresh: false,
+        }),
+    });
+  }
+
+  function requestRefreshLiveDiscover() {
+    setCreditConfirmRequest({
+      title: 'Refresh Live Results',
+      actionLabel: 'Refresh',
+      estimatedCost: LEAN_SEARCH_COST,
+      detail: `${searchPageSize} items · ${searchDateRange === 'last30Day' ? '30d' : '7d'}`,
+      onConfirm: () =>
+        runProductSearch({
+          pageNumber: 1,
+          append: false,
+          forceRefresh: true,
+        }),
+    });
+  }
+
+  async function requestFetchProductDeepInsights(options: ProductEnrichOptions): Promise<void> {
+    const layers: string[] = [];
+    let est = 0;
+    if (options.includeDetails) {
+      layers.push(`Details (${options.dateRange === 'last30Day' ? '30d' : '7d'})`);
+      est += 0.2;
+    }
+    if (options.includeSpecs) {
+      layers.push('Specs');
+      est += 0.5;
+    }
+    if (options.includeComments) {
+      layers.push('Reviews');
+      est += 1.0;
+    }
+    if (est <= 0) return;
+
+    setCreditConfirmRequest({
+      title: 'Fetch Deep Data',
+      actionLabel: 'Fetch',
+      estimatedCost: Math.round(est * 100) / 100,
+      detail: layers.join(' + '),
+      onConfirm: () => handleFetchProductDeepInsights(options),
     });
   }
 
@@ -2620,12 +2716,29 @@ export default function App() {
       !isSameAsActiveSearchScope
   );
 
+  const isLocalKeywordFilterActive = Boolean(products.length > 0 && discoverLocalFilter.trim());
+
   const filteredProducts = useMemo(() => {
-    if (!isCategoryFilterActive) return products;
-    return products.filter((product) =>
-      doesProductMatchSelectedCategories(product, selectedCateIds, categories)
-    );
-  }, [products, isCategoryFilterActive, selectedCateIds, categories]);
+    let list = products;
+    if (isCategoryFilterActive) {
+      list = list.filter((product) =>
+        doesProductMatchSelectedCategories(product, selectedCateIds, categories)
+      );
+    }
+    const q = discoverLocalFilter.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        (product) =>
+          product.thaiTitle.toLowerCase().includes(q) ||
+          product.clearTitle.en.toLowerCase().includes(q) ||
+          product.clearTitle.my.toLowerCase().includes(q) ||
+          (product.shopName && product.shopName.toLowerCase().includes(q)) ||
+          product.categoryLabel.en.toLowerCase().includes(q) ||
+          product.id.toLowerCase().includes(q)
+      );
+    }
+    return list;
+  }, [products, isCategoryFilterActive, selectedCateIds, categories, discoverLocalFilter]);
 
   const intelligenceView = useMemo(
     () =>
@@ -2809,7 +2922,7 @@ export default function App() {
     !isSearching &&
     !isSearchDrawerOpen &&
     !scoreDialogProduct &&
-    !ptrConfirmScope &&
+    !creditConfirmRequest &&
     (resultViewMode === 'list'
       ? displayedRankedEntries.length > 0
       : displayedRankedEntries.length > 1);
@@ -3142,7 +3255,7 @@ export default function App() {
       !isSearchDrawerOpen &&
       !isKalodataPanelOpen &&
       !scoreDialogProduct &&
-      !ptrConfirmScope &&
+      !creditConfirmRequest &&
       !isSearching &&
       !isSyncingRankBoard;
 
@@ -3213,7 +3326,11 @@ export default function App() {
       lastPull = 0;
       setPtrPullDistance(0);
       if (committedPull >= 64) {
-        setPtrConfirmScope(activeTab === 'rank_board' ? 'rank_board' : 'discover');
+        if (activeTab === 'rank_board') {
+          requestSyncRankBoard(rankBoardDateRange);
+        } else {
+          requestRefreshLiveDiscover();
+        }
       }
     };
 
@@ -3234,7 +3351,7 @@ export default function App() {
     isSearchDrawerOpen,
     isKalodataPanelOpen,
     scoreDialogProduct,
-    ptrConfirmScope,
+    creditConfirmRequest,
     isSearching,
     isSyncingRankBoard,
   ]);
@@ -3476,14 +3593,13 @@ export default function App() {
                 </div>
               )}
 
-              {/* Unified Opening Header + Search Command Bar */}
+              {/* Unified Title-Free Toolbar: Local Filter Search + New Live Search */}
               <PageHeaderBar
                 anchorRef={searchSectionRef}
-                title={t.nav.discover}
                 meta={
                   hasSearched && !isSearching && !searchError && products.length > 0
                     ? `${
-                        isCategoryFilterActive
+                        isCategoryFilterActive || isLocalKeywordFilterActive
                           ? `${filteredProducts.length} / ${products.length}`
                           : `${products.length}`
                       } · ${
@@ -3494,152 +3610,27 @@ export default function App() {
                       }`
                     : null
                 }
-                actionsLayout="inline"
-                headerActions={
-                  hasSearched && !isSearching && !searchError && filteredProducts.length > 0 ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={handleCycleResultDensity}
-                        aria-label={
-                          resultViewMode === 'grid'
-                            ? t.discover.gridColsLabel(effectiveGridCols)
-                            : listZoomLevel === 0
-                              ? `List · ${t.discover.microViewTag}`
-                              : listZoomLevel === 1
-                                ? `List · ${t.discover.listCompactTag}`
-                                : `List · ${t.discover.listDetailedTag}`
-                        }
-                        title={
-                          resultViewMode === 'grid'
-                            ? t.discover.gridColsLabel(effectiveGridCols)
-                            : t.discover.pinchZoomHint
-                        }
-                        className="lg:hidden h-11 sm:h-10 px-2.5 sm:px-3 rounded-xl border border-slate-200/95 dark:border-slate-700/90 bg-white dark:bg-[#131B24] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1.5 transition-all active:scale-95 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                      >
-                        <Columns3 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-                        <span className="font-mono-num font-semibold">
-                          {resultViewMode === 'grid'
-                            ? `${effectiveGridCols}×`
-                            : listZoomLevel === 0
-                              ? t.discover.microViewTag
-                              : listZoomLevel === 1
-                                ? t.discover.listCompactTag
-                                : t.discover.listDetailedTag}
-                        </span>
-                      </button>
-
-                      <div
-                        role="group"
-                        aria-label="Result layout view"
-                        className={PAGE_SEGMENT_TRACK}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleSelectViewMode('grid')}
-                          aria-pressed={resultViewMode === 'grid'}
-                          aria-label={t.discover.viewGrid}
-                          title={t.discover.viewGrid}
-                          className={`${PAGE_SEGMENT_ITEM_BASE} ${
-                            resultViewMode === 'grid'
-                              ? PAGE_SEGMENT_ITEM_ACTIVE
-                              : PAGE_SEGMENT_ITEM_IDLE
-                          }`}
-                        >
-                          <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                          <span className="hidden sm:inline">Grid</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectViewMode('list')}
-                          aria-pressed={resultViewMode === 'list'}
-                          aria-label={t.discover.viewList}
-                          title={t.discover.viewList}
-                          className={`${PAGE_SEGMENT_ITEM_BASE} ${
-                            resultViewMode === 'list'
-                              ? PAGE_SEGMENT_ITEM_ACTIVE
-                              : PAGE_SEGMENT_ITEM_IDLE
-                          }`}
-                        >
-                          <List className="w-3.5 h-3.5 shrink-0" />
-                          <span className="hidden sm:inline">List</span>
-                        </button>
-                      </div>
-                    </>
-                  ) : undefined
-                }
                 searchSlot={
-                  <div className="flex items-center gap-2">
-                    <div className="relative flex-1 min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => setIsSearchDrawerOpen(true)}
-                        aria-label={t.search.searchButton}
-                        className="w-full h-11 sm:h-10 pl-10 pr-11 rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/95 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 inline-flex items-center text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                      >
-                        {linkInfo.isLinkOrId ? (
-                          <Link2 className="w-4 h-4 text-teal-600 dark:text-teal-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        ) : (
-                          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        )}
-                        {query.trim() ? (
-                          <span className="truncate text-sm font-medium text-teal-700 dark:text-teal-400">
-                            “{query.trim()}”
-                          </span>
-                        ) : (
-                          <span className="truncate text-sm text-slate-400 dark:text-slate-500">
-                            {t.search.placeholder}
-                          </span>
-                        )}
-                      </button>
-                      {query.trim() && (
-                        <button
-                          type="button"
-                          onClick={() => setQuery('')}
-                          aria-label={t.history.clearFilterAria}
-                          className={PAGE_SEARCH_CLEAR_BTN_CLASS}
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={isSearching}
-                      onClick={() => setIsSearchDrawerOpen(true)}
-                      className={PAGE_BTN_PRIMARY}
-                    >
-                      {isSingleLinkValid ? (
-                        <Link2 className="w-4 h-4 shrink-0" />
-                      ) : (
-                        <Search className="w-4 h-4 shrink-0" />
-                      )}
-                      <span className="sm:hidden">
-                        {isSearching
-                          ? t.search.searchingButton
-                          : isSingleLinkValid
-                            ? t.search.searchSingleButton
-                            : t.search.searchButton}
-                      </span>
-                      <span className="hidden sm:inline">
-                        {isSearching
-                          ? t.search.searchingButton
-                          : `${
-                              isSingleLinkValid
-                                ? t.search.searchSingleButton
-                                : t.search.searchButton
-                            } (~${LEAN_SEARCH_COST} cr)`}
-                      </span>
-                    </button>
-                  </div>
-                }
-                footerSlot={
-                  searchLimitWarning ? (
-                    <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                      {searchLimitWarning}
-                    </p>
+                  products.length > 0 ? (
+                    <PageSearchInput
+                      value={discoverLocalFilter}
+                      onChange={setDiscoverLocalFilter}
+                      placeholder="Filter loaded products..."
+                      clearAriaLabel={t.history.clearFilterAria}
+                      className="w-full"
+                    />
                   ) : undefined
+                }
+                headerActions={
+                  <button
+                    type="button"
+                    disabled={isSearching}
+                    onClick={() => setIsSearchDrawerOpen(true)}
+                    className={`${PAGE_BTN_PRIMARY} ${products.length > 0 ? 'w-full md:w-auto' : ''}`}
+                  >
+                    <Search className="w-4 h-4 shrink-0" />
+                    <span>{isSearching ? t.search.searchingButton : 'New Search'}</span>
+                  </button>
                 }
               />
 
@@ -3699,10 +3690,10 @@ export default function App() {
                     <p className="text-sm text-red-700 dark:text-red-300 leading-relaxed">
                       {searchError}
                     </p>
-                    {kalodataStatus.connected && !searchLimitWarning && !isLinkBroken && (
+                    {kalodataStatus.connected && !isLinkBroken && (
                       <button
                         type="button"
-                        onClick={() => runProductSearch()}
+                        onClick={requestRefreshLiveDiscover}
                         className="mt-4 h-10 px-4 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                       >
                         {t.discover.retry}
@@ -3738,10 +3729,8 @@ export default function App() {
                           {restoredFromBrowser && isRestoredDataStale && kalodataStatus.connected && (
                             <button
                               type="button"
-                              disabled={isSearching || Boolean(searchLimitWarning)}
-                              onClick={() =>
-                                runProductSearch({ pageNumber: 1, append: false, forceRefresh: true })
-                              }
+                              disabled={isSearching}
+                              onClick={requestRefreshLiveDiscover}
                               className="h-7 px-2.5 rounded-lg border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 text-xs font-semibold text-amber-800 dark:text-amber-300 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                             >
                               <RefreshCw className="w-3 h-3 shrink-0" />
@@ -3777,6 +3766,77 @@ export default function App() {
                               onChange={(next) => {
                                 setDiscoveryFilter(next);
                               }}
+                              rightSlot={
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={handleCycleResultDensity}
+                                    aria-label={
+                                      resultViewMode === 'grid'
+                                        ? t.discover.gridColsLabel(effectiveGridCols)
+                                        : listZoomLevel === 0
+                                          ? `List · ${t.discover.microViewTag}`
+                                          : listZoomLevel === 1
+                                            ? `List · ${t.discover.listCompactTag}`
+                                            : `List · ${t.discover.listDetailedTag}`
+                                    }
+                                    title={
+                                      resultViewMode === 'grid'
+                                        ? t.discover.gridColsLabel(effectiveGridCols)
+                                        : t.discover.pinchZoomHint
+                                    }
+                                    className="h-9 sm:h-8 px-2.5 rounded-lg border border-slate-200/95 dark:border-slate-700/90 bg-white dark:bg-[#131B24] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1 transition-all active:scale-95 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                                  >
+                                    <Columns3 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                                    <span className="font-mono-num font-semibold">
+                                      {resultViewMode === 'grid'
+                                        ? `${effectiveGridCols}×`
+                                        : listZoomLevel === 0
+                                          ? t.discover.microViewTag
+                                          : listZoomLevel === 1
+                                            ? t.discover.listCompactTag
+                                            : t.discover.listDetailedTag}
+                                    </span>
+                                  </button>
+
+                                  <div
+                                    role="group"
+                                    aria-label="Result layout view"
+                                    className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shrink-0"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSelectViewMode('grid')}
+                                      aria-pressed={resultViewMode === 'grid'}
+                                      aria-label={t.discover.viewGrid}
+                                      title={t.discover.viewGrid}
+                                      className={`h-8 sm:h-7 px-2 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                                        resultViewMode === 'grid'
+                                          ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                                      }`}
+                                    >
+                                      <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                                      <span className="hidden md:inline">Grid</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSelectViewMode('list')}
+                                      aria-pressed={resultViewMode === 'list'}
+                                      aria-label={t.discover.viewList}
+                                      title={t.discover.viewList}
+                                      className={`h-8 sm:h-7 px-2 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                                        resultViewMode === 'list'
+                                          ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                                      }`}
+                                    >
+                                      <List className="w-3.5 h-3.5 shrink-0" />
+                                      <span className="hidden md:inline">List</span>
+                                    </button>
+                                  </div>
+                                </>
+                              }
                             />
                           )}
 
@@ -3881,14 +3941,8 @@ export default function App() {
                                 <div className="mt-7 flex justify-center">
                                   <button
                                     type="button"
-                                    disabled={isLoadingMore || isSearching || Boolean(searchLimitWarning)}
-                                    onClick={() =>
-                                      runProductSearch({
-                                        pageNumber: currentSearchPage + 1,
-                                        append: true,
-                                        forceRefresh: false,
-                                      })
-                                    }
+                                    disabled={isLoadingMore || isSearching}
+                                    onClick={requestLoadMorePage}
                                     className="h-10 px-5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B24] hover:border-teal-400 dark:hover:border-teal-500 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 inline-flex items-center gap-2 transition-colors disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                                   >
                                     <RefreshCw
@@ -3909,7 +3963,10 @@ export default function App() {
                               )}
                             </div>
                           ) : (
-                            <div className="py-10 flex items-center justify-center">
+                            <div className="py-10 flex flex-col items-center justify-center gap-3 text-center">
+                              <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                                {t.v2.discoveryFilter.emptyTitle}
+                              </p>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -3918,7 +3975,7 @@ export default function App() {
                                     sortMode: 'search_score_desc',
                                   });
                                 }}
-                                className="h-10 px-4 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                                className="h-10 px-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B24] hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                               >
                                 {t.v2.discoveryFilter.resetBtn}
                               </button>
@@ -3926,22 +3983,15 @@ export default function App() {
                           )}
                         </div>
                       ) : (
-                        <div className="py-10 flex flex-wrap items-center justify-center gap-2.5">
-                          <button
-                            type="button"
-                            disabled={isSearching}
-                            onClick={() => setIsSearchDrawerOpen(true)}
-                            className="h-10 px-4 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                          >
-                            <Search className="w-4 h-4 shrink-0" />
-                            <span>
-                              {t.discover.searchSelectedCategoryBtn} (~{LEAN_SEARCH_COST} cr)
-                            </span>
-                          </button>
+                        <div className="py-10 flex flex-col items-center justify-center gap-3 text-center">
+                          <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                            {t.discover.filteredEmptyTitle}
+                          </p>
                           <button
                             type="button"
                             onClick={() => {
                               setSelectedCateIds([]);
+                              setDiscoverLocalFilter('');
                             }}
                             className="h-10 px-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B24] hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                           >
@@ -3951,33 +4001,17 @@ export default function App() {
                       )}
                     </div>
                   ) : (
-                    <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 px-6 py-8 max-w-md mx-auto text-center">
-                      <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                    <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 px-6 py-12 max-w-md mx-auto text-center mt-4">
+                      <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
                         {t.discover.noResultsTitle}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => setIsSearchDrawerOpen(true)}
-                        className="mt-3.5 h-10 px-5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                      >
-                        <Search className="w-4 h-4 shrink-0" />
-                        <span>{t.search.searchButton}</span>
-                      </button>
                     </div>
                   )
                 ) : (
-                  <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 px-6 py-8 max-w-md mx-auto text-center">
-                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-                      {t.discover.resultsHeading}
+                  <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/85 dark:border-slate-800 px-6 py-12 max-w-md mx-auto text-center mt-4">
+                    <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                      No products loaded yet.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => setIsSearchDrawerOpen(true)}
-                      className="mt-3.5 h-10 px-5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                    >
-                      <Search className="w-4 h-4 shrink-0" />
-                      <span>{t.search.searchButton}</span>
-                    </button>
                   </div>
                 )}
               </section>
@@ -4015,7 +4049,7 @@ export default function App() {
                 headerSafeTop={headerSafeTop}
                 t={t}
                 onChangeDateRange={handleChangeRankBoardDateRange}
-                onSync={handleSyncRankBoard}
+                onSync={requestSyncRankBoard}
                 onOpenConnectPanel={() => setIsKalodataPanelOpen(true)}
                 onSelectProduct={(p) => handleSelectProduct(p, 'rank_board')}
                 onToggleSaveProduct={handleToggleSaveProduct}
@@ -4101,7 +4135,7 @@ export default function App() {
                     void requestIdeaVideoPlan(selectedProduct, ideaIndex, forceFresh);
                   }
                 }}
-                onFetchDeepInsights={handleFetchProductDeepInsights}
+                onFetchDeepInsights={requestFetchProductDeepInsights}
                 onAnalyzeProduct={handleAnalyzeProduct}
                 onGenerateVisualPrompts={handleGenerateVisualPrompts}
                 onGenerateSeoPack={handleGenerateSeoPack}
@@ -4170,7 +4204,7 @@ export default function App() {
         leanSearchCost={LEAN_SEARCH_COST}
         t={t}
         onClose={() => setIsSearchDrawerOpen(false)}
-        onSyncCategories={handleSyncLiveCategories}
+        onSyncCategories={requestSyncLiveCategories}
         onSubmit={handleDrawerSearchSubmit}
       />
 
@@ -4204,87 +4238,15 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Credit-Safe Pull-to-Refresh Confirmation BottomSheet (never auto-spends Kalodata credits) */}
-      <BottomSheet
-        isOpen={Boolean(ptrConfirmScope)}
-        onClose={() => setPtrConfirmScope(null)}
-        historyKey="ptr_confirm"
-        variant="dialog"
-        maxWidthClass="max-w-md"
-        showMobileHandle={false}
-        labelledBy="ptr-confirm-title"
-      >
-        <div className="p-5 sm:p-6">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 flex items-center justify-center shrink-0">
-              <RefreshCw className="w-5 h-5 text-teal-600 dark:text-teal-400" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <h2
-                id="ptr-confirm-title"
-                className="font-display text-base font-semibold text-slate-900 dark:text-slate-100"
-              >
-                {t.discover.pullConfirmTitle}
-              </h2>
-              <p className="mt-1.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                {ptrConfirmScope === 'rank_board'
-                  ? t.discover.pullConfirmRankDesc(RANK_BOARD_SYNC_COST)
-                  : t.discover.pullConfirmDiscoverDesc(LEAN_SEARCH_COST)}
-              </p>
-            </div>
-          </div>
-
-          {(!isOnline ||
-            !kalodataStatus.connected ||
-            (ptrConfirmScope === 'rank_board' ? rankBoardLimitWarning : searchLimitWarning)) && (
-            <div className="mt-4 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/80 dark:bg-amber-950/35 px-3.5 py-2.5 flex items-start gap-2 text-xs text-amber-800 dark:text-amber-300">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>
-                {!isOnline
-                  ? t.kalodata.offlineNotice
-                  : !kalodataStatus.connected
-                    ? t.kalodata.connectRequiredError
-                    : ptrConfirmScope === 'rank_board'
-                      ? rankBoardLimitWarning
-                      : searchLimitWarning}
-              </span>
-            </div>
-          )}
-
-          <div className="mt-5 flex items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={() => setPtrConfirmScope(null)}
-              className="h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-            >
-              {t.discover.pullCancelAction}
-            </button>
-            <button
-              type="button"
-              disabled={
-                !isOnline ||
-                !kalodataStatus.connected ||
-                Boolean(
-                  ptrConfirmScope === 'rank_board' ? rankBoardLimitWarning : searchLimitWarning
-                )
-              }
-              onClick={() => {
-                const targetScope = ptrConfirmScope;
-                setPtrConfirmScope(null);
-                if (targetScope === 'rank_board') {
-                  void handleSyncRankBoard(rankBoardDateRange);
-                } else {
-                  void runProductSearch({ pageNumber: 1, append: false, forceRefresh: true });
-                }
-              }}
-              className="h-10 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-            >
-              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-              <span>{t.discover.pullConfirmAction}</span>
-            </button>
-          </div>
-        </div>
-      </BottomSheet>
+      {/* Global Credit Confirmation Modal (shown on click before any credit-spending API call) */}
+      <CreditConfirmDialog
+        request={creditConfirmRequest}
+        kalodataStatus={kalodataStatus}
+        kalodataLimits={kalodataLimits}
+        isOnline={isOnline}
+        onOpenConnect={() => setIsKalodataPanelOpen(true)}
+        onClose={() => setCreditConfirmRequest(null)}
+      />
 
       {/* Minimalist Non-Intrusive Toast Notification */}
       <AnimatePresence>

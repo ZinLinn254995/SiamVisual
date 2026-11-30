@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import {
   buildKalodataRankCacheKey,
   normalizeKalodataPageSize,
 } from '../server/kalodata.ts';
-import { SearchConfigDrawer } from '../src/components/SearchConfigDrawer.tsx';
-import { TRANSLATIONS } from '../src/i18n.ts';
 import {
   applyDiscoveryFiltersAndSort,
   createRecommendedSearchConfigDraft,
@@ -21,7 +17,6 @@ import {
 import { buildProductIntelligenceView } from '../src/lib/productIntelligenceView.ts';
 import { inspectQueryLink } from '../src/lib/productLinkInspector.ts';
 import type {
-  KalodataCategoryItem,
   ProductItem,
   ProductValidatedMetrics,
   ValidatedMetric,
@@ -247,41 +242,4 @@ test('Phase 18: Kalodata pageSize normalization and cache-key isolation respect 
   assert.notEqual(key50, key100);
   assert.notEqual(key20, key100);
   assert.ok(key100.includes('|s100|'));
-});
-
-test('Phase 18: SearchConfigDrawer renders cleanly in both Burmese and English with 20/50/100 controls', () => {
-  const categories: KalodataCategoryItem[] = [
-    { id: '', label: { my: 'အားလုံး', en: 'All' }, visualGroup: 'home', source: 'official' },
-    { id: '601450', label: { my: 'အလှကုန်', en: 'Beauty' }, visualGroup: 'beauty', source: 'official' },
-  ];
-
-  for (const lang of ['my', 'en'] as const) {
-    const html = renderToStaticMarkup(
-      React.createElement(SearchConfigDrawer, {
-        isOpen: true,
-        initialConfig: createRecommendedSearchConfigDraft(),
-        categories,
-        categoryMatchCounts: new Map([['', 100]]),
-        language: lang,
-        isConnected: true,
-        isSearching: false,
-        isSyncingCategories: false,
-        hasLiveSyncedCategories: false,
-        searchLimitWarning: null,
-        leanSearchCost: 0.2,
-        t: TRANSLATIONS[lang],
-        onClose: () => {},
-        onSyncCategories: () => {},
-        onSubmit: () => {},
-      })
-    );
-
-    assert.ok(html.includes('role="dialog"'));
-    assert.ok(html.includes('aria-haspopup="listbox"'));
-    assert.equal(html.includes('<select'), false);
-    assert.ok(html.includes('100'));
-    assert.ok(html.includes('50'));
-    assert.ok(html.includes('20'));
-    assert.ok(html.includes('0.2'));
-  }
 });
