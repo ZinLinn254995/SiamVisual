@@ -540,14 +540,14 @@ export function ProductRankBoardView({
               <div
                 role="tablist"
                 aria-label={rb.title}
-                className="grid grid-cols-2 sm:inline-flex items-center p-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 w-full sm:w-auto shrink-0"
+                className="grid grid-cols-2 sm:inline-flex items-center p-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 w-full sm:w-auto sm:mr-auto shrink-0"
               >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={activeSubpage === 'rankings'}
                   onClick={() => handleSubpageChange('rankings')}
-                  className={`${PAGE_SEGMENT_ITEM_BASE} min-w-0 ${
+                  className={`${PAGE_SEGMENT_ITEM_BASE} sm:px-2.5 md:px-3 min-w-0 ${
                     activeSubpage === 'rankings'
                       ? PAGE_SEGMENT_ITEM_ACTIVE
                       : PAGE_SEGMENT_ITEM_IDLE
@@ -564,7 +564,7 @@ export function ProductRankBoardView({
                   role="tab"
                   aria-selected={activeSubpage === 'analytics'}
                   onClick={() => handleSubpageChange('analytics')}
-                  className={`${PAGE_SEGMENT_ITEM_BASE} min-w-0 ${
+                  className={`${PAGE_SEGMENT_ITEM_BASE} sm:px-2.5 md:px-3 min-w-0 ${
                     activeSubpage === 'analytics'
                       ? PAGE_SEGMENT_ITEM_ACTIVE
                       : PAGE_SEGMENT_ITEM_IDLE
@@ -576,7 +576,7 @@ export function ProductRankBoardView({
               </div>
             )}
 
-            <div className="flex items-center gap-2 w-full sm:w-auto sm:ml-auto md:ml-0 shrink-0">
+            <div className="flex items-center gap-2 w-full sm:w-auto sm:ml-auto shrink-0">
               <div
                 role="group"
                 aria-label="Rank Board timeframe"
@@ -587,7 +587,7 @@ export function ProductRankBoardView({
                   disabled={isSyncing}
                   onClick={() => onChangeDateRange('last7Day')}
                   aria-pressed={dateRange === 'last7Day'}
-                  className={`${PAGE_SEGMENT_ITEM_BASE} ${
+                  className={`${PAGE_SEGMENT_ITEM_BASE} sm:px-2.5 md:px-3 ${
                     dateRange === 'last7Day' ? PAGE_SEGMENT_ITEM_ACTIVE : PAGE_SEGMENT_ITEM_IDLE
                   }`}
                 >
@@ -604,7 +604,7 @@ export function ProductRankBoardView({
                   disabled={isSyncing}
                   onClick={() => onChangeDateRange('last30Day')}
                   aria-pressed={dateRange === 'last30Day'}
-                  className={`${PAGE_SEGMENT_ITEM_BASE} ${
+                  className={`${PAGE_SEGMENT_ITEM_BASE} sm:px-2.5 md:px-3 ${
                     dateRange === 'last30Day' ? PAGE_SEGMENT_ITEM_ACTIVE : PAGE_SEGMENT_ITEM_IDLE
                   }`}
                 >
@@ -631,7 +631,7 @@ export function ProductRankBoardView({
                   type="button"
                   disabled={isSyncing}
                   onClick={() => onSync(dateRange)}
-                  className={`${PAGE_BTN_PRIMARY} flex-1 sm:flex-initial`}
+                  className={`${PAGE_BTN_PRIMARY} sm:px-3.5 md:px-4 flex-1 sm:flex-initial`}
                 >
                   <RefreshCw className={`w-4 h-4 shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
                   <span>

@@ -62,6 +62,8 @@ import {
   loadAllRankBoardSnapshots,
   loadAllRankBoardSnapshotsFromIdb,
   loadCachedCategories,
+  loadCachedCategoriesFromIdb,
+  loadCachedCategoriesRecord,
   loadDeepInsightsCache,
   loadDiscoverRecentSearchId,
   loadIdeaPlansCache,
@@ -269,6 +271,7 @@ export default function App() {
     loadCachedCategories()
   );
   const [isSyncingCategories, setIsSyncingCategories] = useState(false);
+  const manualCategorySyncAtRef = useRef<number>(0);
 
   // Recent searches auto-saved in browser localStorage (parsed once on mount)
   const [recentSearches, setRecentSearches] = useState<RecentSearchEntry[]>(() =>
@@ -734,6 +737,104 @@ export default function App() {
             }),
           }).catch(() => {});
         }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Zero-credit startup hydration & cross-layer backup for synced live Thailand categories
+  useEffect(() => {
+    let cancelled = false;
+    const hasLiveSource = (items: KalodataCategoryItem[]): boolean =>
+      items.some((c) => c.source === 'kalodata_live');
+
+    void (async () => {
+      const localRecord = loadCachedCategoriesRecord();
+      let idbRecord: { items: KalodataCategoryItem[]; savedAt: number } | null = null;
+      try {
+        idbRecord = await loadCachedCategoriesFromIdb();
+      } catch {
+        // ignore IndexedDB fallback errors
+      }
+
+      let serverRecord: { items: KalodataCategoryItem[]; savedAt: number } | null = null;
+      let serverReachable = false;
+      try {
+        const res = await fetch('/api/kalodata/categories');
+        if (res.ok) {
+          serverReachable = true;
+          const data = (await res.json()) as {
+            categories?: KalodataCategoryItem[] | null;
+            syncedAt?: number | null;
+          };
+          if (Array.isArray(data?.categories) && data.categories.length > 1) {
+            serverRecord = {
+              items: localizeCategories(data.categories),
+              savedAt:
+                typeof data.syncedAt === 'number' && Number.isFinite(data.syncedAt)
+                  ? data.syncedAt
+                  : 0,
+            };
+          }
+        }
+      } catch {
+        // offline or server unavailable; local + IndexedDB caches still active
+      }
+
+      if (cancelled) return;
+
+      const liveCandidates = [localRecord, idbRecord, serverRecord].filter(
+        (rec): rec is { items: KalodataCategoryItem[]; savedAt: number } =>
+          Boolean(rec && rec.items.length > 1 && hasLiveSource(rec.items))
+      );
+
+      if (liveCandidates.length === 0) return;
+
+      let winner = liveCandidates[0];
+      for (let i = 1; i < liveCandidates.length; i += 1) {
+        if (liveCandidates[i].savedAt > winner.savedAt) {
+          winner = liveCandidates[i];
+        }
+      }
+
+      const winnerSavedAt = winner.savedAt > 0 ? winner.savedAt : Date.now();
+      const localizedWinner = localizeCategories(winner.items);
+
+      // Avoid overwriting a fresher manual sync performed during startup fetch
+      if (manualCategorySyncAtRef.current <= winnerSavedAt) {
+        const localHasLive = Boolean(localRecord && hasLiveSource(localRecord.items));
+        const idbHasLive = Boolean(idbRecord && hasLiveSource(idbRecord.items));
+        const needsLocalUpdate =
+          !localHasLive ||
+          winner.savedAt > (localRecord?.savedAt ?? 0) ||
+          localizedWinner.length !== (localRecord?.items.length ?? 0);
+        const needsIdbMirror = !idbHasLive || winner.savedAt > (idbRecord?.savedAt ?? 0);
+
+        if (needsLocalUpdate) {
+          setCategories(localizedWinner);
+          saveCachedCategories(localizedWinner, winnerSavedAt);
+        } else if (needsIdbMirror) {
+          saveCachedCategories(localizedWinner, winnerSavedAt);
+        }
+      }
+
+      if (
+        serverReachable &&
+        (!serverRecord ||
+          !hasLiveSource(serverRecord.items) ||
+          winnerSavedAt > serverRecord.savedAt)
+      ) {
+        void fetch('/api/kalodata/categories/sync-cache', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            categories: localizedWinner,
+            syncedAt: winnerSavedAt,
+          }),
+        }).catch(() => {});
       }
     })();
 
@@ -1614,6 +1715,7 @@ export default function App() {
       });
       const data = await parseApiJson<{
         categories?: KalodataCategoryItem[];
+        syncedAt?: number;
         creditsUsed?: number | null;
         balance?: KalodataCreditBalance | null;
         error?: string;
@@ -1623,8 +1725,13 @@ export default function App() {
       }
       if (Array.isArray(data.categories) && data.categories.length > 1) {
         const localized = localizeCategories(data.categories);
+        const syncedAt =
+          typeof data.syncedAt === 'number' && Number.isFinite(data.syncedAt)
+            ? data.syncedAt
+            : Date.now();
+        manualCategorySyncAtRef.current = syncedAt;
         setCategories(localized);
-        saveCachedCategories(localized);
+        saveCachedCategories(localized, syncedAt);
       }
       if (data.balance) {
         setKalodataStatus((prev) => ({ ...prev, balance: data.balance ?? prev.balance }));

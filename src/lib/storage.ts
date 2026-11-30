@@ -59,8 +59,8 @@ const PINCH_HINT_SEEN_KEY = 'siamvisual_pinch_hint_seen_v1';
 const MAX_RECENT_SEARCHES = 30;
 const RECENT_SEARCHES_IDB_NAME = 'siamvisual_recent_searches_db_v1';
 const RECENT_SEARCHES_IDB_STORE = 'search_history';
-
-const CATEGORY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const CATEGORIES_IDB_NAME = 'siamvisual_categories_db_v1';
+const CATEGORIES_IDB_STORE = 'categories';
 
 export const DEFAULT_OFFICIAL_CATEGORIES: KalodataCategoryItem[] = [
   {
@@ -125,39 +125,161 @@ const DEFAULT_KALODATA_LIMITS: KalodataLimitSettings = {
   trackedSpentCredits: 0,
 };
 
-export function loadCachedCategories(): KalodataCategoryItem[] {
-  try {
-    const raw = localStorage.getItem(KALO_CATEGORIES_KEY);
-    if (!raw) return DEFAULT_OFFICIAL_CATEGORIES;
-    const parsed = JSON.parse(raw) as {
-      savedAt?: number;
-      items?: KalodataCategoryItem[];
-    };
-    if (
-      parsed &&
-      typeof parsed.savedAt === 'number' &&
-      Date.now() - parsed.savedAt < CATEGORY_CACHE_TTL_MS &&
-      Array.isArray(parsed.items) &&
-      parsed.items.length > 1
-    ) {
-      return localizeCategories(parsed.items);
-    }
-  } catch {
-    // fallback to official defaults
-  }
-  return DEFAULT_OFFICIAL_CATEGORIES;
+export interface CachedCategoriesRecord {
+  items: KalodataCategoryItem[];
+  savedAt: number;
 }
 
-export function saveCachedCategories(items: KalodataCategoryItem[]): void {
-  try {
-    const localized = localizeCategories(items);
-    localStorage.setItem(
-      KALO_CATEGORIES_KEY,
-      JSON.stringify({ savedAt: Date.now(), items: localized })
-    );
-  } catch {
-    // ignore storage quota errors
+const VALID_CATEGORY_VISUAL_GROUPS = new Set<KalodataCategoryItem['visualGroup']>([
+  'beauty',
+  'home',
+  'gadget',
+  'fashion',
+  'wellness',
+  'pet',
+]);
+
+function isValidCachedCategoryItem(value: unknown): value is KalodataCategoryItem {
+  if (!value || typeof value !== 'object') return false;
+  const obj = value as Record<string, unknown>;
+  if (typeof obj.id !== 'string') return false;
+  if (!obj.label || typeof obj.label !== 'object') return false;
+  const label = obj.label as Record<string, unknown>;
+  if (typeof label.en !== 'string' || typeof label.my !== 'string') return false;
+  if (
+    typeof obj.visualGroup !== 'string' ||
+    !VALID_CATEGORY_VISUAL_GROUPS.has(obj.visualGroup as KalodataCategoryItem['visualGroup'])
+  ) {
+    return false;
   }
+  return obj.source === 'official' || obj.source === 'kalodata_live';
+}
+
+function openCategoriesIdb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(CATEGORIES_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(CATEGORIES_IDB_STORE)) {
+          db.createObjectStore(CATEGORIES_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writeCategoriesIdb(record: CachedCategoriesRecord): Promise<void> {
+  const db = await openCategoriesIdb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(CATEGORIES_IDB_STORE, 'readwrite');
+      tx.objectStore(CATEGORIES_IDB_STORE).put(record, 'live');
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+      tx.onabort = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
+export async function loadCachedCategoriesFromIdb(): Promise<CachedCategoriesRecord | null> {
+  const db = await openCategoriesIdb();
+  if (!db) return null;
+  return new Promise<CachedCategoriesRecord | null>((resolve) => {
+    try {
+      const tx = db.transaction(CATEGORIES_IDB_STORE, 'readonly');
+      const req = tx.objectStore(CATEGORIES_IDB_STORE).get('live');
+      req.onsuccess = () => {
+        const val = req.result as Partial<CachedCategoriesRecord> | undefined;
+        db.close();
+        if (val && Array.isArray(val.items)) {
+          const valid = val.items.filter(isValidCachedCategoryItem);
+          if (valid.length > 1) {
+            resolve({
+              items: localizeCategories(valid),
+              savedAt:
+                typeof val.savedAt === 'number' && Number.isFinite(val.savedAt)
+                  ? val.savedAt
+                  : 0,
+            });
+            return;
+          }
+        }
+        resolve(null);
+      };
+      req.onerror = () => {
+        db.close();
+        resolve(null);
+      };
+    } catch {
+      db.close();
+      resolve(null);
+    }
+  });
+}
+
+export function loadCachedCategoriesRecord(): CachedCategoriesRecord | null {
+  try {
+    const raw = localStorage.getItem(KALO_CATEGORIES_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      savedAt?: number;
+      items?: unknown[];
+    };
+    if (parsed && Array.isArray(parsed.items)) {
+      const valid = parsed.items.filter(isValidCachedCategoryItem);
+      if (valid.length > 1) {
+        return {
+          items: localizeCategories(valid),
+          savedAt:
+            typeof parsed.savedAt === 'number' && Number.isFinite(parsed.savedAt)
+              ? parsed.savedAt
+              : 0,
+        };
+      }
+    }
+  } catch {
+    // ignore corrupt cache
+  }
+  return null;
+}
+
+export function loadCachedCategories(): KalodataCategoryItem[] {
+  return loadCachedCategoriesRecord()?.items ?? DEFAULT_OFFICIAL_CATEGORIES;
+}
+
+export function saveCachedCategories(items: KalodataCategoryItem[], savedAt = Date.now()): void {
+  const valid = items.filter(isValidCachedCategoryItem);
+  if (valid.length <= 1) return;
+  const localized = localizeCategories(valid);
+  const record: CachedCategoriesRecord = {
+    savedAt: Number.isFinite(savedAt) ? savedAt : Date.now(),
+    items: localized,
+  };
+  try {
+    localStorage.setItem(KALO_CATEGORIES_KEY, JSON.stringify(record));
+  } catch {
+    // ignore storage quota errors; IndexedDB mirror still persists synced categories
+  }
+  void writeCategoriesIdb(record);
 }
 
 export function loadKalodataLimits(): KalodataLimitSettings {

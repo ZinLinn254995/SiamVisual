@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type {
   DeepVideoIdeaBlueprint,
+  KalodataCategoryItem,
   ProductItem,
   RankBoardSnapshot,
   RecentSearchEntry,
@@ -272,6 +273,104 @@ async function writeServerSearchHistoryCache(next: ServerSearchHistoryCacheFile)
   }
 }
 
+interface ServerLiveCategoriesCacheFile {
+  syncedAt: number;
+  categories: KalodataCategoryItem[];
+}
+
+const LIVE_CATEGORIES_CACHE_FILE = path.join(RANK_BOARD_CACHE_DIR, 'live-categories.json');
+let liveCategoriesServerCache: ServerLiveCategoriesCacheFile | null | undefined = undefined;
+const VALID_SERVER_CATEGORY_GROUPS = new Set<KalodataCategoryItem['visualGroup']>([
+  'beauty',
+  'home',
+  'gadget',
+  'fashion',
+  'wellness',
+  'pet',
+]);
+
+function isValidServerCategoryItem(value: unknown): value is KalodataCategoryItem {
+  if (!value || typeof value !== 'object') return false;
+  const obj = value as Record<string, unknown>;
+  if (typeof obj.id !== 'string') return false;
+  if (!obj.label || typeof obj.label !== 'object') return false;
+  const label = obj.label as Record<string, unknown>;
+  if (typeof label.en !== 'string' || typeof label.my !== 'string') return false;
+  if (
+    typeof obj.visualGroup !== 'string' ||
+    !VALID_SERVER_CATEGORY_GROUPS.has(obj.visualGroup as KalodataCategoryItem['visualGroup'])
+  ) {
+    return false;
+  }
+  return obj.source === 'official' || obj.source === 'kalodata_live';
+}
+
+function sanitizeServerLiveCategories(list: unknown): KalodataCategoryItem[] {
+  if (!Array.isArray(list)) return [];
+  const valid = list.filter(isValidServerCategoryItem);
+  if (valid.length <= 1 || !valid.some((c) => c.source === 'kalodata_live')) {
+    return [];
+  }
+  return valid;
+}
+
+async function readServerLiveCategoriesCache(): Promise<ServerLiveCategoriesCacheFile | null> {
+  if (liveCategoriesServerCache !== undefined) return liveCategoriesServerCache;
+  try {
+    const raw = await fs.readFile(LIVE_CATEGORIES_CACHE_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<ServerLiveCategoriesCacheFile>;
+    if (parsed && typeof parsed === 'object') {
+      const categories = sanitizeServerLiveCategories(parsed.categories);
+      if (categories.length > 1) {
+        liveCategoriesServerCache = {
+          syncedAt:
+            typeof parsed.syncedAt === 'number' && Number.isFinite(parsed.syncedAt)
+              ? parsed.syncedAt
+              : 0,
+          categories,
+        };
+        return liveCategoriesServerCache;
+      }
+    }
+  } catch {
+    // No disk cache yet
+  }
+  liveCategoriesServerCache = null;
+  return null;
+}
+
+async function writeServerLiveCategoriesCache(
+  categories: KalodataCategoryItem[],
+  options?: { syncedAt?: number; onlyIfNewer?: boolean }
+): Promise<ServerLiveCategoriesCacheFile | null> {
+  const valid = sanitizeServerLiveCategories(categories);
+  if (valid.length <= 1) {
+    return readServerLiveCategoriesCache();
+  }
+  const current = await readServerLiveCategoriesCache();
+  const incomingSyncedAt =
+    typeof options?.syncedAt === 'number' && Number.isFinite(options.syncedAt) && options.syncedAt > 0
+      ? options.syncedAt
+      : Date.now();
+
+  if (options?.onlyIfNewer && current && incomingSyncedAt <= current.syncedAt) {
+    return current;
+  }
+
+  const next: ServerLiveCategoriesCacheFile = {
+    syncedAt: incomingSyncedAt,
+    categories: valid,
+  };
+  liveCategoriesServerCache = next;
+  try {
+    await fs.mkdir(RANK_BOARD_CACHE_DIR, { recursive: true });
+    await fs.writeFile(LIVE_CATEGORIES_CACHE_FILE, JSON.stringify(next), 'utf8');
+  } catch (err) {
+    console.warn('Could not persist live categories to disk cache:', err);
+  }
+  return next;
+}
+
 function parseOptionalNumber(val: unknown): number | null {
   if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
     return val;
@@ -491,6 +590,51 @@ async function startServer() {
     }
   });
 
+  // Zero-credit restore of the latest persisted live Thailand TikTok Shop categories
+  app.get('/api/kalodata/categories', async (_req, res) => {
+    try {
+      const cache = await readServerLiveCategoriesCache();
+      res.json({
+        categories: cache?.categories ?? null,
+        syncedAt: cache?.syncedAt ?? null,
+      });
+    } catch (err) {
+      const mapped = mapApiError(err);
+      res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
+    }
+  });
+
+  // Zero-credit mirror upload from browser localStorage/IndexedDB to server disk cache
+  app.put('/api/kalodata/categories/sync-cache', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const categories = sanitizeServerLiveCategories(body?.categories);
+      if (categories.length <= 1) {
+        const existing = await readServerLiveCategoriesCache();
+        res.json({
+          categories: existing?.categories ?? null,
+          syncedAt: existing?.syncedAt ?? null,
+        });
+        return;
+      }
+      const syncedAt =
+        typeof body?.syncedAt === 'number' && Number.isFinite(body.syncedAt) && body.syncedAt > 0
+          ? body.syncedAt
+          : Date.now();
+      const saved = await writeServerLiveCategoriesCache(categories, {
+        syncedAt,
+        onlyIfNewer: true,
+      });
+      res.json({
+        categories: saved?.categories ?? null,
+        syncedAt: saved?.syncedAt ?? null,
+      });
+    } catch (err) {
+      const mapped = mapApiError(err);
+      res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
+    }
+  });
+
   // Explicit user-triggered sync of live Thailand L1 TikTok Shop categories from Kalodata (~0.2 cr)
   app.post('/api/kalodata/categories/sync', async (req, res) => {
     try {
@@ -502,7 +646,14 @@ async function startServer() {
         minBalanceReserve,
         maxSpendRemaining,
       });
-      res.json(result);
+      const syncedAt = Date.now();
+      if (result.categories.some((c) => c.source === 'kalodata_live')) {
+        await writeServerLiveCategoriesCache(result.categories, { syncedAt });
+      }
+      res.json({
+        ...result,
+        syncedAt,
+      });
     } catch (err) {
       const mapped = mapApiError(err);
       res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
