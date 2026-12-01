@@ -12,11 +12,14 @@ import {
   ListOrdered,
   RefreshCw,
   RotateCcw,
+  ShoppingBag,
   Sparkles,
+  Users,
   X,
 } from 'lucide-react';
 import type { Translations } from '../i18n';
 import { getStudioFallbackImage } from '../lib/media';
+import { CreatorRankBoardSection } from './CreatorRankBoardSection';
 import { CustomSelect } from './CustomSelect';
 import {
   PAGE_BTN_PRIMARY,
@@ -38,15 +41,19 @@ import {
   type RankBoardSortKey,
 } from '../lib/rankBoardAnalytics';
 import type {
+  CreatorRankBoardSnapshot,
   KalodataStatus,
   Language,
   ProductItem,
   RankBoardCategoryMarketItem,
+  RankBoardCreatorItem,
+  RankBoardEntityMode,
   RankBoardSnapshot,
   SearchDateRange,
 } from '../types';
 
 export const RANK_BOARD_SYNC_COST = 0.4;
+export const CREATOR_RANK_BOARD_SYNC_COST = 0.2;
 export type RankBoardSubpage = 'rankings' | 'analytics';
 const RANK_BOARD_PAGE_SIZE = 10;
 
@@ -62,6 +69,17 @@ interface ProductRankBoardViewProps {
   language: Language;
   nowMs: number;
   initialSubpage?: RankBoardSubpage;
+  boardMode?: RankBoardEntityMode;
+  onChangeBoardMode?: (next: RankBoardEntityMode) => void;
+  creatorSnapshot?: CreatorRankBoardSnapshot | null;
+  creatorLiveSearchSnapshot?: CreatorRankBoardSnapshot | null;
+  creatorCachedRanges?: { last7Day: boolean; last30Day: boolean };
+  isSyncingCreators?: boolean;
+  creatorSyncError?: string | null;
+  onSyncCreators?: (targetRange?: SearchDateRange) => void;
+  onSearchLiveCreators?: (query: string, targetRange?: SearchDateRange) => void;
+  onClearCreatorLiveSearch?: () => void;
+  onSelectCreator?: (creator: RankBoardCreatorItem) => void;
   headerAnchorRef?: RefObject<HTMLElement | null>;
   showCompactBar?: boolean;
   isHeaderHidden?: boolean;
@@ -200,6 +218,17 @@ export function ProductRankBoardView({
   savedProductIds,
   language,
   initialSubpage = 'rankings',
+  boardMode: controlledBoardMode,
+  onChangeBoardMode,
+  creatorSnapshot = null,
+  creatorLiveSearchSnapshot = null,
+  creatorCachedRanges,
+  isSyncingCreators = false,
+  creatorSyncError = null,
+  onSyncCreators,
+  onSearchLiveCreators,
+  onClearCreatorLiveSearch,
+  onSelectCreator,
   headerAnchorRef,
   showCompactBar = false,
   isHeaderHidden = false,
@@ -213,10 +242,27 @@ export function ProductRankBoardView({
   onToggleSaveProduct,
 }: ProductRankBoardViewProps) {
   const rb = t.rankBoard;
+  const [internalBoardMode, setInternalBoardMode] = useState<RankBoardEntityMode>('products');
+  const boardMode: RankBoardEntityMode = controlledBoardMode ?? internalBoardMode;
+  const isCreatorsMode = boardMode === 'creators';
+
+  function handleBoardModeChange(next: RankBoardEntityMode) {
+    if (onChangeBoardMode) {
+      onChangeBoardMode(next);
+    } else {
+      setInternalBoardMode(next);
+    }
+  }
 
   // Strictly match displayed data to the selected timeframe so 7d and 30d can never bleed into each other
   const matchingSnapshot =
     snapshot && snapshot.dateRange === dateRange ? snapshot : null;
+  const matchingCreatorSnapshot =
+    creatorSnapshot && creatorSnapshot.dateRange === dateRange ? creatorSnapshot : null;
+  const matchingCreatorLiveSearch =
+    creatorLiveSearchSnapshot && creatorLiveSearchSnapshot.dateRange === dateRange
+      ? creatorLiveSearchSnapshot
+      : null;
   const activePeriodTag = dateRange === 'last30Day' ? '30d' : '7d';
   const activePeriodUpper = dateRange === 'last30Day' ? '30D' : '7D';
   const otherRange: SearchDateRange =
@@ -225,11 +271,22 @@ export function ProductRankBoardView({
   const hasOtherCachedRange = Boolean(
     cachedRanges?.[otherRange] || (snapshot && snapshot.dateRange === otherRange)
   );
+  const hasOtherCreatorCachedRange = Boolean(
+    creatorCachedRanges?.[otherRange] || (creatorSnapshot && creatorSnapshot.dateRange === otherRange)
+  );
+  const activeModeCachedRanges = isCreatorsMode ? creatorCachedRanges : cachedRanges;
+  const activeModeIsSyncing = isCreatorsMode ? isSyncingCreators : isSyncing;
+  const activeModeHasData = isCreatorsMode
+    ? Boolean(matchingCreatorSnapshot || matchingCreatorLiveSearch)
+    : Boolean(matchingSnapshot);
+  const activeModeHasOtherCached = isCreatorsMode
+    ? hasOtherCreatorCachedRange
+    : hasOtherCachedRange;
   const periodRevenueLabel = `${activePeriodTag} ${rb.colRevenue}`;
   const periodUnitsLabel = `${activePeriodTag} ${rb.colUnits}`;
 
   // Scroll-driven compact bar geometry (matches Discover CompactFilterBar 1:1)
-  const isCompactVisible = Boolean(showCompactBar && matchingSnapshot && !isSyncing);
+  const isCompactVisible = Boolean(showCompactBar && activeModeHasData && !activeModeIsSyncing);
   const dockedY = Math.max(0, headerHeight - headerSafeTop);
   const compactTranslateY = isCompactVisible ? (isHeaderHidden ? 0 : dockedY) : dockedY;
 
@@ -419,7 +476,7 @@ export function ProductRankBoardView({
   return (
     <div className={PAGE_SHELL_CLASS}>
       {/* Scroll-Driven Compact Rank Board Header Bar (pushes out TopBar on scroll, matching Discover CompactFilterBar) */}
-      {matchingSnapshot && (
+      {activeModeHasData && (
         <div
           aria-hidden={!isCompactVisible}
           style={{ transform: `translate3d(0, ${compactTranslateY}px, 0)` }}
@@ -430,42 +487,84 @@ export function ProductRankBoardView({
           }`}
         >
           <div className="max-w-6xl mx-auto px-3 sm:px-6 h-full flex items-center justify-between gap-2">
-            {/* Compact Subpage Switcher */}
-            <div
-              role="tablist"
-              aria-label={rb.title}
-              className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shrink-0"
-            >
-              <button
-                type="button"
-                role="tab"
-                tabIndex={isCompactVisible ? 0 : -1}
-                aria-selected={activeSubpage === 'rankings'}
-                onClick={() => handleSubpageChange('rankings')}
-                className={`h-8 px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                  activeSubpage === 'rankings'
-                    ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+              {/* Compact Entity Switcher (Products | Creators) */}
+              <div
+                role="tablist"
+                aria-label="Rank Board mode"
+                className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shrink-0"
               >
-                <ListOrdered className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{rb.subpages.rankings}</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                tabIndex={isCompactVisible ? 0 : -1}
-                aria-selected={activeSubpage === 'analytics'}
-                onClick={() => handleSubpageChange('analytics')}
-                className={`h-8 px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                  activeSubpage === 'analytics'
-                    ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
-              >
-                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{rb.subpages.analytics}</span>
-              </button>
+                <button
+                  type="button"
+                  role="tab"
+                  tabIndex={isCompactVisible ? 0 : -1}
+                  aria-selected={!isCreatorsMode}
+                  onClick={() => handleBoardModeChange('products')}
+                  className={`h-8 px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                    !isCreatorsMode
+                      ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Products</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  tabIndex={isCompactVisible ? 0 : -1}
+                  aria-selected={isCreatorsMode}
+                  onClick={() => handleBoardModeChange('creators')}
+                  className={`h-8 px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                    isCreatorsMode
+                      ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Creators</span>
+                </button>
+              </div>
+
+              {/* Compact Subpage Switcher (Products mode only) */}
+              {!isCreatorsMode && matchingSnapshot && (
+                <div
+                  role="tablist"
+                  aria-label={rb.title}
+                  className="hidden sm:inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shrink-0"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    tabIndex={isCompactVisible ? 0 : -1}
+                    aria-selected={activeSubpage === 'rankings'}
+                    onClick={() => handleSubpageChange('rankings')}
+                    className={`h-8 px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                      activeSubpage === 'rankings'
+                        ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <ListOrdered className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden md:inline">{rb.subpages.rankings}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    tabIndex={isCompactVisible ? 0 : -1}
+                    aria-selected={activeSubpage === 'analytics'}
+                    onClick={() => handleSubpageChange('analytics')}
+                    className={`h-8 px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                      activeSubpage === 'analytics'
+                        ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden md:inline">{rb.subpages.analytics}</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -477,7 +576,7 @@ export function ProductRankBoardView({
                 <button
                   type="button"
                   tabIndex={isCompactVisible ? 0 : -1}
-                  disabled={isSyncing}
+                  disabled={activeModeIsSyncing}
                   onClick={() => onChangeDateRange('last7Day')}
                   aria-pressed={dateRange === 'last7Day'}
                   className={`h-8 px-2 sm:px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
@@ -487,7 +586,9 @@ export function ProductRankBoardView({
                   }`}
                 >
                   <span>7d</span>
-                  {(cachedRanges?.last7Day || snapshot?.dateRange === 'last7Day') && (
+                  {(activeModeCachedRanges?.last7Day ||
+                    (!isCreatorsMode && snapshot?.dateRange === 'last7Day') ||
+                    (isCreatorsMode && creatorSnapshot?.dateRange === 'last7Day')) && (
                     <span
                       aria-hidden="true"
                       className="w-1.5 h-1.5 rounded-full bg-teal-500 dark:bg-teal-400"
@@ -497,7 +598,7 @@ export function ProductRankBoardView({
                 <button
                   type="button"
                   tabIndex={isCompactVisible ? 0 : -1}
-                  disabled={isSyncing}
+                  disabled={activeModeIsSyncing}
                   onClick={() => onChangeDateRange('last30Day')}
                   aria-pressed={dateRange === 'last30Day'}
                   className={`h-8 px-2 sm:px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
@@ -507,7 +608,9 @@ export function ProductRankBoardView({
                   }`}
                 >
                   <span>30d</span>
-                  {(cachedRanges?.last30Day || snapshot?.dateRange === 'last30Day') && (
+                  {(activeModeCachedRanges?.last30Day ||
+                    (!isCreatorsMode && snapshot?.dateRange === 'last30Day') ||
+                    (isCreatorsMode && creatorSnapshot?.dateRange === 'last30Day')) && (
                     <span
                       aria-hidden="true"
                       className="w-1.5 h-1.5 rounded-full bg-teal-500 dark:bg-teal-400"
@@ -519,12 +622,22 @@ export function ProductRankBoardView({
               <button
                 type="button"
                 tabIndex={isCompactVisible ? 0 : -1}
-                disabled={isSyncing}
-                onClick={() => onSync(dateRange)}
+                disabled={activeModeIsSyncing}
+                onClick={() =>
+                  isCreatorsMode ? onSyncCreators?.(dateRange) : onSync(dateRange)
+                }
                 className="h-9 px-3 sm:px-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
               >
-                <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
-                <span>{isSyncing ? rb.syncingBtn : `Update ${activePeriodTag}`}</span>
+                <RefreshCw
+                  className={`w-3.5 h-3.5 shrink-0 ${activeModeIsSyncing ? 'animate-spin' : ''}`}
+                />
+                <span>
+                  {activeModeIsSyncing
+                    ? rb.syncingBtn
+                    : activeModeHasData
+                      ? `Update ${activePeriodTag}`
+                      : `Sync ${activePeriodTag}`}
+                </span>
               </button>
             </div>
           </div>
@@ -536,45 +649,80 @@ export function ProductRankBoardView({
         anchorRef={headerAnchorRef}
         headerActions={
           <>
-            {!isSyncing && matchingSnapshot && summary && (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto sm:mr-auto min-w-0">
+              {/* Primary Entity Switcher: Products | Creators */}
               <div
                 role="tablist"
-                aria-label={rb.title}
-                className="grid grid-cols-2 sm:inline-flex items-center p-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 w-full sm:w-auto sm:mr-auto shrink-0"
+                aria-label="Rank Board mode"
+                className="grid grid-cols-2 sm:inline-flex items-center p-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 w-full sm:w-auto shrink-0"
               >
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={activeSubpage === 'rankings'}
-                  onClick={() => handleSubpageChange('rankings')}
-                  className={`${PAGE_SEGMENT_ITEM_BASE} sm:px-2.5 md:px-3 min-w-0 ${
-                    activeSubpage === 'rankings'
-                      ? PAGE_SEGMENT_ITEM_ACTIVE
-                      : PAGE_SEGMENT_ITEM_IDLE
+                  aria-selected={!isCreatorsMode}
+                  onClick={() => handleBoardModeChange('products')}
+                  className={`${PAGE_SEGMENT_ITEM_BASE} sm:px-3 min-w-0 ${
+                    !isCreatorsMode ? PAGE_SEGMENT_ITEM_ACTIVE : PAGE_SEGMENT_ITEM_IDLE
                   }`}
                 >
-                  <ListOrdered className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{rb.subpages.rankings}</span>
-                  <span className="font-mono-num tabular-nums text-[11px] opacity-75 shrink-0">
-                    ({filteredRows.length})
-                  </span>
+                  <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Products</span>
                 </button>
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={activeSubpage === 'analytics'}
-                  onClick={() => handleSubpageChange('analytics')}
-                  className={`${PAGE_SEGMENT_ITEM_BASE} sm:px-2.5 md:px-3 min-w-0 ${
-                    activeSubpage === 'analytics'
-                      ? PAGE_SEGMENT_ITEM_ACTIVE
-                      : PAGE_SEGMENT_ITEM_IDLE
+                  aria-selected={isCreatorsMode}
+                  onClick={() => handleBoardModeChange('creators')}
+                  className={`${PAGE_SEGMENT_ITEM_BASE} sm:px-3 min-w-0 ${
+                    isCreatorsMode ? PAGE_SEGMENT_ITEM_ACTIVE : PAGE_SEGMENT_ITEM_IDLE
                   }`}
                 >
-                  <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{rb.subpages.analytics}</span>
+                  <Users className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Creators</span>
                 </button>
               </div>
-            )}
+
+              {/* Products Subpage Switcher (Rankings | Analytics) */}
+              {!isCreatorsMode && !isSyncing && matchingSnapshot && summary && (
+                <div
+                  role="tablist"
+                  aria-label={rb.title}
+                  className="grid grid-cols-2 sm:inline-flex items-center p-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 w-full sm:w-auto shrink-0"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeSubpage === 'rankings'}
+                    onClick={() => handleSubpageChange('rankings')}
+                    className={`${PAGE_SEGMENT_ITEM_BASE} sm:px-2.5 md:px-3 min-w-0 ${
+                      activeSubpage === 'rankings'
+                        ? PAGE_SEGMENT_ITEM_ACTIVE
+                        : PAGE_SEGMENT_ITEM_IDLE
+                    }`}
+                  >
+                    <ListOrdered className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{rb.subpages.rankings}</span>
+                    <span className="font-mono-num tabular-nums text-[11px] opacity-75 shrink-0">
+                      ({filteredRows.length})
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeSubpage === 'analytics'}
+                    onClick={() => handleSubpageChange('analytics')}
+                    className={`${PAGE_SEGMENT_ITEM_BASE} sm:px-2.5 md:px-3 min-w-0 ${
+                      activeSubpage === 'analytics'
+                        ? PAGE_SEGMENT_ITEM_ACTIVE
+                        : PAGE_SEGMENT_ITEM_IDLE
+                    }`}
+                  >
+                    <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{rb.subpages.analytics}</span>
+                  </button>
+                </div>
+              )}
+            </div>
 
             <div className="flex items-center gap-2 w-full sm:w-auto sm:ml-auto shrink-0">
               <div
@@ -584,7 +732,7 @@ export function ProductRankBoardView({
               >
                 <button
                   type="button"
-                  disabled={isSyncing}
+                  disabled={activeModeIsSyncing}
                   onClick={() => onChangeDateRange('last7Day')}
                   aria-pressed={dateRange === 'last7Day'}
                   className={`${PAGE_SEGMENT_ITEM_BASE} sm:px-2.5 md:px-3 ${
@@ -592,7 +740,9 @@ export function ProductRankBoardView({
                   }`}
                 >
                   <span>7d</span>
-                  {(cachedRanges?.last7Day || snapshot?.dateRange === 'last7Day') && (
+                  {(activeModeCachedRanges?.last7Day ||
+                    (!isCreatorsMode && snapshot?.dateRange === 'last7Day') ||
+                    (isCreatorsMode && creatorSnapshot?.dateRange === 'last7Day')) && (
                     <span
                       aria-hidden="true"
                       className="w-1.5 h-1.5 rounded-full bg-teal-500 dark:bg-teal-400"
@@ -601,7 +751,7 @@ export function ProductRankBoardView({
                 </button>
                 <button
                   type="button"
-                  disabled={isSyncing}
+                  disabled={activeModeIsSyncing}
                   onClick={() => onChangeDateRange('last30Day')}
                   aria-pressed={dateRange === 'last30Day'}
                   className={`${PAGE_SEGMENT_ITEM_BASE} sm:px-2.5 md:px-3 ${
@@ -609,7 +759,9 @@ export function ProductRankBoardView({
                   }`}
                 >
                   <span>30d</span>
-                  {(cachedRanges?.last30Day || snapshot?.dateRange === 'last30Day') && (
+                  {(activeModeCachedRanges?.last30Day ||
+                    (!isCreatorsMode && snapshot?.dateRange === 'last30Day') ||
+                    (isCreatorsMode && creatorSnapshot?.dateRange === 'last30Day')) && (
                     <span
                       aria-hidden="true"
                       className="w-1.5 h-1.5 rounded-full bg-teal-500 dark:bg-teal-400"
@@ -618,7 +770,7 @@ export function ProductRankBoardView({
                 </button>
               </div>
 
-              {!kalodataStatus.connected && !matchingSnapshot && !hasOtherCachedRange ? (
+              {!kalodataStatus.connected && !activeModeHasData && !activeModeHasOtherCached ? (
                 <button
                   type="button"
                   onClick={onOpenConnectPanel}
@@ -629,15 +781,19 @@ export function ProductRankBoardView({
               ) : (
                 <button
                   type="button"
-                  disabled={isSyncing}
-                  onClick={() => onSync(dateRange)}
+                  disabled={activeModeIsSyncing}
+                  onClick={() =>
+                    isCreatorsMode ? onSyncCreators?.(dateRange) : onSync(dateRange)
+                  }
                   className={`${PAGE_BTN_PRIMARY} sm:px-3.5 md:px-4 flex-1 sm:flex-initial`}
                 >
-                  <RefreshCw className={`w-4 h-4 shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
+                  <RefreshCw
+                    className={`w-4 h-4 shrink-0 ${activeModeIsSyncing ? 'animate-spin' : ''}`}
+                  />
                   <span>
-                    {isSyncing
+                    {activeModeIsSyncing
                       ? rb.syncingBtn
-                      : matchingSnapshot
+                      : activeModeHasData
                         ? `Update ${activePeriodTag}`
                         : `Sync ${activePeriodTag}`}
                   </span>
@@ -647,7 +803,9 @@ export function ProductRankBoardView({
           </>
         }
         footerSlot={
-          (syncError && !isSyncing) || (activeSubpage === 'analytics' && hasActiveFilters && matchingSnapshot) ? (
+          !isCreatorsMode &&
+          ((syncError && !isSyncing) ||
+            (activeSubpage === 'analytics' && hasActiveFilters && matchingSnapshot)) ? (
             <div className="space-y-2">
               {syncError && !isSyncing && (
                 <div className="px-3.5 py-2.5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 text-xs text-red-700 dark:text-red-300">
@@ -671,8 +829,26 @@ export function ProductRankBoardView({
         }
       />
 
-      {/* Empty State (no duplicate buttons — primary action is in the toolbar above) */}
-      {!isSyncing && !matchingSnapshot && !hasOtherCachedRange && (
+      {/* Creators Mode Body */}
+      {isCreatorsMode && (
+        <CreatorRankBoardSection
+          snapshot={creatorSnapshot}
+          liveSearchSnapshot={creatorLiveSearchSnapshot}
+          dateRange={dateRange}
+          hasOtherCachedRange={hasOtherCreatorCachedRange}
+          isSyncing={isSyncingCreators}
+          syncError={creatorSyncError}
+          kalodataStatus={kalodataStatus}
+          onSyncCreators={onSyncCreators}
+          t={t}
+          onSelectCreator={onSelectCreator}
+          onSearchLiveCreators={(q, range) => onSearchLiveCreators?.(q, range)}
+          onClearLiveSearch={() => onClearCreatorLiveSearch?.()}
+        />
+      )}
+
+      {/* Products Mode: Empty State */}
+      {!isCreatorsMode && !isSyncing && !matchingSnapshot && !hasOtherCachedRange && (
         <section className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 px-6 py-12 max-w-md mx-auto text-center mt-4">
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
             {!kalodataStatus.connected ? rb.connectPromptNote : rb.emptyTitle}
@@ -680,8 +856,8 @@ export function ProductRankBoardView({
         </section>
       )}
 
-      {/* Unsynced Timeframe State (no duplicate buttons — timeframe toggle & Sync are in the toolbar above) */}
-      {!isSyncing && !matchingSnapshot && hasOtherCachedRange && (
+      {/* Products Mode: Unsynced Timeframe State */}
+      {!isCreatorsMode && !isSyncing && !matchingSnapshot && hasOtherCachedRange && (
         <section className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 px-6 py-12 max-w-md mx-auto text-center mt-4">
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
             {`No ${activePeriodTag} Rank Board data yet.`}
@@ -689,8 +865,8 @@ export function ProductRankBoardView({
         </section>
       )}
 
-      {/* Loading Skeleton State (1:1 Executive Dashboard structure) */}
-      {isSyncing && (
+      {/* Products Mode: Loading Skeleton State (1:1 Executive Dashboard structure) */}
+      {!isCreatorsMode && isSyncing && (
         <div className="space-y-4" aria-busy="true" aria-live="polite">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
             {[1, 2, 3, 4].map((slot) => (
@@ -712,8 +888,8 @@ export function ProductRankBoardView({
         </div>
       )}
 
-      {/* Executive Dashboard Body */}
-      {!isSyncing && matchingSnapshot && summary && (
+      {/* Products Mode: Executive Dashboard Body */}
+      {!isCreatorsMode && !isSyncing && matchingSnapshot && summary && (
         <div className="space-y-3.5">
           {/* 1. 4-Column Market KPI Strip */}
           <section

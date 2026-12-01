@@ -1,5 +1,7 @@
 import type {
   BackupPayload,
+  CreatorDetailRecord,
+  CreatorRankBoardSnapshot,
   KalodataCategoryItem,
   KalodataLimitSettings,
   Language,
@@ -52,6 +54,9 @@ const RESULT_GRID_COLS_KEY = 'siamvisual_result_grid_cols_v1';
 const RESULT_LIST_ZOOM_KEY = 'siamvisual_result_list_zoom_v1';
 const RANK_BOARD_SNAPSHOT_KEY = 'siamvisual_rank_board_snapshot_v1';
 const RANK_BOARD_LATEST_RANGE_KEY = 'siamvisual_rank_board_latest_range_v1';
+const CREATOR_RANK_BOARD_SNAPSHOT_KEY = 'siamvisual_creator_rank_board_v1';
+const CREATOR_RANK_BOARD_LATEST_RANGE_KEY = 'siamvisual_creator_rank_board_latest_range_v1';
+const CREATOR_DETAILS_CACHE_KEY = 'siamvisual_creator_details_v1';
 const DISCOVER_RECENT_SEARCH_ID_KEY = 'siamvisual_discover_recent_id_v1';
 const RECENT_SEARCH_TOMBSTONES_KEY = 'siamvisual_recent_search_tombstones_v1';
 const PINCH_HINT_SEEN_KEY = 'siamvisual_pinch_hint_seen_v1';
@@ -2094,4 +2099,147 @@ export function savePinchHintSeen(): void {
     // ignore
   }
 }
+
+function isValidCreatorRankBoardSnapshot(value: unknown): value is CreatorRankBoardSnapshot {
+  if (!value || typeof value !== 'object') return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.syncedAt === 'string' &&
+    Array.isArray(obj.creators) &&
+    Boolean(obj.summary) &&
+    typeof obj.summary === 'object'
+  );
+}
+
+function getCreatorRankBoardRangeKey(dateRange: 'last7Day' | 'last30Day'): string {
+  return `${CREATOR_RANK_BOARD_SNAPSHOT_KEY}_${dateRange}`;
+}
+
+function parseStoredCreatorRankBoardSnapshot(raw: string | null): CreatorRankBoardSnapshot | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isValidCreatorRankBoardSnapshot(parsed)) return null;
+    const normalizedRange: 'last7Day' | 'last30Day' =
+      parsed.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
+    return {
+      ...parsed,
+      dateRange: normalizedRange,
+      query: typeof parsed.query === 'string' ? parsed.query : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function loadCreatorRankBoardSnapshot(
+  preferredRange?: 'last7Day' | 'last30Day'
+): CreatorRankBoardSnapshot | null {
+  try {
+    if (preferredRange) {
+      return parseStoredCreatorRankBoardSnapshot(
+        localStorage.getItem(getCreatorRankBoardRangeKey(preferredRange))
+      );
+    }
+    const latestRangeRaw = localStorage.getItem(CREATOR_RANK_BOARD_LATEST_RANGE_KEY);
+    if (latestRangeRaw === 'last7Day' || latestRangeRaw === 'last30Day') {
+      const snap = parseStoredCreatorRankBoardSnapshot(
+        localStorage.getItem(getCreatorRankBoardRangeKey(latestRangeRaw))
+      );
+      if (snap) return snap;
+    }
+    const s7 = parseStoredCreatorRankBoardSnapshot(
+      localStorage.getItem(getCreatorRankBoardRangeKey('last7Day'))
+    );
+    const s30 = parseStoredCreatorRankBoardSnapshot(
+      localStorage.getItem(getCreatorRankBoardRangeKey('last30Day'))
+    );
+    if (s7 && s30) {
+      return Date.parse(s7.syncedAt) >= Date.parse(s30.syncedAt) ? s7 : s30;
+    }
+    return s7 ?? s30 ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function loadAllCreatorRankBoardSnapshots(): {
+  last7Day: CreatorRankBoardSnapshot | null;
+  last30Day: CreatorRankBoardSnapshot | null;
+} {
+  return {
+    last7Day: loadCreatorRankBoardSnapshot('last7Day'),
+    last30Day: loadCreatorRankBoardSnapshot('last30Day'),
+  };
+}
+
+export function saveCreatorRankBoardSnapshot(snapshot: CreatorRankBoardSnapshot): void {
+  const normalizedRange: 'last7Day' | 'last30Day' =
+    snapshot.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
+  const compact: CreatorRankBoardSnapshot = {
+    ...snapshot,
+    dateRange: normalizedRange,
+    query: '',
+    creators: snapshot.creators.slice(0, 100),
+  };
+  try {
+    localStorage.setItem(getCreatorRankBoardRangeKey(normalizedRange), JSON.stringify(compact));
+    localStorage.setItem(CREATOR_RANK_BOARD_LATEST_RANGE_KEY, normalizedRange);
+  } catch {
+    // ignore storage quota errors; server cache still persists it
+  }
+}
+
+export function getCreatorDetailCacheKey(
+  creatorId: string,
+  dateRange: 'last7Day' | 'last30Day'
+): string {
+  return `${creatorId.trim()}_${dateRange === 'last30Day' ? 'last30Day' : 'last7Day'}`;
+}
+
+export function loadCreatorDetailsCache(): Record<string, CreatorDetailRecord> {
+  try {
+    const raw = localStorage.getItem(CREATOR_DETAILS_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const clean: Record<string, CreatorDetailRecord> = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      if (
+        val &&
+        typeof val === 'object' &&
+        typeof (val as CreatorDetailRecord).creatorId === 'string' &&
+        typeof (val as CreatorDetailRecord).fetchedAt === 'string'
+      ) {
+        clean[key] = val as CreatorDetailRecord;
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+export function saveCreatorDetailRecord(
+  record: CreatorDetailRecord
+): Record<string, CreatorDetailRecord> {
+  const existing = loadCreatorDetailsCache();
+  const key = getCreatorDetailCacheKey(record.creatorId, record.dateRange);
+  const next: Record<string, CreatorDetailRecord> = {
+    ...existing,
+    [key]: record,
+  };
+  const entries = Object.entries(next)
+    .sort((a, b) => Date.parse(b[1].fetchedAt) - Date.parse(a[1].fetchedAt))
+    .slice(0, 60);
+  const trimmed = Object.fromEntries(entries);
+  try {
+    localStorage.setItem(CREATOR_DETAILS_CACHE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // ignore storage quota errors
+  }
+  return trimmed;
+}
+
+
 

@@ -525,6 +525,129 @@ export interface RankBoardSnapshot {
   categorySource: 'kalodata_category_rank' | 'top100_aggregate';
 }
 
+export type RankBoardEntityMode = 'products' | 'creators';
+
+export type CreatorAffiliateScope = 'affiliate_only' | 'all';
+
+export type CreatorDominantChannel = 'video' | 'live' | 'shop' | 'balanced';
+
+export interface RankBoardCreatorItem {
+  id: string;
+  rank: number;
+  handle: string;
+  nickname: string;
+  avatarUrl?: string;
+  profileUrl?: string;
+  followerCount: number | null;
+  followerGrowth?: number | null;
+  revenueThb: number;
+  salesVolume: number;
+  videoRevenueThb: number;
+  liveRevenueThb: number;
+  shopRevenueThb: number;
+  videoCount: number | null;
+  liveCount: number | null;
+  productCount: number | null;
+  avgViews: number | null;
+  revenueGrowthRate: number | null;
+  primaryCategory?: string;
+  categoryId?: string;
+  creatorType?: string;
+  isAffiliate?: boolean;
+  dominantChannel: CreatorDominantChannel;
+}
+
+export interface CreatorRankBoardSummary {
+  totalRevenueThb: number;
+  totalSalesVolume: number;
+  videoRevenueThb: number;
+  liveRevenueThb: number;
+  shopRevenueThb: number;
+  videoSharePct: number;
+  liveSharePct: number;
+  avgFollowers: number | null;
+  totalFollowers: number;
+  videoLedCount: number;
+  liveLedCount: number;
+  topCategory: string | null;
+}
+
+export interface CreatorRankBoardSnapshot {
+  syncedAt: string;
+  dateRange: SearchDateRange;
+  query: string;
+  affiliateOnly?: boolean;
+  creators: RankBoardCreatorItem[];
+  summary: CreatorRankBoardSummary;
+  creditsUsed: number | null;
+  fromCache?: boolean;
+}
+
+export interface CreatorContactInfo {
+  email?: string;
+  line?: string;
+  whatsapp?: string;
+  instagram?: string;
+  facebook?: string;
+  youtube?: string;
+  phone?: string;
+}
+
+export interface CreatorTopProductItem {
+  id: string;
+  title: string;
+  imageUrl?: string;
+  productUrl?: string;
+  priceThb: number | null;
+  revenueThb: number | null;
+  salesVolume: number | null;
+}
+
+export interface CreatorTopVideoItem {
+  id: string;
+  title: string;
+  coverUrl?: string;
+  videoUrl?: string;
+  views: number | null;
+  revenueThb: number | null;
+  salesVolume: number | null;
+}
+
+export interface CreatorDetailRecord {
+  creatorId: string;
+  dateRange: SearchDateRange;
+  fetchedAt: string;
+  handle?: string;
+  nickname?: string;
+  avatarUrl?: string;
+  profileUrl?: string;
+  bio?: string;
+  linkedShopName?: string;
+  creatorType?: string;
+  primaryCategory?: string;
+  categories?: string[];
+  followerCount: number | null;
+  followerGrowth: number | null;
+  revenueThb: number | null;
+  salesVolume: number | null;
+  videoRevenueThb: number | null;
+  liveRevenueThb: number | null;
+  shopRevenueThb: number | null;
+  avgUnitPriceThb: number | null;
+  gpmThb: number | null;
+  engagementRate: number | null;
+  avgViews: number | null;
+  avgLiveViews: number | null;
+  revenueGrowthRate: number | null;
+  videoCount: number | null;
+  liveCount: number | null;
+  productCount: number | null;
+  revenueTrend?: number[];
+  contacts?: CreatorContactInfo;
+  topProducts?: CreatorTopProductItem[];
+  topVideos?: CreatorTopVideoItem[];
+}
+
 export interface BackupPayload {
   app: 'SiamVisual';
   version: 1 | 2 | 3 | 4 | 5;
@@ -538,5 +661,6 @@ export interface BackupPayload {
   productSnapshots?: Record<string, import('./types/metrics').ProductObservationSnapshot[]>;
   rankBoardSnapshot?: RankBoardSnapshot | null;
 }
+
 
 

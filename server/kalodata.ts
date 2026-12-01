@@ -1,6 +1,10 @@
 import crypto from 'crypto';
 import type {
   CategoryKey,
+  CreatorContactInfo,
+  CreatorDetailRecord,
+  CreatorTopProductItem,
+  CreatorTopVideoItem,
   KalodataCategoryItem,
   KalodataCreditBalance,
   KalodataStatus,
@@ -9,8 +13,10 @@ import type {
   ProductKalodataMetrics,
   ProductMetricSourceEndpoint,
   ProductValidatedMetrics,
+  RankBoardCreatorItem,
 } from '../src/types.ts';
 import { translateCategoryNameToMyanmar } from '../src/lib/categoryTranslations.ts';
+import { resolveCreatorDominantChannel } from '../src/lib/creatorRankAnalytics.ts';
 import {
   adaptRawKalodataRowToValidatedMetrics,
   parseStrictFiniteNumber,
@@ -46,6 +52,22 @@ export interface KalodataSearchResponse {
   balance: KalodataCreditBalance | null;
   pageNumber?: number;
   hasMore?: boolean;
+}
+
+export interface KalodataCreatorRankResponse {
+  creators: RankBoardCreatorItem[];
+  creditsUsed: number | null;
+  fromCache: boolean;
+  balance: KalodataCreditBalance | null;
+  pageNumber?: number;
+  hasMore?: boolean;
+}
+
+export interface KalodataCreatorDetailResponse {
+  detail: CreatorDetailRecord;
+  creditsUsed: number | null;
+  fromCache: boolean;
+  balance: KalodataCreditBalance | null;
 }
 
 export interface KalodataSingleEnrichResponse {
@@ -198,8 +220,19 @@ interface CachedLayerEntry<T> {
   data: T;
 }
 
+interface CachedCreatorSearchEntry {
+  expiresAt: number;
+  creators: RankBoardCreatorItem[];
+}
+
 const searchCache = new Map<string, CachedSearchEntry>();
 const inFlightSearches = new Map<string, Promise<KalodataSearchResponse>>();
+
+const creatorSearchCache = new Map<string, CachedCreatorSearchEntry>();
+const inFlightCreatorSearches = new Map<string, Promise<KalodataCreatorRankResponse>>();
+
+const creatorDetailCache = new Map<string, CachedLayerEntry<CreatorDetailRecord>>();
+const inFlightCreatorDetails = new Map<string, Promise<KalodataCreatorDetailResponse>>();
 
 const detailLayerCache = new Map<string, CachedLayerEntry<Record<string, unknown>>>();
 const specsLayerCache = new Map<string, CachedLayerEntry<Record<string, unknown>>>();
@@ -210,10 +243,14 @@ const inFlightCommentsLayers = new Map<string, Promise<{ data: Record<string, un
 
 export function clearKalodataCachesForTests(): void {
   searchCache.clear();
+  creatorSearchCache.clear();
+  creatorDetailCache.clear();
   detailLayerCache.clear();
   specsLayerCache.clear();
   commentsLayerCache.clear();
   inFlightSearches.clear();
+  inFlightCreatorSearches.clear();
+  inFlightCreatorDetails.clear();
   inFlightDetailLayers.clear();
   inFlightSpecsLayers.clear();
   inFlightCommentsLayers.clear();
@@ -2124,3 +2161,920 @@ export async function enrichSingleKalodataProduct(
     balance: post.balance,
   };
 }
+
+function pickCreatorText(row: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const val = row[key];
+    if (typeof val === 'string' && val.trim()) {
+      return val.trim();
+    }
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      return String(val);
+    }
+  }
+  return '';
+}
+
+function pickCreatorNumber(row: Record<string, unknown>, keys: string[]): number | null {
+  for (const key of keys) {
+    const val = row[key];
+    if (val === undefined || val === null || val === '') continue;
+    const parsed = parseStrictFiniteNumber(val);
+    if (parsed !== null) return parsed;
+  }
+  return null;
+}
+
+function pickCreatorCategory(row: Record<string, unknown>): { label?: string; id?: string } {
+  const directLabel = pickCreatorText(row, [
+    'primary_category',
+    'pri_category_name',
+    'category_name',
+    'main_category',
+    'cate_name',
+  ]);
+  const directId = pickCreatorText(row, [
+    'pri_cate_id',
+    'primary_category_id',
+    'category_id',
+    'cate_id',
+  ]);
+  if (directLabel || directId) {
+    return {
+      ...(directLabel ? { label: directLabel } : {}),
+      ...(directId ? { id: directId } : {}),
+    };
+  }
+  const categoriesField = row.categories ?? row.category_list ?? row.pri_category;
+  if (Array.isArray(categoriesField) && categoriesField.length > 0) {
+    const first = categoriesField[0];
+    if (typeof first === 'string' && first.trim()) {
+      return { label: first.trim() };
+    }
+    if (first && typeof first === 'object') {
+      const obj = first as Record<string, unknown>;
+      const label = pickCreatorText(obj, ['name', 'label', 'category_name', 'title']);
+      const id = pickCreatorText(obj, ['id', 'category_id', 'cate_id']);
+      return {
+        ...(label ? { label } : {}),
+        ...(id ? { id } : {}),
+      };
+    }
+  } else if (categoriesField && typeof categoriesField === 'object') {
+    const obj = categoriesField as Record<string, unknown>;
+    const label = pickCreatorText(obj, ['name', 'label', 'category_name', 'title']);
+    const id = pickCreatorText(obj, ['id', 'category_id', 'cate_id']);
+    return {
+      ...(label ? { label } : {}),
+      ...(id ? { id } : {}),
+    };
+  }
+  return {};
+}
+
+function normalizeCreatorHandle(rawHandle: string): string {
+  return rawHandle.trim().replace(/^@+/, '').slice(0, 80);
+}
+
+function normalizeCreatorType(rawType: string): string | undefined {
+  const trimmed = rawType.trim();
+  if (!trimmed) return undefined;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower === '3' ||
+    lower === 'belonged_to_seller' ||
+    lower.includes('belonged_to_seller') ||
+    lower.includes('self_operated') ||
+    lower.includes('seller') ||
+    lower.includes('merchant') ||
+    lower.includes('shop') ||
+    lower.includes('store')
+  ) {
+    return 'Shop';
+  }
+  if (lower === '2' || lower.includes('brand') || lower.includes('official')) {
+    return 'Brand';
+  }
+  if (
+    lower === '1' ||
+    lower === 'independent' ||
+    lower.includes('independent') ||
+    lower.includes('affiliate') ||
+    lower.includes('kol') ||
+    lower.includes('koc') ||
+    lower.includes('influencer')
+  ) {
+    return 'Affiliate';
+  }
+  return trimmed.slice(0, 32);
+}
+
+function isTruthyCreatorFlag(val: unknown): boolean {
+  return val === true || val === 1 || val === '1' || val === 'true';
+}
+
+function isFalsyCreatorFlag(val: unknown): boolean {
+  return val === false || val === 0 || val === '0' || val === 'false';
+}
+
+/**
+ * Defensively parses a Kalodata /tiktok/creator/rank row into a sanitized RankBoardCreatorItem.
+ */
+export function parseRawCreatorRow(
+  raw: unknown,
+  fallbackRank: number,
+  options?: { defaultAffiliate?: boolean }
+): RankBoardCreatorItem | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const row = raw as Record<string, unknown>;
+
+  const rawId = pickCreatorText(row, ['creator_id', 'id', 'user_id', 'uid', 'author_id']);
+  const rawHandle = normalizeCreatorHandle(
+    pickCreatorText(row, [
+      'handle',
+      'unique_id',
+      'tiktok_handle',
+      'username',
+      'creator_handle',
+      'account',
+    ])
+  );
+  const rawNickname = pickCreatorText(row, [
+    'nickname',
+    'creator_name',
+    'name',
+    'display_name',
+    'author_name',
+  ]);
+
+  const id = rawId || rawHandle || `creator_${fallbackRank}`;
+  const handle = rawHandle || rawNickname.replace(/\s+/g, '_').slice(0, 48) || id;
+  const nickname = rawNickname || (rawHandle ? `@${rawHandle}` : `Creator #${fallbackRank}`);
+
+  const rawAvatar = pickCreatorText(row, [
+    'avatar_url',
+    'avatar',
+    'head_image_url',
+    'head_img',
+    'image_url',
+    'profile_image',
+    'cover_url',
+  ]);
+  const avatarUrl = sanitizeExternalUrl(rawAvatar);
+
+  const rawProfileUrl = pickCreatorText(row, [
+    'creator_url',
+    'tiktok_url',
+    'profile_url',
+    'share_url',
+    'url',
+  ]);
+  let profileUrl = sanitizeExternalUrl(rawProfileUrl);
+  if (!profileUrl && rawHandle && /^[A-Za-z0-9._-]{1,64}$/.test(rawHandle)) {
+    profileUrl = `https://www.tiktok.com/@${encodeURIComponent(rawHandle)}`;
+  }
+
+  const revenueThb = Math.max(
+    0,
+    pickCreatorNumber(row, [
+      'revenue',
+      'total_revenue',
+      'gmv',
+      'sale_amount',
+      'estimated_revenue',
+    ]) ?? 0
+  );
+  const salesVolume = Math.max(
+    0,
+    pickCreatorNumber(row, [
+      'sales_volumn',
+      'sales_volume',
+      'total_units_sold',
+      'sale_count',
+      'sales',
+      'item_sold',
+    ]) ?? 0
+  );
+  const videoRevenueThb = Math.max(
+    0,
+    pickCreatorNumber(row, ['video_revenue', 'video_gmv', 'short_video_revenue']) ?? 0
+  );
+  const liveRevenueThb = Math.max(
+    0,
+    pickCreatorNumber(row, ['live_revenue', 'live_gmv', 'livestream_revenue']) ?? 0
+  );
+  const shopRevenueThb = Math.max(
+    0,
+    pickCreatorNumber(row, [
+      'shopping_mall_revenue',
+      'showcase_revenue',
+      'shop_revenue',
+      'mall_revenue',
+    ]) ?? 0
+  );
+
+  const followerCount = pickCreatorNumber(row, [
+    'follower_count',
+    'followers',
+    'fans_count',
+    'follower_number',
+    'fans',
+  ]);
+  const followerGrowth = pickCreatorNumber(row, [
+    'follower_growth',
+    'new_followers',
+    'fans_increment',
+    'follower_increment',
+  ]);
+  const videoCount = pickCreatorNumber(row, [
+    'video_number',
+    'video_count',
+    'top_videos_count',
+    'videos',
+  ]);
+  const liveCount = pickCreatorNumber(row, [
+    'live_number',
+    'live_count',
+    'live_stream_count',
+    'lives',
+  ]);
+  const productCount = pickCreatorNumber(row, [
+    'product_number',
+    'product_count',
+    'promoted_product_count',
+    'products',
+  ]);
+  const avgViews = pickCreatorNumber(row, [
+    'avg_views',
+    'average_views',
+    'avg_video_views',
+    'views',
+  ]);
+  const rawGrowth = pickCreatorNumber(row, [
+    'revenue_growth_rate',
+    'gmv_growth_rate',
+    'growth_rate',
+  ]);
+  const revenueGrowthRate =
+    rawGrowth !== null
+      ? Math.abs(rawGrowth) <= 10 && rawGrowth !== 0
+        ? Math.round(rawGrowth * 1000) / 10
+        : Math.round(rawGrowth * 10) / 10
+      : null;
+
+  const rawRank = pickCreatorNumber(row, ['rank', 'ranking', 'index']);
+  const rank = rawRank !== null && rawRank >= 1 ? Math.floor(rawRank) : fallbackRank;
+
+  const cat = pickCreatorCategory(row);
+  const rawCreatorType = normalizeCreatorType(
+    pickCreatorText(row, ['creator_type', 'account_type', 'debut_type', 'type'])
+  );
+
+  const explicitNonAffiliate =
+    isFalsyCreatorFlag(row.is_affiliate) ||
+    isTruthyCreatorFlag(row.belonged_to_seller) ||
+    isTruthyCreatorFlag(row.is_seller) ||
+    isTruthyCreatorFlag(row.is_official) ||
+    isTruthyCreatorFlag(row.is_shop) ||
+    rawCreatorType === 'Shop' ||
+    rawCreatorType === 'Brand';
+
+  const explicitAffiliate =
+    !explicitNonAffiliate &&
+    (isTruthyCreatorFlag(row.is_affiliate) || rawCreatorType === 'Affiliate');
+
+  const isAffiliate: boolean | undefined = explicitNonAffiliate
+    ? false
+    : explicitAffiliate
+      ? true
+      : options?.defaultAffiliate
+        ? true
+        : undefined;
+
+  const creatorType =
+    rawCreatorType ??
+    (explicitNonAffiliate ? 'Shop' : isAffiliate === true ? 'Affiliate' : undefined);
+
+  return {
+    id,
+    rank,
+    handle,
+    nickname,
+    ...(avatarUrl ? { avatarUrl } : {}),
+    ...(profileUrl ? { profileUrl } : {}),
+    followerCount: followerCount !== null ? Math.max(0, Math.round(followerCount)) : null,
+    ...(followerGrowth !== null ? { followerGrowth: Math.round(followerGrowth) } : {}),
+    revenueThb: Math.round(revenueThb),
+    salesVolume: Math.round(salesVolume),
+    videoRevenueThb: Math.round(videoRevenueThb),
+    liveRevenueThb: Math.round(liveRevenueThb),
+    shopRevenueThb: Math.round(shopRevenueThb),
+    videoCount: videoCount !== null ? Math.max(0, Math.round(videoCount)) : null,
+    liveCount: liveCount !== null ? Math.max(0, Math.round(liveCount)) : null,
+    productCount: productCount !== null ? Math.max(0, Math.round(productCount)) : null,
+    avgViews: avgViews !== null ? Math.max(0, Math.round(avgViews)) : null,
+    revenueGrowthRate,
+    ...(cat.label ? { primaryCategory: cat.label } : {}),
+    ...(cat.id ? { categoryId: cat.id } : {}),
+    ...(creatorType ? { creatorType } : {}),
+    ...(typeof isAffiliate === 'boolean' ? { isAffiliate } : {}),
+    dominantChannel: resolveCreatorDominantChannel({
+      videoRevenueThb,
+      liveRevenueThb,
+      shopRevenueThb,
+    }),
+  };
+}
+
+/**
+ * Thailand TikTok Shop Creator Rank & Live Keyword Search (~0.2 cr)
+ * Endpoint: POST /tiktok/creator/rank
+ * Defaults to TikTok Shop Independent Affiliate Creators (`creator_type: "INDEPENDENT"`)
+ * strictly ranked by Revenue (GMV) descending.
+ */
+export async function fetchKalodataThailandCreators(params: {
+  query?: string;
+  cateIds?: string[];
+  affiliateOnly?: boolean;
+  pageNumber?: number;
+  pageSize?: number;
+  dateRange?: 'last7Day' | 'last30Day';
+  forceRefresh?: boolean;
+  guardrails?: CreditGuardrails;
+}): Promise<KalodataCreatorRankResponse> {
+  const { key: apiKey } = getActiveKalodataKey();
+  if (!apiKey) {
+    throw new KalodataApiError(
+      'KALODATA_NOT_CONNECTED',
+      'Kalodata API key is not configured on the server.',
+      503
+    );
+  }
+
+  const cleanQuery = (params.query ?? '').trim().slice(0, 100);
+  const affiliateOnly = params.affiliateOnly !== false;
+  const cleanCateIds = Array.from(
+    new Set(
+      (params.cateIds ?? [])
+        .map((id) => id.trim())
+        .filter((id) => /^\d{3,15}$/.test(id))
+    )
+  ).sort();
+  const pageNumber = normalizeKalodataPageNumber(params.pageNumber);
+  const pageSize = normalizeKalodataPageSize(params.pageSize ?? 100);
+  const dateRange = normalizeKalodataDateRange(params.dateRange);
+
+  const cacheKey = `${hashKeyPrefix(apiKey)}|creator_rank|${dateRange}|aff${affiliateOnly ? 1 : 0}|p${pageNumber}|s${pageSize}|${cleanCateIds.join(',')}|${cleanQuery.toLowerCase()}`;
+
+  if (!params.forceRefresh) {
+    const cached = creatorSearchCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return {
+        creators: cached.creators,
+        creditsUsed: 0,
+        fromCache: true,
+        balance: lastKnownBalance,
+        pageNumber,
+        hasMore: cached.creators.length >= pageSize && pageNumber < 10,
+      };
+    }
+
+    const existing = inFlightCreatorSearches.get(cacheKey);
+    if (existing) return existing;
+  }
+
+  const searchPromise = (async (): Promise<KalodataCreatorRankResponse> => {
+    const balanceBefore = await checkGuardrailsBeforeSpend(apiKey, {
+      ...params.guardrails,
+      estimatedCost: 0.2,
+    });
+
+    const baseRankBody: Record<string, unknown> = {
+      region: 'TH',
+      language: 'en-US',
+      currency: 'THB',
+      date_range: dateRange,
+      page_number: pageNumber,
+      page_size: pageSize,
+      sort_field: { field: 'revenue', type: 'DESC' },
+      need_image: 1,
+    };
+
+    if (cleanCateIds.length > 0) {
+      baseRankBody.category_ids = cleanCateIds;
+      baseRankBody.cate_ids = cleanCateIds;
+      if (cleanCateIds.length === 1) {
+        baseRankBody.category_id = cleanCateIds[0];
+      }
+    }
+    if (cleanQuery) {
+      baseRankBody.keyword = cleanQuery;
+    }
+
+    const rankBody: Record<string, unknown> = affiliateOnly
+      ? { ...baseRankBody, creator_type: 'INDEPENDENT' }
+      : baseRankBody;
+
+    let rankData: unknown;
+    let usedUpstreamAffiliateFilter = affiliateOnly;
+    try {
+      rankData = await kalodataRequest<unknown>(
+        apiKey,
+        '/tiktok/creator/rank',
+        rankBody,
+        'POST',
+        25000
+      );
+    } catch (err) {
+      // Defensive fallback if an upstream regional gateway rejects creator_type param (never retry auth/credit/rate-limit errors)
+      if (
+        affiliateOnly &&
+        err instanceof KalodataApiError &&
+        (err.httpStatus === 400 || err.code === 'KALODATA_UPSTREAM_ERROR')
+      ) {
+        usedUpstreamAffiliateFilter = false;
+        rankData = await kalodataRequest<unknown>(
+          apiKey,
+          '/tiktok/creator/rank',
+          baseRankBody,
+          'POST',
+          25000
+        );
+      } else {
+        throw err;
+      }
+    }
+
+    const rows = asList(rankData);
+    const seenIds = new Set<string>();
+    const parsedCreators: RankBoardCreatorItem[] = [];
+    for (let idx = 0; idx < rows.length; idx += 1) {
+      const parsed = parseRawCreatorRow(rows[idx], idx + 1, {
+        defaultAffiliate: affiliateOnly && usedUpstreamAffiliateFilter,
+      });
+      if (!parsed || seenIds.has(parsed.id)) continue;
+      if (
+        affiliateOnly &&
+        (parsed.isAffiliate === false ||
+          parsed.creatorType === 'Shop' ||
+          parsed.creatorType === 'Brand')
+      ) {
+        continue;
+      }
+      seenIds.add(parsed.id);
+      parsedCreators.push(
+        affiliateOnly
+          ? {
+              ...parsed,
+              isAffiliate: true,
+              creatorType: parsed.creatorType || 'Affiliate',
+            }
+          : parsed
+      );
+    }
+
+    // Always rank strictly by Revenue (GMV) descending, tie-breaking by Sales Volume descending
+    parsedCreators.sort(
+      (a, b) =>
+        b.revenueThb - a.revenueThb ||
+        b.salesVolume - a.salesVolume ||
+        a.rank - b.rank
+    );
+    const creators: RankBoardCreatorItem[] = parsedCreators.map((item, idx) => ({
+      ...item,
+      rank: idx + 1,
+    }));
+
+    if (creators.length > 0) {
+      if (creatorSearchCache.size > 40) {
+        const oldestKey = creatorSearchCache.keys().next().value;
+        if (oldestKey) creatorSearchCache.delete(oldestKey);
+      }
+      creatorSearchCache.set(cacheKey, {
+        expiresAt: Date.now() + SEARCH_CACHE_TTL_MS,
+        creators,
+      });
+    }
+
+    const post = await computePostSpendDiff(apiKey, balanceBefore);
+
+    return {
+      creators,
+      creditsUsed: post.creditsUsed,
+      fromCache: false,
+      balance: post.balance,
+      pageNumber,
+      hasMore: creators.length >= pageSize && pageNumber < 10,
+    };
+  })();
+
+  inFlightCreatorSearches.set(cacheKey, searchPromise);
+  try {
+    return await searchPromise;
+  } finally {
+    inFlightCreatorSearches.delete(cacheKey);
+  }
+}
+
+function extractCreatorCategoriesList(row: Record<string, unknown>): string[] {
+  const result: string[] = [];
+  const primary = pickCreatorCategory(row);
+  if (primary.label) result.push(primary.label);
+
+  const listField = row.categories ?? row.category_list ?? row.main_categories;
+  if (Array.isArray(listField)) {
+    for (const item of listField) {
+      if (typeof item === 'string' && item.trim()) {
+        if (!result.includes(item.trim())) result.push(item.trim());
+      } else if (item && typeof item === 'object') {
+        const obj = item as Record<string, unknown>;
+        const label = pickCreatorText(obj, ['name', 'label', 'category_name', 'title']);
+        if (label && !result.includes(label)) result.push(label);
+      }
+      if (result.length >= 6) break;
+    }
+  }
+  return result;
+}
+
+function extractCreatorContacts(row: Record<string, unknown>): CreatorContactInfo | undefined {
+  const sourceObj =
+    row.contact && typeof row.contact === 'object'
+      ? (row.contact as Record<string, unknown>)
+      : row.contacts && typeof row.contacts === 'object'
+        ? (row.contacts as Record<string, unknown>)
+        : row.social && typeof row.social === 'object'
+          ? (row.social as Record<string, unknown>)
+          : row;
+
+  const pickContact = (keys: string[]) => {
+    const val = pickCreatorText(sourceObj, keys) || pickCreatorText(row, keys);
+    return val ? val.slice(0, 120) : undefined;
+  };
+
+  const contacts: CreatorContactInfo = {
+    ...(pickContact(['email', 'mail', 'contact_email']) ? { email: pickContact(['email', 'mail', 'contact_email']) } : {}),
+    ...(pickContact(['line', 'line_id', 'line_account']) ? { line: pickContact(['line', 'line_id', 'line_account']) } : {}),
+    ...(pickContact(['whatsapp', 'whats_app', 'wa']) ? { whatsapp: pickContact(['whatsapp', 'whats_app', 'wa']) } : {}),
+    ...(pickContact(['instagram', 'ins', 'ig', 'instagram_handle']) ? { instagram: pickContact(['instagram', 'ins', 'ig', 'instagram_handle']) } : {}),
+    ...(pickContact(['facebook', 'fb']) ? { facebook: pickContact(['facebook', 'fb']) } : {}),
+    ...(pickContact(['youtube', 'yt', 'youtube_channel']) ? { youtube: pickContact(['youtube', 'yt', 'youtube_channel']) } : {}),
+    ...(pickContact(['phone', 'mobile', 'tel']) ? { phone: pickContact(['phone', 'mobile', 'tel']) } : {}),
+  };
+
+  return Object.keys(contacts).length > 0 ? contacts : undefined;
+}
+
+function extractCreatorTopProducts(row: Record<string, unknown>): CreatorTopProductItem[] {
+  const rawList =
+    row.top_products ??
+    row.product_list ??
+    row.products ??
+    row.hot_products ??
+    row.promoted_products;
+  if (!Array.isArray(rawList)) return [];
+
+  const items: CreatorTopProductItem[] = [];
+  for (let i = 0; i < rawList.length && items.length < 8; i += 1) {
+    const entry = rawList[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const id = pickCreatorText(obj, ['product_id', 'id']) || `cp_${i + 1}`;
+    const title = pickCreatorText(obj, ['product_title', 'title', 'name', 'product_name']);
+    if (!title) continue;
+    const imageUrl = sanitizeExternalUrl(
+      pickCreatorText(obj, ['image_url', 'master_image_url', 'cover_url', 'img_url', 'image'])
+    );
+    const productUrl = sanitizeExternalUrl(
+      pickCreatorText(obj, ['product_url', 'url', 'tiktok_url', 'share_url'])
+    );
+    items.push({
+      id,
+      title: title.slice(0, 180),
+      ...(imageUrl ? { imageUrl } : {}),
+      ...(productUrl ? { productUrl } : {}),
+      priceThb: pickCreatorNumber(obj, ['price', 'unit_price', 'min_price', 'avg_price']),
+      revenueThb: pickCreatorNumber(obj, ['revenue', 'gmv', 'total_revenue', 'sale_amount']),
+      salesVolume: pickCreatorNumber(obj, ['sales_volumn', 'sales_volume', 'sales', 'sale_count']),
+    });
+  }
+  return items;
+}
+
+function extractCreatorTopVideos(row: Record<string, unknown>): CreatorTopVideoItem[] {
+  const rawList = row.top_videos ?? row.video_list ?? row.videos ?? row.hot_videos;
+  if (!Array.isArray(rawList)) return [];
+
+  const items: CreatorTopVideoItem[] = [];
+  for (let i = 0; i < rawList.length && items.length < 8; i += 1) {
+    const entry = rawList[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const id = pickCreatorText(obj, ['video_id', 'aweme_id', 'id']) || `cv_${i + 1}`;
+    const title =
+      pickCreatorText(obj, ['title', 'desc', 'description', 'video_title', 'caption']) ||
+      `Top Video #${i + 1}`;
+    const coverUrl = sanitizeExternalUrl(
+      pickCreatorText(obj, ['cover_url', 'image_url', 'thumbnail_url', 'cover', 'poster'])
+    );
+    const videoUrl = sanitizeExternalUrl(
+      pickCreatorText(obj, ['video_url', 'tiktok_url', 'share_url', 'url'])
+    );
+    items.push({
+      id,
+      title: title.slice(0, 180),
+      ...(coverUrl ? { coverUrl } : {}),
+      ...(videoUrl ? { videoUrl } : {}),
+      views: pickCreatorNumber(obj, ['views', 'view_count', 'play_count', 'vv']),
+      revenueThb: pickCreatorNumber(obj, ['revenue', 'gmv', 'total_revenue', 'sale_amount']),
+      salesVolume: pickCreatorNumber(obj, ['sales_volumn', 'sales_volume', 'sales', 'sale_count']),
+    });
+  }
+  return items;
+}
+
+/**
+ * Defensively parses a Kalodata /tiktok/creator/detail payload into a sanitized CreatorDetailRecord.
+ */
+export function parseRawCreatorDetail(
+  raw: unknown,
+  creatorId: string,
+  dateRange: 'last7Day' | 'last30Day',
+  fetchedAt: string
+): CreatorDetailRecord {
+  const row: Record<string, unknown> =
+    raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+
+  const rawHandle = normalizeCreatorHandle(
+    pickCreatorText(row, ['handle', 'unique_id', 'tiktok_handle', 'username', 'creator_handle'])
+  );
+  const nickname = pickCreatorText(row, ['nickname', 'creator_name', 'name', 'display_name']);
+  const avatarUrl = sanitizeExternalUrl(
+    pickCreatorText(row, ['avatar_url', 'avatar', 'head_image_url', 'image_url', 'profile_image'])
+  );
+  let profileUrl = sanitizeExternalUrl(
+    pickCreatorText(row, ['creator_url', 'tiktok_url', 'profile_url', 'share_url', 'url'])
+  );
+  if (!profileUrl && rawHandle && /^[A-Za-z0-9._-]{1,64}$/.test(rawHandle)) {
+    profileUrl = `https://www.tiktok.com/@${encodeURIComponent(rawHandle)}`;
+  }
+
+  const bio = pickCreatorText(row, ['bio', 'signature', 'description', 'intro', 'about']).slice(
+    0,
+    500
+  );
+  const linkedShopName = pickCreatorText(row, [
+    'shop_name',
+    'seller_name',
+    'linked_shop_name',
+    'brand_name',
+  ]).slice(0, 120);
+  const creatorType = normalizeCreatorType(
+    pickCreatorText(row, ['creator_type', 'account_type', 'debut_type', 'type'])
+  );
+  const cat = pickCreatorCategory(row);
+  const categories = extractCreatorCategoriesList(row);
+
+  const revenueThb = pickCreatorNumber(row, [
+    'revenue',
+    'total_revenue',
+    'gmv',
+    'sale_amount',
+    'estimated_revenue',
+  ]);
+  const salesVolume = pickCreatorNumber(row, [
+    'sales_volumn',
+    'sales_volume',
+    'total_units_sold',
+    'sale_count',
+    'sales',
+    'item_sold',
+  ]);
+  const videoRevenueThb = pickCreatorNumber(row, [
+    'video_revenue',
+    'video_gmv',
+    'short_video_revenue',
+  ]);
+  const liveRevenueThb = pickCreatorNumber(row, [
+    'live_revenue',
+    'live_gmv',
+    'livestream_revenue',
+  ]);
+  const shopRevenueThb = pickCreatorNumber(row, [
+    'shopping_mall_revenue',
+    'showcase_revenue',
+    'shop_revenue',
+    'mall_revenue',
+  ]);
+  const followerCount = pickCreatorNumber(row, [
+    'follower_count',
+    'followers',
+    'fans_count',
+    'follower_number',
+    'fans',
+  ]);
+  const followerGrowth = pickCreatorNumber(row, [
+    'follower_growth',
+    'new_followers',
+    'fans_increment',
+    'follower_increment',
+  ]);
+  const avgUnitPriceThb = pickCreatorNumber(row, [
+    'avg_unit_price',
+    'average_unit_price',
+    'avg_price',
+    'unit_price',
+  ]);
+  const gpmThb = pickCreatorNumber(row, ['gpm', 'video_gpm', 'avg_gpm', 'gmv_per_1000_views']);
+  const rawEng = pickCreatorNumber(row, [
+    'engagement_rate',
+    'interaction_rate',
+    'avg_engagement_rate',
+  ]);
+  const engagementRate =
+    rawEng !== null
+      ? Math.abs(rawEng) <= 1 && rawEng !== 0
+        ? Math.round(rawEng * 1000) / 10
+        : Math.round(rawEng * 10) / 10
+      : null;
+
+  const avgViews = pickCreatorNumber(row, [
+    'avg_views',
+    'average_views',
+    'avg_video_views',
+    'video_avg_views',
+  ]);
+  const avgLiveViews = pickCreatorNumber(row, [
+    'avg_live_views',
+    'average_live_views',
+    'live_avg_views',
+    'avg_live_viewers',
+  ]);
+  const rawGrowth = pickCreatorNumber(row, [
+    'revenue_growth_rate',
+    'gmv_growth_rate',
+    'growth_rate',
+  ]);
+  const revenueGrowthRate =
+    rawGrowth !== null
+      ? Math.abs(rawGrowth) <= 10 && rawGrowth !== 0
+        ? Math.round(rawGrowth * 1000) / 10
+        : Math.round(rawGrowth * 10) / 10
+      : null;
+
+  const videoCount = pickCreatorNumber(row, ['video_number', 'video_count', 'videos']);
+  const liveCount = pickCreatorNumber(row, ['live_number', 'live_count', 'lives']);
+  const productCount = pickCreatorNumber(row, [
+    'product_number',
+    'product_count',
+    'promoted_product_count',
+    'products',
+  ]);
+
+  const trendCandidate =
+    row.revenue_trend ??
+    row.gmv_trend ??
+    row.daily_revenue ??
+    row.revenue_list ??
+    row.sales_trend;
+  const revenueTrend = sanitizeRevenueTrendArray(trendCandidate);
+  const contacts = extractCreatorContacts(row);
+  const topProducts = extractCreatorTopProducts(row);
+  const topVideos = extractCreatorTopVideos(row);
+
+  return {
+    creatorId,
+    dateRange,
+    fetchedAt,
+    ...(rawHandle ? { handle: rawHandle } : {}),
+    ...(nickname ? { nickname } : {}),
+    ...(avatarUrl ? { avatarUrl } : {}),
+    ...(profileUrl ? { profileUrl } : {}),
+    ...(bio ? { bio } : {}),
+    ...(linkedShopName ? { linkedShopName } : {}),
+    ...(creatorType ? { creatorType } : {}),
+    ...(cat.label ? { primaryCategory: cat.label } : {}),
+    ...(categories.length > 0 ? { categories } : {}),
+    followerCount: followerCount !== null ? Math.max(0, Math.round(followerCount)) : null,
+    followerGrowth: followerGrowth !== null ? Math.round(followerGrowth) : null,
+    revenueThb: revenueThb !== null ? Math.max(0, Math.round(revenueThb)) : null,
+    salesVolume: salesVolume !== null ? Math.max(0, Math.round(salesVolume)) : null,
+    videoRevenueThb: videoRevenueThb !== null ? Math.max(0, Math.round(videoRevenueThb)) : null,
+    liveRevenueThb: liveRevenueThb !== null ? Math.max(0, Math.round(liveRevenueThb)) : null,
+    shopRevenueThb: shopRevenueThb !== null ? Math.max(0, Math.round(shopRevenueThb)) : null,
+    avgUnitPriceThb: avgUnitPriceThb !== null ? Math.max(0, Math.round(avgUnitPriceThb)) : null,
+    gpmThb: gpmThb !== null ? Math.max(0, Math.round(gpmThb)) : null,
+    engagementRate,
+    avgViews: avgViews !== null ? Math.max(0, Math.round(avgViews)) : null,
+    avgLiveViews: avgLiveViews !== null ? Math.max(0, Math.round(avgLiveViews)) : null,
+    revenueGrowthRate,
+    videoCount: videoCount !== null ? Math.max(0, Math.round(videoCount)) : null,
+    liveCount: liveCount !== null ? Math.max(0, Math.round(liveCount)) : null,
+    productCount: productCount !== null ? Math.max(0, Math.round(productCount)) : null,
+    ...(revenueTrend && revenueTrend.length > 0 ? { revenueTrend } : {}),
+    ...(contacts ? { contacts } : {}),
+    ...(topProducts.length > 0 ? { topProducts } : {}),
+    ...(topVideos.length > 0 ? { topVideos } : {}),
+  };
+}
+
+/**
+ * Fetches deep creator analytics via Kalodata Open API v1 POST /tiktok/creator/detail (~0.2 cr).
+ * Uses a 30-minute per-creator/dateRange cache and in-flight deduplication.
+ */
+export async function fetchKalodataCreatorDetail(params: {
+  creatorId: string;
+  dateRange?: 'last7Day' | 'last30Day';
+  forceRefresh?: boolean;
+  guardrails?: CreditGuardrails;
+}): Promise<KalodataCreatorDetailResponse> {
+  const { key: apiKey } = getActiveKalodataKey();
+  if (!apiKey) {
+    throw new KalodataApiError(
+      'KALODATA_NOT_CONNECTED',
+      'Kalodata API key is not configured on the server.',
+      503
+    );
+  }
+
+  const cleanCreatorId = params.creatorId.trim();
+  if (!cleanCreatorId || !/^[A-Za-z0-9._-]{1,64}$/.test(cleanCreatorId)) {
+    throw new KalodataApiError(
+      'KALODATA_UPSTREAM_ERROR',
+      'Invalid creator ID for Kalodata creator details.',
+      400
+    );
+  }
+
+  const dateRange = normalizeKalodataDateRange(params.dateRange);
+  const cacheKey = `${hashKeyPrefix(apiKey)}|creator_detail|${dateRange}|${cleanCreatorId}`;
+
+  if (!params.forceRefresh) {
+    const cached = creatorDetailCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return {
+        detail: cached.data,
+        creditsUsed: 0,
+        fromCache: true,
+        balance: lastKnownBalance,
+      };
+    }
+
+    const existing = inFlightCreatorDetails.get(cacheKey);
+    if (existing) return existing;
+  }
+
+  const detailPromise = (async (): Promise<KalodataCreatorDetailResponse> => {
+    const balanceBefore = await checkGuardrailsBeforeSpend(apiKey, {
+      ...params.guardrails,
+      estimatedCost: 0.2,
+    });
+
+    const payload = await kalodataRequest<Record<string, unknown>>(
+      apiKey,
+      '/tiktok/creator/detail',
+      {
+        region: 'TH',
+        language: 'en-US',
+        currency: 'THB',
+        date_range: dateRange,
+        creator_id: cleanCreatorId,
+        need_extra: true,
+        need_image: 1,
+      },
+      'POST',
+      18000
+    );
+
+    const fetchedAt = new Date().toISOString();
+    const detail = parseRawCreatorDetail(payload, cleanCreatorId, dateRange, fetchedAt);
+
+    if (creatorDetailCache.size > 60) {
+      const oldestKey = creatorDetailCache.keys().next().value;
+      if (oldestKey) creatorDetailCache.delete(oldestKey);
+    }
+    creatorDetailCache.set(cacheKey, {
+      expiresAt: Date.now() + ENRICH_LAYER_CACHE_TTL_MS,
+      fetchedAt,
+      data: detail,
+    });
+
+    const post = await computePostSpendDiff(apiKey, balanceBefore);
+
+    return {
+      detail,
+      creditsUsed: post.creditsUsed,
+      fromCache: false,
+      balance: post.balance,
+    };
+  })();
+
+  inFlightCreatorDetails.set(cacheKey, detailPromise);
+  try {
+    return await detailPromise;
+  } finally {
+    inFlightCreatorDetails.delete(cacheKey);
+  }
+}
+
+

@@ -2,6 +2,7 @@ import { ThinkingLevel, Type } from '@google/genai';
 import type {
   AiVisualProductionSheet,
   CategoryKey,
+  CreatorRankBoardSnapshot,
   DeepVideoIdeaBlueprint,
   ExcludedVideoIdeaSummary,
   KalodataCreditBalance,
@@ -27,6 +28,7 @@ import {
 } from '../src/lib/categoryTranslations.ts';
 import { adaptProductItemToValidatedMetrics } from '../src/lib/metricFoundation.ts';
 import { sortProductsByV2Overall } from '../src/lib/productIntelligenceView.ts';
+import { buildCreatorRankBoardSnapshot } from '../src/lib/creatorRankAnalytics.ts';
 import { buildRankBoardSnapshot } from '../src/lib/rankBoardAnalytics.ts';
 import { evaluateProductCommercialV2 } from '../src/lib/scoringEngineV2.ts';
 import { evaluateProductStrategiesV2 } from '../src/lib/strategyEngineV2.ts';
@@ -42,6 +44,7 @@ import {
 import {
   type CreditGuardrails,
   fetchKalodataCategoryMarketRank,
+  fetchKalodataThailandCreators,
   fetchKalodataThailandProducts,
   fetchSingleKalodataProductById,
   KalodataApiError,
@@ -720,6 +723,64 @@ export async function syncThailandRankBoard(params: {
     snapshot,
     creditsUsed: totalCreditsUsed,
     balance: latestBalance,
+  };
+}
+
+export interface CreatorRankBoardSyncOutput {
+  snapshot: CreatorRankBoardSnapshot;
+  creditsUsed: number | null;
+  balance: KalodataCreditBalance | null;
+  fromCache: boolean;
+}
+
+/**
+ * Thailand TikTok Shop Creator Rank Board sync & live keyword search (~0.2 cr).
+ * Supports both Top 100 default creator rankings and live handle/nickname searches.
+ */
+export async function syncThailandCreatorRankBoard(params: {
+  dateRange?: SearchDateRange;
+  query?: string;
+  cateIds?: string[];
+  affiliateOnly?: boolean;
+  forceRefresh?: boolean;
+  guardrails?: CreditGuardrails;
+}): Promise<CreatorRankBoardSyncOutput> {
+  const dateRange: SearchDateRange = params.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
+  const cleanQuery = (params.query ?? '').trim().slice(0, 100);
+  const affiliateOnly = params.affiliateOnly !== false;
+  const cleanCateIds = (params.cateIds ?? [])
+    .map((id) => id.trim())
+    .filter((id) => /^\d{3,15}$/.test(id));
+
+  const result = await fetchKalodataThailandCreators({
+    query: cleanQuery,
+    cateIds: cleanCateIds,
+    affiliateOnly,
+    pageNumber: 1,
+    pageSize: 100,
+    dateRange,
+    forceRefresh: params.forceRefresh ?? !cleanQuery,
+    guardrails: {
+      ...params.guardrails,
+      estimatedCost: 0.2,
+    },
+  });
+
+  const snapshot = buildCreatorRankBoardSnapshot({
+    creators: result.creators,
+    dateRange,
+    query: cleanQuery,
+    affiliateOnly,
+    syncedAt: new Date().toISOString(),
+    creditsUsed: result.creditsUsed,
+    fromCache: result.fromCache,
+  });
+
+  return {
+    snapshot,
+    creditsUsed: result.creditsUsed,
+    balance: result.balance,
+    fromCache: result.fromCache,
   };
 }
 

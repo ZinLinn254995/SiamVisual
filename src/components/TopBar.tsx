@@ -45,6 +45,10 @@ function formatCompactCredits(n: number): string {
     : n.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 }
 
+function formatNavCount(n: number): string {
+  return n > 99 ? '99+' : String(n);
+}
+
 export function TopBar({
   activeTab,
   onNavigate,
@@ -52,6 +56,8 @@ export function TopBar({
   isSearching = false,
   theme,
   onToggleTheme,
+  searchHistoryCount,
+  savedCount,
   kalodataStatus,
   kalodataLimits,
   isKalodataPanelOpen,
@@ -74,11 +80,21 @@ export function TopBar({
   const hasLimit =
     kalodataLimits.maxSpendCredits !== null || kalodataLimits.minBalanceReserve !== null;
 
-  const navItemClass = (active: boolean) =>
-    `relative h-12 min-w-[44px] rounded-xl flex items-center justify-center transition-colors duration-150 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+  const navItemClass = (active: boolean, hasCountBadge = false) =>
+    `relative h-12 sm:h-14 min-w-[44px] sm:px-2 rounded-xl flex items-center justify-center ${
+      hasCountBadge ? 'sm:gap-3' : 'sm:gap-2'
+    } transition-colors duration-150 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
       active
         ? 'text-teal-600 dark:text-teal-400'
         : 'text-slate-400 dark:text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+    }`;
+
+  const activeIndicatorClass =
+    'absolute bottom-1 sm:bottom-0 w-5 sm:w-auto sm:inset-x-3 lg:inset-x-4 h-[2.5px] sm:h-[3px] rounded-full bg-teal-600 dark:bg-teal-400';
+
+  const navLabelClass = (active: boolean) =>
+    `hidden sm:inline text-[13px] leading-none tracking-tight whitespace-nowrap truncate ${
+      active ? 'font-semibold' : 'font-medium'
     }`;
 
   return (
@@ -153,20 +169,20 @@ export function TopBar({
         </div>
       </header>
 
-      {/* Unified Icon-Only Bottom Navigation Bar with Elevated Center Circular Search Button */}
+      {/* Unified Bottom Navigation Bar: Icon-only on Mobile, Inline Icon + Page Name on Tablet & Desktop */}
       <nav
         aria-label="Main navigation"
         aria-hidden={hideBottomNav}
         onFocusCapture={() => {
           if (hideBottomNav) onRevealHeader?.();
         }}
-        className={`fixed bottom-0 inset-x-0 z-40 overflow-visible border-t border-slate-200/85 dark:border-slate-800/90 bg-[#F8FAFC]/95 dark:bg-[#0B1117]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.14)] dark:shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.55)] lg:bottom-4 lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2 lg:w-[380px] lg:rounded-2xl lg:border lg:border-slate-200/90 lg:dark:border-slate-800 lg:pb-0 lg:shadow-[0_12px_32px_-8px_rgba(15,23,42,0.16)] lg:dark:shadow-[0_14px_34px_-8px_rgba(0,0,0,0.65)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+        className={`fixed bottom-0 inset-x-0 z-40 overflow-visible border-t border-slate-200/85 dark:border-slate-800/90 bg-[#F8FAFC]/95 dark:bg-[#0B1117]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.14)] dark:shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.55)] lg:bottom-4 lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2 lg:w-[680px] lg:max-w-[calc(100vw-2rem)] lg:rounded-2xl lg:border lg:border-slate-200/90 lg:dark:border-slate-800 lg:pb-0 lg:shadow-[0_12px_32px_-8px_rgba(15,23,42,0.16)] lg:dark:shadow-[0_14px_34px_-8px_rgba(0,0,0,0.65)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
           hideBottomNav
             ? 'translate-y-[calc(100%+1.75rem)] pointer-events-none lg:translate-y-0 lg:pointer-events-auto'
             : 'translate-y-0'
         }`}
       >
-        <div className="max-w-lg mx-auto grid grid-cols-5 items-center h-14 px-2 mobile-landscape-bottom-nav-row">
+        <div className="max-w-lg sm:max-w-3xl mx-auto grid grid-cols-5 sm:grid-cols-[1fr_1fr_auto_1fr_1fr] items-center h-14 px-2 sm:px-4 mobile-landscape-bottom-nav-row">
           {/* 1. Discover */}
           <button
             type="button"
@@ -177,15 +193,11 @@ export function TopBar({
             className={navItemClass(isDiscoverActive)}
           >
             <Compass
-              className="w-[22px] h-[22px] shrink-0"
+              className="w-[22px] h-[22px] sm:w-5 sm:h-5 shrink-0"
               strokeWidth={isDiscoverActive ? 2.25 : 1.8}
             />
-            {isDiscoverActive && (
-              <span
-                aria-hidden="true"
-                className="absolute bottom-1 w-5 h-[2.5px] rounded-full bg-teal-600 dark:bg-teal-400"
-              />
-            )}
+            <span className={navLabelClass(isDiscoverActive)}>{t.nav.discover}</span>
+            {isDiscoverActive && <span aria-hidden="true" className={activeIndicatorClass} />}
           </button>
 
           {/* 2. Rank Board */}
@@ -198,19 +210,15 @@ export function TopBar({
             className={navItemClass(isRankBoardActive)}
           >
             <BarChart3
-              className="w-[22px] h-[22px] shrink-0"
+              className="w-[22px] h-[22px] sm:w-5 sm:h-5 shrink-0"
               strokeWidth={isRankBoardActive ? 2.25 : 1.8}
             />
-            {isRankBoardActive && (
-              <span
-                aria-hidden="true"
-                className="absolute bottom-1 w-5 h-[2.5px] rounded-full bg-teal-600 dark:bg-teal-400"
-              />
-            )}
+            <span className={navLabelClass(isRankBoardActive)}>{t.nav.rankBoard}</span>
+            {isRankBoardActive && <span aria-hidden="true" className={activeIndicatorClass} />}
           </button>
 
           {/* 3. Center Raised Circular Search FAB */}
-          <div className="flex items-center justify-center">
+          <div className="flex items-center justify-center sm:px-3">
             <button
               type="button"
               disabled={isSearching}
@@ -237,42 +245,70 @@ export function TopBar({
           <button
             type="button"
             onClick={() => onNavigate('search_history')}
-            aria-label={t.nav.searchHistory}
-            title={t.nav.searchHistory}
+            aria-label={
+              searchHistoryCount > 0
+                ? `${t.nav.searchHistory} (${searchHistoryCount})`
+                : t.nav.searchHistory
+            }
+            title={
+              searchHistoryCount > 0
+                ? `${t.nav.searchHistory} (${searchHistoryCount})`
+                : t.nav.searchHistory
+            }
             aria-current={isSearchHistoryActive ? 'page' : undefined}
-            className={navItemClass(isSearchHistoryActive)}
+            className={navItemClass(isSearchHistoryActive, searchHistoryCount > 0)}
           >
-            <Clock
-              className="w-[22px] h-[22px] shrink-0"
-              strokeWidth={isSearchHistoryActive ? 2.25 : 1.8}
-            />
-            {isSearchHistoryActive && (
-              <span
-                aria-hidden="true"
-                className="absolute bottom-1 w-5 h-[2.5px] rounded-full bg-teal-600 dark:bg-teal-400"
+            <span className="relative inline-flex items-center justify-center shrink-0">
+              <Clock
+                className="w-[22px] h-[22px] sm:w-5 sm:h-5 shrink-0"
+                strokeWidth={isSearchHistoryActive ? 2.25 : 1.8}
               />
-            )}
+              {searchHistoryCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full inline-flex items-center justify-center font-mono-num tabular-nums text-[10px] font-bold leading-none ring-2 ring-[#F8FAFC] dark:ring-[#0B1117] transition-colors ${
+                    isSearchHistoryActive
+                      ? 'bg-teal-600 dark:bg-teal-400 text-white dark:text-slate-950'
+                      : 'bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-950'
+                  }`}
+                >
+                  {formatNavCount(searchHistoryCount)}
+                </span>
+              )}
+            </span>
+            <span className={navLabelClass(isSearchHistoryActive)}>{t.nav.searchHistory}</span>
+            {isSearchHistoryActive && <span aria-hidden="true" className={activeIndicatorClass} />}
           </button>
 
           {/* 5. Saved Products */}
           <button
             type="button"
             onClick={() => onNavigate('history')}
-            aria-label={t.nav.history}
-            title={t.nav.history}
+            aria-label={savedCount > 0 ? `${t.nav.history} (${savedCount})` : t.nav.history}
+            title={savedCount > 0 ? `${t.nav.history} (${savedCount})` : t.nav.history}
             aria-current={isHistoryActive ? 'page' : undefined}
-            className={navItemClass(isHistoryActive)}
+            className={navItemClass(isHistoryActive, savedCount > 0)}
           >
-            <Bookmark
-              className="w-[22px] h-[22px] shrink-0"
-              strokeWidth={isHistoryActive ? 2.25 : 1.8}
-            />
-            {isHistoryActive && (
-              <span
-                aria-hidden="true"
-                className="absolute bottom-1 w-5 h-[2.5px] rounded-full bg-teal-600 dark:bg-teal-400"
+            <span className="relative inline-flex items-center justify-center shrink-0">
+              <Bookmark
+                className="w-[22px] h-[22px] sm:w-5 sm:h-5 shrink-0"
+                strokeWidth={isHistoryActive ? 2.25 : 1.8}
               />
-            )}
+              {savedCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full inline-flex items-center justify-center font-mono-num tabular-nums text-[10px] font-bold leading-none ring-2 ring-[#F8FAFC] dark:ring-[#0B1117] transition-colors ${
+                    isHistoryActive
+                      ? 'bg-teal-600 dark:bg-teal-400 text-white dark:text-slate-950'
+                      : 'bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-950'
+                  }`}
+                >
+                  {formatNavCount(savedCount)}
+                </span>
+              )}
+            </span>
+            <span className={navLabelClass(isHistoryActive)}>{t.nav.history}</span>
+            {isHistoryActive && <span aria-hidden="true" className={activeIndicatorClass} />}
           </button>
         </div>
       </nav>

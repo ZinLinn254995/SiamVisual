@@ -4,6 +4,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type {
+  CreatorRankBoardSnapshot,
   DeepVideoIdeaBlueprint,
   KalodataCategoryItem,
   ProductItem,
@@ -15,6 +16,7 @@ import type {
 import {
   clearSessionKalodataKey,
   enrichSingleKalodataProduct,
+  fetchKalodataCreatorDetail,
   fetchKalodataCreditBalance,
   fetchKalodataLiveCategories,
   getCachedKalodataStatus,
@@ -30,6 +32,7 @@ import {
   generateTikTokSeoPackWithAi,
   generateVisualProductionSheetWithAi,
   searchSilentVisualProducts,
+  syncThailandCreatorRankBoard,
   syncThailandRankBoard,
   translateProductTitle,
 } from './server/productService.ts';
@@ -165,6 +168,107 @@ async function writeServerRankBoardSnapshot(
   } catch (err) {
     console.warn('Could not persist Rank Board snapshot to disk cache:', err);
     return rankBoardServerCache ?? {};
+  }
+}
+
+interface ServerCreatorRankBoardCacheFile {
+  latestDateRange?: 'last7Day' | 'last30Day';
+  last7Day?: CreatorRankBoardSnapshot;
+  last30Day?: CreatorRankBoardSnapshot;
+}
+
+const CREATOR_RANK_BOARD_CACHE_FILE = path.join(
+  RANK_BOARD_CACHE_DIR,
+  'creator-rank-board-latest.json'
+);
+let creatorRankBoardServerCache: ServerCreatorRankBoardCacheFile | null = null;
+
+function isValidServerCreatorRankBoardSnapshot(
+  value: unknown
+): value is CreatorRankBoardSnapshot {
+  if (!value || typeof value !== 'object') return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.syncedAt === 'string' &&
+    Array.isArray(obj.creators) &&
+    Boolean(obj.summary) &&
+    typeof obj.summary === 'object'
+  );
+}
+
+function compactServerCreatorRankBoardSnapshot(
+  snapshot: CreatorRankBoardSnapshot
+): CreatorRankBoardSnapshot {
+  const normalizedRange: 'last7Day' | 'last30Day' =
+    snapshot.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
+  return {
+    ...snapshot,
+    dateRange: normalizedRange,
+    query: typeof snapshot.query === 'string' ? snapshot.query.trim().slice(0, 100) : '',
+    creators: snapshot.creators.slice(0, 100),
+  };
+}
+
+async function readServerCreatorRankBoardCache(): Promise<ServerCreatorRankBoardCacheFile> {
+  if (creatorRankBoardServerCache) return creatorRankBoardServerCache;
+  try {
+    const raw = await fs.readFile(CREATOR_RANK_BOARD_CACHE_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as ServerCreatorRankBoardCacheFile;
+    if (parsed && typeof parsed === 'object') {
+      const normalized: ServerCreatorRankBoardCacheFile = {
+        ...(parsed.latestDateRange === 'last7Day' || parsed.latestDateRange === 'last30Day'
+          ? { latestDateRange: parsed.latestDateRange }
+          : {}),
+        ...(isValidServerCreatorRankBoardSnapshot(parsed.last7Day)
+          ? { last7Day: { ...parsed.last7Day, dateRange: 'last7Day' } }
+          : {}),
+        ...(isValidServerCreatorRankBoardSnapshot(parsed.last30Day)
+          ? { last30Day: { ...parsed.last30Day, dateRange: 'last30Day' } }
+          : {}),
+      };
+      creatorRankBoardServerCache = normalized;
+      return normalized;
+    }
+  } catch {
+    // No disk cache yet
+  }
+  creatorRankBoardServerCache = {};
+  return creatorRankBoardServerCache;
+}
+
+async function writeServerCreatorRankBoardSnapshot(
+  snapshot: CreatorRankBoardSnapshot,
+  options?: { onlyIfNewer?: boolean }
+): Promise<ServerCreatorRankBoardCacheFile> {
+  try {
+    const current = await readServerCreatorRankBoardCache();
+    const compactSnapshot = compactServerCreatorRankBoardSnapshot(snapshot);
+    const range = compactSnapshot.dateRange;
+    const existing = current[range];
+
+    if (options?.onlyIfNewer && existing) {
+      const incomingMs = Date.parse(compactSnapshot.syncedAt);
+      const existingMs = Date.parse(existing.syncedAt);
+      if (Number.isFinite(existingMs) && (!Number.isFinite(incomingMs) || incomingMs <= existingMs)) {
+        return current;
+      }
+    }
+
+    const next: ServerCreatorRankBoardCacheFile = {
+      ...(current.last7Day ? { last7Day: current.last7Day } : {}),
+      ...(current.last30Day ? { last30Day: current.last30Day } : {}),
+      [range]: compactSnapshot,
+      latestDateRange: options?.onlyIfNewer
+        ? current.latestDateRange ?? range
+        : range,
+    };
+    creatorRankBoardServerCache = next;
+    await fs.mkdir(RANK_BOARD_CACHE_DIR, { recursive: true });
+    await fs.writeFile(CREATOR_RANK_BOARD_CACHE_FILE, JSON.stringify(next), 'utf8');
+    return next;
+  } catch (err) {
+    console.warn('Could not persist Creator Rank Board snapshot to disk cache:', err);
+    return creatorRankBoardServerCache ?? {};
   }
 }
 
@@ -742,6 +846,143 @@ async function startServer() {
       if (result.snapshot) {
         await writeServerRankBoardSnapshot(result.snapshot);
       }
+      res.json(result);
+    } catch (err) {
+      const mapped = mapApiError(err);
+      res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
+    }
+  });
+
+  // Zero-credit restore of persisted Thailand TikTok Shop Creator Rank Board snapshots (7d + 30d)
+  app.get('/api/rank-board/creators/latest', async (req, res) => {
+    try {
+      const cache = await readServerCreatorRankBoardCache();
+      const rawRange = typeof req.query?.dateRange === 'string' ? req.query.dateRange : '';
+      const requestedRange: 'last7Day' | 'last30Day' | null =
+        rawRange === 'last7Day' || rawRange === 'last30Day' ? rawRange : null;
+      const preferredLatest =
+        cache.latestDateRange === 'last30Day'
+          ? cache.last30Day ?? cache.last7Day ?? null
+          : cache.last7Day ?? cache.last30Day ?? null;
+      const snapshot = requestedRange ? cache[requestedRange] ?? null : preferredLatest;
+      res.json({
+        snapshot,
+        snapshots: {
+          last7Day: cache.last7Day ?? null,
+          last30Day: cache.last30Day ?? null,
+        },
+        latestDateRange: cache.latestDateRange ?? snapshot?.dateRange ?? null,
+        availableRanges: {
+          last7Day: Boolean(cache.last7Day),
+          last30Day: Boolean(cache.last30Day),
+        },
+      });
+    } catch {
+      res.json({
+        snapshot: null,
+        snapshots: { last7Day: null, last30Day: null },
+        latestDateRange: null,
+        availableRanges: { last7Day: false, last30Day: false },
+      });
+    }
+  });
+
+  // Zero-credit client -> server cache sync for Creator Rank Board 7d/30d snapshots
+  app.put('/api/rank-board/creators/sync-cache', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const rawList = Array.isArray(body?.snapshots) ? body.snapshots : [];
+      let current = await readServerCreatorRankBoardCache();
+      for (const item of rawList) {
+        if (
+          isValidServerCreatorRankBoardSnapshot(item) &&
+          (!item.query || !item.query.trim())
+        ) {
+          current = await writeServerCreatorRankBoardSnapshot(item, { onlyIfNewer: true });
+        }
+      }
+      res.json({
+        snapshots: {
+          last7Day: current.last7Day ?? null,
+          last30Day: current.last30Day ?? null,
+        },
+        availableRanges: {
+          last7Day: Boolean(current.last7Day),
+          last30Day: Boolean(current.last30Day),
+        },
+      });
+    } catch {
+      res.status(500).json({ error: 'Could not sync Creator Rank Board cache.' });
+    }
+  });
+
+  // Explicit user-triggered Thailand TikTok Shop Creator Rank Board sync or live keyword search (~0.2 cr)
+  app.post('/api/rank-board/creators/sync', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const dateRange: 'last7Day' | 'last30Day' =
+        body?.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
+      const query =
+        typeof body?.query === 'string' ? body.query.trim().slice(0, 100) : '';
+      const rawCateIds = Array.isArray(body?.cateIds) ? body.cateIds : [];
+      const cateIds = rawCateIds
+        .filter((id): id is string => typeof id === 'string')
+        .map((id) => id.trim())
+        .filter((id) => /^\d{3,15}$/.test(id))
+        .slice(0, 10);
+      const forceRefresh =
+        typeof body?.forceRefresh === 'boolean' ? body.forceRefresh : !query;
+      const minBalanceReserve = parseOptionalNumber(body?.minBalanceReserve);
+      const maxSpendRemaining = parseOptionalNumber(body?.maxSpendRemaining);
+
+      const result = await syncThailandCreatorRankBoard({
+        dateRange,
+        query,
+        cateIds,
+        affiliateOnly: true,
+        forceRefresh,
+        guardrails: {
+          minBalanceReserve,
+          maxSpendRemaining,
+          estimatedCost: 0.2,
+        },
+      });
+      // Only overwrite persistent default Top 100 cache when unfiltered
+      if (result.snapshot && !query && cateIds.length === 0) {
+        await writeServerCreatorRankBoardSnapshot(result.snapshot);
+      }
+      res.json(result);
+    } catch (err) {
+      const mapped = mapApiError(err);
+      res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
+    }
+  });
+
+  // Explicit user-triggered Kalodata Creator Detail fetch (~0.2 cr; 30-min server cache)
+  app.post('/api/rank-board/creators/detail', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const creatorId = typeof body?.creatorId === 'string' ? body.creatorId.trim() : '';
+      if (!creatorId || !/^[A-Za-z0-9._-]{1,64}$/.test(creatorId)) {
+        res.status(400).json({ error: 'Valid creatorId is required.' });
+        return;
+      }
+      const dateRange: 'last7Day' | 'last30Day' =
+        body?.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
+      const forceRefresh = body?.forceRefresh === true;
+      const minBalanceReserve = parseOptionalNumber(body?.minBalanceReserve);
+      const maxSpendRemaining = parseOptionalNumber(body?.maxSpendRemaining);
+
+      const result = await fetchKalodataCreatorDetail({
+        creatorId,
+        dateRange,
+        forceRefresh,
+        guardrails: {
+          minBalanceReserve,
+          maxSpendRemaining,
+          estimatedCost: 0.2,
+        },
+      });
       res.json(result);
     } catch (err) {
       const mapped = mapApiError(err);

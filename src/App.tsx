@@ -7,13 +7,21 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CompactFilterBar } from './components/CompactFilterBar';
+import {
+  CREATOR_DETAIL_FETCH_COST,
+  CreatorDetailModal,
+} from './components/CreatorDetailModal';
 import { CreditConfirmDialog, type CreditConfirmRequest } from './components/CreditConfirmDialog';
 import { DiscoveryFilterBar } from './components/DiscoveryFilterBar';
 import { HistoryView } from './components/HistoryView';
 import { KalodataBar } from './components/KalodataBar';
 import { PAGE_SHELL_CLASS } from './components/PageHeaderBar';
 import { ProductCard } from './components/ProductCard';
-import { ProductRankBoardView, RANK_BOARD_SYNC_COST } from './components/ProductRankBoardView';
+import {
+  CREATOR_RANK_BOARD_SYNC_COST,
+  ProductRankBoardView,
+  RANK_BOARD_SYNC_COST,
+} from './components/ProductRankBoardView';
 import { ScoreDetailDialog } from './components/ScoreDetailDialog';
 import { SearchConfigDrawer } from './components/SearchConfigDrawer';
 import { SearchHistoryView } from './components/SearchHistoryView';
@@ -56,14 +64,18 @@ import {
   compactRankBoardSnapshotForStorage,
   compactRecentSearchEntryForStorage,
   exportHistoryBackup,
+  getCreatorDetailCacheKey,
   getIdeaPlansForProduct,
   hydrateProductFromStorage,
   hydrateProductsFromStorage,
+  loadAllCreatorRankBoardSnapshots,
   loadAllRankBoardSnapshots,
   loadAllRankBoardSnapshotsFromIdb,
   loadCachedCategories,
   loadCachedCategoriesFromIdb,
   loadCachedCategoriesRecord,
+  loadCreatorDetailsCache,
+  loadCreatorRankBoardSnapshot,
   loadDeepInsightsCache,
   loadDiscoverRecentSearchId,
   loadIdeaPlansCache,
@@ -92,6 +104,8 @@ import {
   removeRecentSearch,
   resolveDiscoverRecentEntry,
   saveCachedCategories,
+  saveCreatorDetailRecord,
+  saveCreatorRankBoardSnapshot,
   saveDeepInsightForProduct,
   saveDiscoverRecentSearchId,
   saveIdeaPlanForProduct,
@@ -110,6 +124,8 @@ import type {
   AiVisualProductionSheet,
   BilingualText,
   CardDensity,
+  CreatorDetailRecord,
+  CreatorRankBoardSnapshot,
   DeepVideoIdeaBlueprint,
   KalodataCategoryItem,
   KalodataCreditBalance,
@@ -124,6 +140,8 @@ import type {
   ProductObservationSnapshot,
   ProductTikTokSeoPack,
   ProductValidatedMetrics,
+  RankBoardCreatorItem,
+  RankBoardEntityMode,
   RankBoardSnapshot,
   RecentSearchEntry,
   ResultGridCols,
@@ -481,6 +499,47 @@ export default function App() {
   );
   const [isSyncingRankBoard, setIsSyncingRankBoard] = useState(false);
   const [rankBoardError, setRankBoardError] = useState<string | null>(null);
+
+  // Thailand TikTok Shop Creator Rank Board & Live Creator Search state (7d + 30d at 0 cr after sync)
+  const [rankBoardEntityMode, setRankBoardEntityMode] =
+    useState<RankBoardEntityMode>('products');
+  const [creatorRankSnapshots, setCreatorRankSnapshots] = useState<{
+    last7Day: CreatorRankBoardSnapshot | null;
+    last30Day: CreatorRankBoardSnapshot | null;
+  }>(() => loadAllCreatorRankBoardSnapshots());
+  const creatorRankSnapshotsRef = useRef(creatorRankSnapshots);
+  creatorRankSnapshotsRef.current = creatorRankSnapshots;
+  const [creatorLiveSearchSnapshot, setCreatorLiveSearchSnapshot] =
+    useState<CreatorRankBoardSnapshot | null>(null);
+  const [creatorRankRemoteRanges, setCreatorRankRemoteRanges] = useState<{
+    last7Day: boolean;
+    last30Day: boolean;
+  }>({ last7Day: false, last30Day: false });
+  const creatorRankSnapshot = creatorRankSnapshots[rankBoardDateRange] ?? null;
+  const creatorRankCachedRanges = useMemo(
+    () => ({
+      last7Day: Boolean(creatorRankSnapshots.last7Day) || creatorRankRemoteRanges.last7Day,
+      last30Day: Boolean(creatorRankSnapshots.last30Day) || creatorRankRemoteRanges.last30Day,
+    }),
+    [creatorRankSnapshots, creatorRankRemoteRanges]
+  );
+  const [isSyncingCreatorRank, setIsSyncingCreatorRank] = useState(false);
+  const [creatorRankError, setCreatorRankError] = useState<string | null>(null);
+  const [selectedCreator, setSelectedCreator] = useState<RankBoardCreatorItem | null>(null);
+  const [creatorDetailsCache, setCreatorDetailsCache] = useState<
+    Record<string, CreatorDetailRecord>
+  >(() => loadCreatorDetailsCache());
+  const [isLoadingCreatorDetail, setIsLoadingCreatorDetail] = useState(false);
+  const [creatorDetailError, setCreatorDetailError] = useState<string | null>(null);
+
+  useBackHistoryLayer(
+    Boolean(selectedCreator),
+    () => {
+      setSelectedCreator(null);
+      setCreatorDetailError(null);
+    },
+    'creator_detail_modal'
+  );
 
   // Resilient 3-layer restore on startup (0 cr): restores BOTH 7d & 30d snapshots across
   // localStorage, IndexedDB, and the server's persisted Rank Board disk cache without overwriting either.
@@ -843,11 +902,118 @@ export default function App() {
     };
   }, []);
 
+  // Zero-credit startup hydration for Creator Rank Board 7d & 30d snapshots
+  useEffect(() => {
+    let cancelled = false;
+    const parseSynced = (snap: CreatorRankBoardSnapshot | null | undefined): number => {
+      if (!snap?.syncedAt) return 0;
+      const ms = Date.parse(snap.syncedAt);
+      return Number.isFinite(ms) ? ms : 0;
+    };
+
+    void (async () => {
+      try {
+        const res = await fetch('/api/rank-board/creators/latest');
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          snapshots?: {
+            last7Day?: CreatorRankBoardSnapshot | null;
+            last30Day?: CreatorRankBoardSnapshot | null;
+          };
+          availableRanges?: { last7Day?: boolean; last30Day?: boolean };
+        };
+        if (cancelled) return;
+        if (data?.availableRanges) {
+          setCreatorRankRemoteRanges((prev) => ({
+            last7Day: prev.last7Day || Boolean(data.availableRanges?.last7Day),
+            last30Day: prev.last30Day || Boolean(data.availableRanges?.last30Day),
+          }));
+        }
+
+        const server7d = data?.snapshots?.last7Day ?? null;
+        const server30d = data?.snapshots?.last30Day ?? null;
+        const localNow = creatorRankSnapshotsRef.current;
+        const unsyncedToServer: CreatorRankBoardSnapshot[] = [];
+
+        setCreatorRankSnapshots((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const candidate of [server7d, server30d]) {
+            if (!candidate || !Array.isArray(candidate.creators)) continue;
+            const range: SearchDateRange =
+              candidate.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
+            const existing = next[range];
+            if (!existing || parseSynced(candidate) > parseSynced(existing)) {
+              next[range] = { ...candidate, dateRange: range };
+              saveCreatorRankBoardSnapshot({ ...candidate, dateRange: range });
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+
+        for (const range of ['last7Day', 'last30Day'] as const) {
+          const localSnap = localNow[range];
+          const remoteSnap = range === 'last7Day' ? server7d : server30d;
+          if (localSnap && (!remoteSnap || parseSynced(localSnap) > parseSynced(remoteSnap))) {
+            unsyncedToServer.push(localSnap);
+          }
+        }
+        if (unsyncedToServer.length > 0) {
+          void fetch('/api/rank-board/creators/sync-cache', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ snapshots: unsyncedToServer }),
+          }).catch(() => {});
+        }
+      } catch {
+        // offline or server unavailable; localStorage cache still active
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   function handleChangeRankBoardDateRange(nextRange: SearchDateRange) {
     userSwitchedRankBoardRangeRef.current = true;
     rankBoardDateRangeRef.current = nextRange;
     setRankBoardDateRange(nextRange);
     setRankBoardError(null);
+    setCreatorRankError(null);
+
+    if (!creatorRankSnapshotsRef.current[nextRange]) {
+      const localCreatorMatch = loadCreatorRankBoardSnapshot(nextRange);
+      if (localCreatorMatch && localCreatorMatch.dateRange === nextRange) {
+        setCreatorRankSnapshots((prev) => ({ ...prev, [nextRange]: localCreatorMatch }));
+      } else {
+        void (async () => {
+          try {
+            const res = await fetch(
+              `/api/rank-board/creators/latest?dateRange=${encodeURIComponent(nextRange)}`
+            );
+            if (!res.ok) return;
+            const data = (await res.json()) as {
+              snapshot?: CreatorRankBoardSnapshot | null;
+              availableRanges?: { last7Day?: boolean; last30Day?: boolean };
+            };
+            if (data?.availableRanges) {
+              setCreatorRankRemoteRanges((prev) => ({
+                last7Day: prev.last7Day || Boolean(data.availableRanges?.last7Day),
+                last30Day: prev.last30Day || Boolean(data.availableRanges?.last30Day),
+              }));
+            }
+            if (data?.snapshot && data.snapshot.dateRange === nextRange) {
+              setCreatorRankSnapshots((prev) => ({ ...prev, [nextRange]: data.snapshot! }));
+              saveCreatorRankBoardSnapshot(data.snapshot);
+            }
+          } catch {
+            // ignore offline fallback
+          }
+        })();
+      }
+    }
 
     if (rankBoardSnapshotsRef.current[nextRange]) {
       return;
@@ -1025,6 +1191,38 @@ export default function App() {
       return t.kalodata.limitExceededReserve(
         avail,
         RANK_BOARD_SYNC_COST,
+        kalodataLimits.minBalanceReserve
+      );
+    }
+    return null;
+  }, [kalodataStatus, kalodataLimits, t]);
+
+  const creatorRankLimitWarning = useMemo(() => {
+    if (!kalodataStatus.connected) return null;
+    const avail = kalodataStatus.balance?.available;
+    if (avail !== null && avail !== undefined && avail + 0.0001 < CREATOR_RANK_BOARD_SYNC_COST) {
+      return t.kalodata.insufficientBalanceWarning(avail, CREATOR_RANK_BOARD_SYNC_COST);
+    }
+    if (
+      kalodataLimits.maxSpendCredits !== null &&
+      kalodataLimits.trackedSpentCredits + CREATOR_RANK_BOARD_SYNC_COST >
+        kalodataLimits.maxSpendCredits + 0.0001
+    ) {
+      return t.kalodata.limitExceededMaxSpend(
+        kalodataLimits.trackedSpentCredits,
+        CREATOR_RANK_BOARD_SYNC_COST,
+        kalodataLimits.maxSpendCredits
+      );
+    }
+    if (
+      kalodataLimits.minBalanceReserve !== null &&
+      avail !== null &&
+      avail !== undefined &&
+      avail - CREATOR_RANK_BOARD_SYNC_COST < kalodataLimits.minBalanceReserve - 0.0001
+    ) {
+      return t.kalodata.limitExceededReserve(
+        avail,
+        CREATOR_RANK_BOARD_SYNC_COST,
         kalodataLimits.minBalanceReserve
       );
     }
@@ -1849,6 +2047,120 @@ export default function App() {
     }
   }
 
+  // Manual Affiliate Creator Rank Sync or Live Affiliate Creator Search (~0.2 cr via Kalodata /tiktok/creator/rank)
+  async function handleSyncCreatorRankBoard(options?: {
+    dateRange?: SearchDateRange;
+    query?: string;
+  }): Promise<void> {
+    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      setCreatorRankError(t.kalodata.offlineNotice);
+      showToast(t.kalodata.offlineNotice, 'error');
+      return;
+    }
+
+    const effectiveRange: SearchDateRange =
+      options?.dateRange ?? rankBoardDateRange ?? 'last7Day';
+    const cleanQuery = (options?.query ?? '').trim().slice(0, 100);
+
+    if (!kalodataStatus.connected) {
+      setIsKalodataPanelOpen(true);
+      setCreatorRankError(t.kalodata.connectRequiredError);
+      showToast(t.kalodata.connectRequiredError, 'error');
+      return;
+    }
+
+    if (creatorRankLimitWarning) {
+      setCreatorRankError(creatorRankLimitWarning);
+      showToast(creatorRankLimitWarning, 'error');
+      return;
+    }
+
+    setIsSyncingCreatorRank(true);
+    setCreatorRankError(null);
+    try {
+      const response = await fetch('/api/rank-board/creators/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dateRange: effectiveRange,
+          query: cleanQuery,
+          affiliateOnly: true,
+          forceRefresh: !cleanQuery,
+          minBalanceReserve: kalodataLimits.minBalanceReserve,
+          maxSpendRemaining,
+        }),
+      });
+      const data = await parseApiJson<{
+        snapshot?: CreatorRankBoardSnapshot;
+        creditsUsed?: number | null;
+        balance?: KalodataCreditBalance | null;
+        fromCache?: boolean;
+        code?: string;
+        error?: string;
+      }>(response, uiLanguage);
+
+      if (!response.ok || !data.snapshot) {
+        if (data.code === 'KALODATA_NOT_CONNECTED') {
+          setKalodataStatus((prev) => ({ ...prev, connected: false, balance: null }));
+          setIsKalodataPanelOpen(true);
+          throw new Error(t.kalodata.connectRequiredError);
+        }
+        throw new Error(data.error || 'Could not load Thailand TikTok Shop Affiliate Creator Rankings.');
+      }
+
+      const syncedRange: SearchDateRange =
+        data.snapshot.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
+      const normalizedSnapshot: CreatorRankBoardSnapshot = {
+        ...data.snapshot,
+        dateRange: syncedRange,
+        affiliateOnly: true,
+      };
+
+      rankBoardDateRangeRef.current = syncedRange;
+      setRankBoardDateRange(syncedRange);
+
+      if (cleanQuery) {
+        setCreatorLiveSearchSnapshot(normalizedSnapshot);
+      } else {
+        setCreatorLiveSearchSnapshot(null);
+        setCreatorRankSnapshots((prev) => ({
+          ...prev,
+          [syncedRange]: normalizedSnapshot,
+        }));
+        setCreatorRankRemoteRanges((prev) => ({ ...prev, [syncedRange]: true }));
+        saveCreatorRankBoardSnapshot(normalizedSnapshot);
+      }
+
+      if (data.balance) {
+        setKalodataStatus((prev) => ({ ...prev, balance: data.balance ?? prev.balance }));
+      }
+      const spent =
+        typeof data.creditsUsed === 'number'
+          ? data.creditsUsed
+          : data.fromCache
+            ? 0
+            : CREATOR_RANK_BOARD_SYNC_COST;
+      if (spent > 0) {
+        recordSpentCredits(spent);
+      }
+
+      const count = normalizedSnapshot.creators.length;
+      showToast(
+        cleanQuery
+          ? `Found ${count} Thailand affiliate creators for "${cleanQuery}" (ranked by revenue).`
+          : `Synced ${count} Top Thailand Affiliate Creators by revenue (${syncedRange === 'last30Day' ? '30d' : '7d'}).`,
+        'neutral'
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Could not load Thailand TikTok Shop Creator Rankings.';
+      setCreatorRankError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsSyncingCreatorRank(false);
+    }
+  }
+
   // Kalodata API Search (reuses 10-min server cache unless forceRefresh=true; supports pageSize & dateRange)
   async function runProductSearch(options?: {
     pageNumber?: number;
@@ -2149,6 +2461,133 @@ export default function App() {
       estimatedCost: RANK_BOARD_SYNC_COST,
       detail: `${effectiveRange === 'last30Day' ? '30d' : '7d'} · Top 100`,
       onConfirm: () => handleSyncRankBoard(effectiveRange),
+    });
+  }
+
+  function requestSyncCreatorRankBoard(targetDateRange?: SearchDateRange) {
+    const effectiveRange: SearchDateRange =
+      targetDateRange ?? rankBoardDateRange ?? 'last7Day';
+    setCreditConfirmRequest({
+      title: 'Sync Affiliate Creator Rankings',
+      actionLabel: 'Sync',
+      estimatedCost: CREATOR_RANK_BOARD_SYNC_COST,
+      detail: `${effectiveRange === 'last30Day' ? '30d' : '7d'} · Top 100 Affiliate Creators (by Revenue)`,
+      onConfirm: () => handleSyncCreatorRankBoard({ dateRange: effectiveRange }),
+    });
+  }
+
+  function requestSearchLiveCreators(keyword: string, targetDateRange?: SearchDateRange) {
+    const clean = keyword.trim().slice(0, 100);
+    if (!clean) return;
+    const effectiveRange: SearchDateRange =
+      targetDateRange ?? rankBoardDateRange ?? 'last7Day';
+    setCreditConfirmRequest({
+      title: 'Search Live Affiliate Creators',
+      actionLabel: 'Search',
+      estimatedCost: CREATOR_RANK_BOARD_SYNC_COST,
+      detail: `"${clean}" · Affiliate Only · ${effectiveRange === 'last30Day' ? '30d' : '7d'}`,
+      onConfirm: () =>
+        handleSyncCreatorRankBoard({
+          dateRange: effectiveRange,
+          query: clean,
+        }),
+    });
+  }
+
+  async function handleLoadCreatorDetail(
+    creator: RankBoardCreatorItem,
+    forceRefresh = false
+  ): Promise<void> {
+    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      setCreatorDetailError(t.kalodata.offlineNotice);
+      showToast(t.kalodata.offlineNotice, 'error');
+      return;
+    }
+    if (!kalodataStatus.connected) {
+      setIsKalodataPanelOpen(true);
+      setCreatorDetailError(t.kalodata.connectRequiredError);
+      showToast(t.kalodata.connectRequiredError, 'error');
+      return;
+    }
+    if (creatorRankLimitWarning) {
+      setCreatorDetailError(creatorRankLimitWarning);
+      showToast(creatorRankLimitWarning, 'error');
+      return;
+    }
+
+    const effectiveRange: SearchDateRange = rankBoardDateRange ?? 'last7Day';
+    setIsLoadingCreatorDetail(true);
+    setCreatorDetailError(null);
+    try {
+      const response = await fetch('/api/rank-board/creators/detail', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          creatorId: creator.id,
+          dateRange: effectiveRange,
+          forceRefresh,
+          minBalanceReserve: kalodataLimits.minBalanceReserve,
+          maxSpendRemaining,
+        }),
+      });
+      const data = await parseApiJson<{
+        detail?: CreatorDetailRecord;
+        creditsUsed?: number | null;
+        balance?: KalodataCreditBalance | null;
+        fromCache?: boolean;
+        code?: string;
+        error?: string;
+      }>(response, uiLanguage);
+
+      if (!response.ok || !data.detail) {
+        if (data.code === 'KALODATA_NOT_CONNECTED') {
+          setKalodataStatus((prev) => ({ ...prev, connected: false, balance: null }));
+          setIsKalodataPanelOpen(true);
+          throw new Error(t.kalodata.connectRequiredError);
+        }
+        throw new Error(data.error || 'Could not load Creator Details.');
+      }
+
+      const updatedCache = saveCreatorDetailRecord(data.detail);
+      setCreatorDetailsCache(updatedCache);
+
+      if (data.balance) {
+        setKalodataStatus((prev) => ({ ...prev, balance: data.balance ?? prev.balance }));
+      }
+      const spent =
+        typeof data.creditsUsed === 'number'
+          ? data.creditsUsed
+          : data.fromCache
+            ? 0
+            : CREATOR_DETAIL_FETCH_COST;
+      if (spent > 0) {
+        recordSpentCredits(spent);
+      }
+
+      showToast(
+        `Loaded deep creator details for ${creator.nickname} (${effectiveRange === 'last30Day' ? '30d' : '7d'}).`,
+        'neutral'
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not load Creator Details.';
+      setCreatorDetailError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsLoadingCreatorDetail(false);
+    }
+  }
+
+  function requestLoadCreatorDetail(
+    creator: RankBoardCreatorItem,
+    forceRefresh = false
+  ) {
+    const effectiveRange: SearchDateRange = rankBoardDateRange ?? 'last7Day';
+    setCreditConfirmRequest({
+      title: forceRefresh ? 'Refresh Creator Details' : 'Load Creator Details',
+      actionLabel: forceRefresh ? 'Refresh' : 'Load Details',
+      estimatedCost: CREATOR_DETAIL_FETCH_COST,
+      detail: `@${creator.handle} · ${effectiveRange === 'last30Day' ? '30d' : '7d'}`,
+      onConfirm: () => handleLoadCreatorDetail(creator, forceRefresh),
     });
   }
 
@@ -3559,7 +3998,11 @@ export default function App() {
       setPtrPullDistance(0);
       if (committedPull >= 64) {
         if (activeTab === 'rank_board') {
-          requestSyncRankBoard(rankBoardDateRange);
+          if (rankBoardEntityMode === 'creators') {
+            requestSyncCreatorRankBoard(rankBoardDateRange);
+          } else {
+            requestSyncRankBoard(rankBoardDateRange);
+          }
         } else {
           requestRefreshLiveDiscover();
         }
@@ -3580,12 +4023,15 @@ export default function App() {
   }, [
     viewportTier,
     activeTab,
+    rankBoardEntityMode,
+    rankBoardDateRange,
     isSearchDrawerOpen,
     isKalodataPanelOpen,
     scoreDialogProduct,
     creditConfirmRequest,
     isSearching,
     isSyncingRankBoard,
+    isSyncingCreatorRank,
   ]);
 
   useEffect(() => {
@@ -4104,11 +4550,29 @@ export default function App() {
                 cachedRanges={rankBoardCachedRanges}
                 isSyncing={isSyncingRankBoard}
                 syncError={rankBoardError}
-                limitWarning={rankBoardLimitWarning}
+                limitWarning={
+                  rankBoardEntityMode === 'creators'
+                    ? creatorRankLimitWarning
+                    : rankBoardLimitWarning
+                }
                 kalodataStatus={kalodataStatus}
                 savedProductIds={savedProductIds}
                 language={uiLanguage}
                 nowMs={evaluationNowMs}
+                boardMode={rankBoardEntityMode}
+                onChangeBoardMode={setRankBoardEntityMode}
+                creatorSnapshot={creatorRankSnapshot}
+                creatorLiveSearchSnapshot={creatorLiveSearchSnapshot}
+                creatorCachedRanges={creatorRankCachedRanges}
+                isSyncingCreators={isSyncingCreatorRank}
+                creatorSyncError={creatorRankError}
+                onSyncCreators={requestSyncCreatorRankBoard}
+                onSearchLiveCreators={requestSearchLiveCreators}
+                onClearCreatorLiveSearch={() => setCreatorLiveSearchSnapshot(null)}
+                onSelectCreator={(creator) => {
+                  setCreatorDetailError(null);
+                  setSelectedCreator(creator);
+                }}
                 headerAnchorRef={rankBoardHeaderAnchorRef}
                 showCompactBar={
                   activeTab === 'rank_board' && showCompactBar && !isKalodataPanelOpen
@@ -4281,6 +4745,30 @@ export default function App() {
         nowMs={evaluationNowMs}
         t={t}
         onClose={() => setScoreDialogProduct(null)}
+      />
+
+      {/* Creator Detail Modal (0 cr overview + credit-confirmed Kalodata deep profile) */}
+      <CreatorDetailModal
+        creator={selectedCreator}
+        detail={
+          selectedCreator
+            ? creatorDetailsCache[
+                getCreatorDetailCacheKey(selectedCreator.id, rankBoardDateRange)
+              ] ?? null
+            : null
+        }
+        dateRange={rankBoardDateRange}
+        isLoading={isLoadingCreatorDetail}
+        error={creatorDetailError}
+        kalodataStatus={kalodataStatus}
+        onClose={() => {
+          setSelectedCreator(null);
+          setCreatorDetailError(null);
+        }}
+        onLoadDetail={(creator, forceRefresh) =>
+          requestLoadCreatorDetail(creator, forceRefresh)
+        }
+        onOpenConnectPanel={() => setIsKalodataPanelOpen(true)}
       />
 
       {/* Ephemeral Gallery Zoom HUD (shown briefly only while pinching / zooming grid) */}

@@ -2,8 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { CreatorDetailModal } from '../src/components/CreatorDetailModal.tsx';
 import { ProductRankBoardView } from '../src/components/ProductRankBoardView.tsx';
 import { TRANSLATIONS } from '../src/i18n.ts';
+import { parseRawCreatorDetail, parseRawCreatorRow } from '../server/kalodata.ts';
+import {
+  buildCreatorRankBoardSnapshot,
+  buildCreatorRankBoardSummary,
+  filterAndSortCreatorRankRows,
+  isAffiliateCreator,
+} from '../src/lib/creatorRankAnalytics.ts';
 import {
   buildRankBoardCategoryMarket,
   buildRankBoardMarketSummary,
@@ -506,6 +514,408 @@ test('saveRankBoardSnapshot and loadRankBoardSnapshot persist across sessions, s
     }
   }
 });
+
+test('parseRawCreatorRow parses Kalodata creator fields and blocks unsafe URLs', () => {
+  const parsed = parseRawCreatorRow(
+    {
+      creator_id: '7310098877665544332',
+      handle: '@thai_glow_kol',
+      nickname: 'Nong May Beauty',
+      avatar_url: 'javascript:alert(1)',
+      creator_url: 'data:text/html,<script>alert(1)</script>',
+      follower_count: 245000,
+      revenue: 1450000,
+      sales_volumn: 4200,
+      video_revenue: 1100000,
+      live_revenue: 250000,
+      shopping_mall_revenue: 100000,
+      video_number: 28,
+      live_number: 4,
+      product_number: 15,
+      pri_category_name: 'Beauty & Personal Care',
+      creator_type: 'affiliate',
+    },
+    1
+  );
+
+  assert.ok(parsed);
+  assert.equal(parsed.id, '7310098877665544332');
+  assert.equal(parsed.handle, 'thai_glow_kol');
+  assert.equal(parsed.nickname, 'Nong May Beauty');
+  assert.equal(parsed.avatarUrl, undefined, 'javascript: avatar URL must be stripped');
+  assert.equal(
+    parsed.profileUrl,
+    'https://www.tiktok.com/@thai_glow_kol',
+    'unsafe profileUrl must fall back to safe TikTok handle URL'
+  );
+  assert.equal(parsed.followerCount, 245000);
+  assert.equal(parsed.revenueThb, 1450000);
+  assert.equal(parsed.salesVolume, 4200);
+  assert.equal(parsed.dominantChannel, 'video');
+  assert.equal(parsed.creatorType, 'Affiliate');
+  assert.equal(parsed.primaryCategory, 'Beauty & Personal Care');
+});
+
+test('buildCreatorRankBoardSummary and filterAndSortCreatorRankRows filter by channel, follower tier, search, and sort', () => {
+  const c1 = parseRawCreatorRow(
+    {
+      creator_id: 'c1',
+      handle: 'beauty_star',
+      nickname: 'Beam Skincare',
+      follower_count: 450000,
+      revenue: 900000,
+      sales_volumn: 3000,
+      video_revenue: 720000,
+      live_revenue: 180000,
+      pri_category_name: 'Beauty',
+    },
+    1
+  )!;
+  const c2 = parseRawCreatorRow(
+    {
+      creator_id: 'c2',
+      handle: 'live_queen_th',
+      nickname: 'Pim Live Shop',
+      follower_count: 1500000,
+      revenue: 1600000,
+      sales_volumn: 5000,
+      video_revenue: 100000,
+      live_revenue: 1500000,
+      pri_category_name: 'Home Supplies',
+    },
+    2
+  )!;
+
+  const summary = buildCreatorRankBoardSummary([c1, c2]);
+  assert.equal(summary.totalRevenueThb, 2500000);
+  assert.equal(summary.totalSalesVolume, 8000);
+  assert.equal(summary.videoLedCount, 1);
+  assert.equal(summary.liveLedCount, 1);
+  assert.equal(summary.avgFollowers, 975000);
+
+  const liveOnly = filterAndSortCreatorRankRows([c1, c2], {
+    searchQuery: '',
+    channelFilter: 'live',
+    followerTier: 'all',
+    sortBy: 'rank',
+  });
+  assert.equal(liveOnly.length, 1);
+  assert.equal(liveOnly[0].id, 'c2');
+
+  const macroOnly = filterAndSortCreatorRankRows([c1, c2], {
+    searchQuery: '',
+    channelFilter: 'all',
+    followerTier: 'over_1m',
+    sortBy: 'rank',
+  });
+  assert.equal(macroOnly.length, 1);
+  assert.equal(macroOnly[0].id, 'c2');
+
+  const handleSearch = filterAndSortCreatorRankRows([c1, c2], {
+    searchQuery: '@beauty_star',
+    channelFilter: 'all',
+    followerTier: 'all',
+    sortBy: 'rank',
+  });
+  assert.equal(handleSearch.length, 1);
+  assert.equal(handleSearch[0].id, 'c1');
+
+  const sortedByRevenue = filterAndSortCreatorRankRows([c1, c2], {
+    searchQuery: '',
+    channelFilter: 'all',
+    followerTier: 'all',
+    sortBy: 'revenue',
+  });
+  assert.equal(sortedByRevenue[0].id, 'c2');
+});
+
+test('ProductRankBoardView renders Creators mode switcher, search bar, and populated creator rows cleanly', () => {
+  const creator = parseRawCreatorRow(
+    {
+      creator_id: 'c_render_1',
+      handle: 'bkk_creator_top',
+      nickname: 'Bangkok Creator Top',
+      follower_count: 320000,
+      revenue: 1250000,
+      sales_volumn: 3800,
+      video_revenue: 950000,
+      live_revenue: 300000,
+      pri_category_name: 'Beauty & Personal Care',
+    },
+    1
+  )!;
+  const creatorSnap = buildCreatorRankBoardSnapshot({
+    creators: [creator],
+    dateRange: 'last7Day',
+    query: '',
+    syncedAt: '2026-11-30T10:00:00.000Z',
+    creditsUsed: 0.2,
+  });
+
+  const html = renderToStaticMarkup(
+    React.createElement(ProductRankBoardView, {
+      snapshot: null,
+      dateRange: 'last7Day',
+      isSyncing: false,
+      syncError: null,
+      limitWarning: null,
+      kalodataStatus: { connected: true, keySource: 'ui', maskedKey: 'kd_***', balance: null },
+      savedProductIds: new Set<string>(),
+      language: 'en',
+      nowMs: Date.UTC(2026, 10, 30, 10, 0, 0),
+      boardMode: 'creators',
+      creatorSnapshot: creatorSnap,
+      t: TRANSLATIONS.en,
+      onChangeDateRange: () => {},
+      onSync: () => {},
+      onOpenConnectPanel: () => {},
+      onSelectProduct: () => {},
+      onToggleSaveProduct: () => {},
+    })
+  );
+
+  assert.ok(html.includes('Products'));
+  assert.ok(html.includes('Creators'));
+  assert.ok(html.includes('Bangkok Creator Top'));
+  assert.ok(html.includes('@bkk_creator_top'));
+  assert.ok(html.includes('Search Live'));
+  assert.ok(html.includes('https://www.tiktok.com/@bkk_creator_top'));
+});
+
+test('parseRawCreatorDetail sanitizes URLs and parses bio, trend, contacts, top products, and top videos', () => {
+  const detail = parseRawCreatorDetail(
+    {
+      handle: '@thai_beauty_pro',
+      nickname: 'Ploy Beauty Lab',
+      avatar_url: 'javascript:alert(1)',
+      bio: 'Thai skincare reviews & daily demos',
+      shop_name: 'Ploy Official TH',
+      follower_count: 512000,
+      follower_growth: 18500,
+      revenue: 2450000,
+      sales_volumn: 7200,
+      video_revenue: 1950000,
+      live_revenue: 400000,
+      shopping_mall_revenue: 100000,
+      avg_unit_price: 340,
+      gpm: 185,
+      engagement_rate: 0.068,
+      avg_views: 92000,
+      avg_live_views: 14500,
+      revenue_trend: [210000, 320000, 410000, 390000, 520000],
+      contact: {
+        line: '@ploybeauty',
+        email: 'work@ploybeauty.th',
+      },
+      top_products: [
+        {
+          product_id: '172999111',
+          product_title: 'Vitamin C Glow Serum',
+          image_url: 'https://cdn.example.com/serum.jpg',
+          product_url: 'javascript:alert(2)',
+          price: 299,
+          revenue: 820000,
+          sales_volume: 2740,
+        },
+      ],
+      top_videos: [
+        {
+          video_id: '741000222',
+          title: '3-second skin texture test',
+          cover_url: 'https://cdn.example.com/vid.jpg',
+          video_url: 'https://www.tiktok.com/@thai_beauty_pro/video/741000222',
+          views: 450000,
+          revenue: 640000,
+          sales_volume: 2100,
+        },
+      ],
+    },
+    '7310098877665544332',
+    'last7Day',
+    '2026-11-30T10:25:00.000Z'
+  );
+
+  assert.equal(detail.avatarUrl, undefined);
+  assert.equal(detail.profileUrl, 'https://www.tiktok.com/@thai_beauty_pro');
+  assert.equal(detail.bio, 'Thai skincare reviews & daily demos');
+  assert.equal(detail.linkedShopName, 'Ploy Official TH');
+  assert.equal(detail.engagementRate, 6.8);
+  assert.equal(detail.gpmThb, 185);
+  assert.equal(detail.contacts?.line, '@ploybeauty');
+  assert.equal(detail.contacts?.email, 'work@ploybeauty.th');
+  assert.equal(detail.revenueTrend?.length, 5);
+  assert.equal(detail.topProducts?.[0]?.productUrl, undefined, 'unsafe product URL must be stripped');
+  assert.equal(detail.topVideos?.[0]?.videoUrl, 'https://www.tiktok.com/@thai_beauty_pro/video/741000222');
+
+  const creator = parseRawCreatorRow(
+    {
+      creator_id: '7310098877665544332',
+      handle: 'thai_beauty_pro',
+      nickname: 'Ploy Beauty Lab',
+      follower_count: 512000,
+      revenue: 2450000,
+      sales_volumn: 7200,
+      video_revenue: 1950000,
+      live_revenue: 400000,
+    },
+    1
+  )!;
+
+  const modalHtml = renderToStaticMarkup(
+    React.createElement(CreatorDetailModal, {
+      creator,
+      detail,
+      dateRange: 'last7Day',
+      isLoading: false,
+      error: null,
+      kalodataStatus: { connected: true, keySource: 'ui', maskedKey: 'kd_***', balance: null },
+      onClose: () => {},
+      onLoadDetail: () => {},
+      onOpenConnectPanel: () => {},
+    })
+  );
+
+  assert.ok(modalHtml.includes('Ploy Beauty Lab'));
+  assert.ok(modalHtml.includes('Thai skincare reviews &amp; daily demos'));
+  assert.ok(modalHtml.includes('@ploybeauty'));
+  assert.ok(modalHtml.includes('Vitamin C Glow Serum'));
+  assert.ok(modalHtml.includes('3-second skin texture test'));
+});
+
+test('Affiliate creator parsing and filtering excludes Shop/Brand accounts and ranks strictly by revenue DESC', () => {
+  const affLow = parseRawCreatorRow(
+    {
+      creator_id: 'aff_low',
+      handle: 'aff_starter',
+      nickname: 'Affiliate Starter',
+      creator_type: 'INDEPENDENT',
+      revenue: 420000,
+      sales_volumn: 1200,
+      follower_count: 50000,
+    },
+    1
+  )!;
+  const shopHigh = parseRawCreatorRow(
+    {
+      creator_id: 'shop_high',
+      handle: 'official_store_th',
+      nickname: 'Official Store TH',
+      creator_type: 'BELONGED_TO_SELLER',
+      revenue: 9800000,
+      sales_volumn: 25000,
+      follower_count: 800000,
+    },
+    2
+  )!;
+  const brandMid = parseRawCreatorRow(
+    {
+      creator_id: 'brand_mid',
+      handle: 'brand_official',
+      nickname: 'Brand Flagship',
+      creator_type: 'Brand',
+      is_affiliate: 0,
+      revenue: 5100000,
+      sales_volumn: 14000,
+      follower_count: 600000,
+    },
+    3
+  )!;
+  const affTop = parseRawCreatorRow(
+    {
+      creator_id: 'aff_top',
+      handle: 'aff_champion',
+      nickname: 'Affiliate Champion',
+      creator_type: 'INDEPENDENT',
+      revenue: 3650000,
+      sales_volumn: 9400,
+      follower_count: 240000,
+    },
+    4
+  )!;
+
+  assert.equal(affLow.creatorType, 'Affiliate');
+  assert.equal(affLow.isAffiliate, true);
+  assert.equal(isAffiliateCreator(affLow), true);
+
+  assert.equal(shopHigh.creatorType, 'Shop');
+  assert.equal(shopHigh.isAffiliate, false);
+  assert.equal(isAffiliateCreator(shopHigh), false);
+
+  assert.equal(brandMid.creatorType, 'Brand');
+  assert.equal(brandMid.isAffiliate, false);
+  assert.equal(isAffiliateCreator(brandMid), false);
+
+  const affiliateRanked = filterAndSortCreatorRankRows(
+    [affLow, shopHigh, brandMid, affTop],
+    {
+      searchQuery: '',
+      affiliateOnly: true,
+      channelFilter: 'all',
+      followerTier: 'all',
+      sortBy: 'revenue',
+    }
+  );
+
+  assert.equal(affiliateRanked.length, 2);
+  assert.equal(affiliateRanked[0].id, 'aff_top');
+  assert.equal(affiliateRanked[1].id, 'aff_low');
+
+  const affiliateSnapshot = buildCreatorRankBoardSnapshot({
+    creators: [affLow, shopHigh, brandMid, affTop],
+    dateRange: 'last7Day',
+    affiliateOnly: true,
+    syncedAt: '2026-11-30T10:30:00.000Z',
+  });
+
+  assert.equal(affiliateSnapshot.affiliateOnly, true);
+  assert.equal(affiliateSnapshot.creators.length, 2);
+  assert.equal(affiliateSnapshot.creators[0].id, 'aff_top');
+  assert.equal(affiliateSnapshot.creators[0].rank, 1);
+  assert.equal(affiliateSnapshot.creators[1].id, 'aff_low');
+  assert.equal(affiliateSnapshot.creators[1].rank, 2);
+
+  // Verify default Affiliate Only UI renders Affiliate Champion before Affiliate Starter and omits Shop account
+  const mixedSnapshot = buildCreatorRankBoardSnapshot({
+    creators: [affLow, shopHigh, affTop],
+    dateRange: 'last7Day',
+    affiliateOnly: false,
+    syncedAt: '2026-11-30T10:30:00.000Z',
+  });
+  const html = renderToStaticMarkup(
+    React.createElement(ProductRankBoardView, {
+      snapshot: null,
+      dateRange: 'last7Day',
+      isSyncing: false,
+      syncError: null,
+      limitWarning: null,
+      kalodataStatus: { connected: true, keySource: 'ui', maskedKey: 'kd_***', balance: null },
+      savedProductIds: new Set<string>(),
+      language: 'en',
+      nowMs: Date.UTC(2026, 10, 30, 10, 30, 0),
+      boardMode: 'creators',
+      creatorSnapshot: mixedSnapshot,
+      t: TRANSLATIONS.en,
+      onChangeDateRange: () => {},
+      onSync: () => {},
+      onOpenConnectPanel: () => {},
+      onSelectProduct: () => {},
+      onToggleSaveProduct: () => {},
+    })
+  );
+
+  assert.ok(!html.includes('All Creators'), 'All Creators option must be removed');
+  assert.ok(html.includes('Affiliate Creator'));
+  assert.ok(html.includes('Affiliate Champion'));
+  assert.ok(html.includes('Affiliate Starter'));
+  assert.ok(!html.includes('Official Store TH'), 'Shop account must be hidden in Affiliate Only mode');
+  assert.ok(
+    html.indexOf('Affiliate Champion') < html.indexOf('Affiliate Starter'),
+    'Higher revenue affiliate creator must appear before lower revenue affiliate creator'
+  );
+});
+
+
+
 
 
 

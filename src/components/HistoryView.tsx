@@ -133,12 +133,12 @@ export function HistoryView({
     >
       <PageHeaderBar
         headerActions={
-          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
+          <div className="grid grid-cols-2 gap-2 sm:gap-2.5 w-full">
             <button
               type="button"
               onClick={onExportBackup}
               disabled={entries.length === 0}
-              className={PAGE_BTN_SECONDARY}
+              className={`${PAGE_BTN_SECONDARY} w-full`}
             >
               <Download className="w-4 h-4 shrink-0" />
               <span>{t.history.backupBtn}</span>
@@ -147,7 +147,7 @@ export function HistoryView({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className={PAGE_BTN_PRIMARY}
+              className={`${PAGE_BTN_PRIMARY} w-full`}
             >
               <Upload className="w-4 h-4 shrink-0" />
               <span>{t.history.restoreBtn}</span>
