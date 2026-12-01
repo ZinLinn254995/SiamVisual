@@ -26,13 +26,20 @@ import { ScoreDetailDialog } from './components/ScoreDetailDialog';
 import { SearchConfigDrawer } from './components/SearchConfigDrawer';
 import { SearchHistoryView } from './components/SearchHistoryView';
 import { type ActiveTab, TopBar } from './components/TopBar';
-import { VideoStudioView } from './components/VideoStudioView';
+import { type StudioSubpage, VideoStudioView } from './components/VideoStudioView';
 import { TRANSLATIONS } from './i18n';
 import {
   doesProductMatchCategory,
   doesProductMatchSelectedCategories,
   localizeCategories,
 } from './lib/categoryTranslations';
+import {
+  applyLeaderboardRankCrossCheck,
+  buildCreatorRankBoardSummary,
+  getTikTokShopTotalMarketGmvThb,
+  isAffiliateCreator,
+  normalizeCreatorSearchQuery,
+} from './lib/creatorRankAnalytics';
 import {
   applyDiscoveryFiltersAndSort,
   DEFAULT_DISCOVERY_FILTER_STATE,
@@ -60,9 +67,12 @@ import {
 } from './lib/snapshotStore';
 import { evaluateProductStrategiesV2 } from './lib/strategyEngineV2';
 import {
+  applyCreatorRankPatch,
   clearAllRecentSearches,
+  clearStudioSession,
   compactRankBoardSnapshotForStorage,
   compactRecentSearchEntryForStorage,
+  type CreatorRankUpdatePatch,
   exportHistoryBackup,
   getCreatorDetailCacheKey,
   getIdeaPlansForProduct,
@@ -76,6 +86,7 @@ import {
   loadCachedCategoriesRecord,
   loadCreatorDetailsCache,
   loadCreatorRankBoardSnapshot,
+  loadCreatorSearchHistory,
   loadDeepInsightsCache,
   loadDiscoverRecentSearchId,
   loadIdeaPlansCache,
@@ -88,20 +99,31 @@ import {
   loadRecentSearchesFromIdb,
   loadRecentSearchTombstones,
   loadResultGridCols,
+  loadSavedCreators,
   loadSavedHistory,
+  loadStudioPromptsFromIdb,
+  loadStudioSession,
+  loadStylePromptsCache,
   loadThemePreference,
+  mergeIdeaPlansCaches,
   mergeKalodataMetrics,
+  mergeProductAnalysisRecords,
   mergeRecentSearchLists,
   mergeRestoredHistory,
+  mergeRestoredSavedCreators,
+  mergeStylePromptsCaches,
   mergeValidatedMetricsSnapshots,
   parseBackupFile,
   persistDeepInsightsCache,
   persistIdeaPlansCache,
   persistProductAnalysisCache,
   persistRecentSearches,
+  persistStylePromptsCache,
   type RecentSearchTombstones,
+  removeCreatorSearchHistory,
   removeHistoryEntry,
   removeRecentSearch,
+  removeSavedCreator,
   resolveDiscoverRecentEntry,
   saveCachedCategories,
   saveCreatorDetailRecord,
@@ -114,18 +136,27 @@ import {
   saveProductAnalysisForProduct,
   saveRankBoardSnapshot,
   saveResultGridCols,
+  saveStudioSession,
+  saveStylePromptForProduct,
   saveThemePreference,
+  syncCreatorSearchHistoryRank,
   syncProductInSavedHistory,
+  syncSavedCreatorDetail,
+  syncSavedCreatorRank,
+  toggleSavedCreator,
   toggleSavedProduct,
+  upsertCreatorSearchHistory,
   upsertHistoryEntry,
   upsertRecentSearch,
 } from './lib/storage';
+import type { PromptStyleId } from './lib/promptStyleLibrary';
 import type {
   AiVisualProductionSheet,
   BilingualText,
   CardDensity,
   CreatorDetailRecord,
   CreatorRankBoardSnapshot,
+  CreatorSearchHistoryEntry,
   DeepVideoIdeaBlueprint,
   KalodataCategoryItem,
   KalodataCreditBalance,
@@ -138,6 +169,7 @@ import type {
   ProductItem,
   ProductKalodataMetrics,
   ProductObservationSnapshot,
+  ProductStylePromptsMap,
   ProductTikTokSeoPack,
   ProductValidatedMetrics,
   RankBoardCreatorItem,
@@ -145,7 +177,9 @@ import type {
   RankBoardSnapshot,
   RecentSearchEntry,
   ResultGridCols,
+  SavedCreatorEntry,
   SavedHistoryEntry,
+  SavedStylePromptEntry,
   SearchDateRange,
   SeoLanguagePreference,
   Theme,
@@ -263,8 +297,11 @@ async function parseApiStreamOrJson<T>(
 
 export default function App() {
   const uiLanguage: Language = 'en';
+  const initialStudioSession = useMemo(() => loadStudioSession(), []);
   const [theme, setTheme] = useState<Theme>(() => loadThemePreference());
-  const [activeTab, setActiveTab] = useState<ActiveTab>('discover');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
+    initialStudioSession ? 'studio' : 'discover'
+  );
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -393,11 +430,23 @@ export default function App() {
   const discoverRecentIdRef = useRef(discoverRecentId);
   discoverRecentIdRef.current = discoverRecentId;
 
-  // Studio state
-  const [selectedProduct, setSelectedProduct] = useState<ProductItem | null>(null);
-  const selectedProductIdRef = useRef<string | null>(null);
+  // Studio state (restored seamlessly on reload if user was inside Product Studio)
+  const [selectedProduct, setSelectedProduct] = useState<ProductItem | null>(() =>
+    initialStudioSession
+      ? hydrateProductFromStorage(initialStudioSession.product, { nowMs: evaluationNowMs })
+      : null
+  );
+  const selectedProductIdRef = useRef<string | null>(selectedProduct?.id ?? null);
+  const [studioSubpage, setStudioSubpage] = useState<StudioSubpage | undefined>(
+    () => initialStudioSession?.subpage
+  );
+  const [stylePromptsCache, setStylePromptsCache] = useState<
+    Record<string, ProductStylePromptsMap>
+  >(() => loadStylePromptsCache());
+  const stylePromptsCacheRef = useRef(stylePromptsCache);
+  stylePromptsCacheRef.current = stylePromptsCache;
   const [activeIdeaPlans, setActiveIdeaPlans] = useState<Partial<Record<VideoIdeaIndex, VideoAdPlan>>>(
-    {}
+    () => (initialStudioSession ? getIdeaPlansForProduct(initialStudioSession.product.id) : {})
   );
   const [generatingIdeaIndex, setGeneratingIdeaIndex] = useState<VideoIdeaIndex | null>(null);
   const [planErrorByIdea, setPlanErrorByIdea] = useState<
@@ -411,9 +460,11 @@ export default function App() {
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [seoPackError, setSeoPackError] = useState<string | null>(null);
   const [visualPromptsError, setVisualPromptsError] = useState<string | null>(null);
-  const [cameFromHistory, setCameFromHistory] = useState(false);
+  const [cameFromHistory, setCameFromHistory] = useState(
+    () => initialStudioSession?.cameFromHistory ?? false
+  );
   const [studioReturnTab, setStudioReturnTab] = useState<'discover' | 'rank_board' | 'history'>(
-    'discover'
+    () => initialStudioSession?.returnTab ?? 'discover'
   );
 
   // Per-tab scroll position memory (Phase 3 Item 15) + credit-safe Pull-to-Refresh state (Item 20)
@@ -526,9 +577,22 @@ export default function App() {
   const [isSyncingCreatorRank, setIsSyncingCreatorRank] = useState(false);
   const [creatorRankError, setCreatorRankError] = useState<string | null>(null);
   const [selectedCreator, setSelectedCreator] = useState<RankBoardCreatorItem | null>(null);
+  const [selectedCreatorDateRange, setSelectedCreatorDateRange] =
+    useState<SearchDateRange>('last7Day');
   const [creatorDetailsCache, setCreatorDetailsCache] = useState<
     Record<string, CreatorDetailRecord>
   >(() => loadCreatorDetailsCache());
+  const [savedCreators, setSavedCreators] = useState<SavedCreatorEntry[]>(() =>
+    loadSavedCreators()
+  );
+  const savedCreatorIds = useMemo(
+    () => new Set(savedCreators.map((entry) => entry.creator.id)),
+    [savedCreators]
+  );
+  const [creatorSearchHistory, setCreatorSearchHistory] = useState<
+    CreatorSearchHistoryEntry[]
+  >(() => loadCreatorSearchHistory());
+  const [locatingRankCreatorId, setLocatingRankCreatorId] = useState<string | null>(null);
   const [isLoadingCreatorDetail, setIsLoadingCreatorDetail] = useState(false);
   const [creatorDetailError, setCreatorDetailError] = useState<string | null>(null);
 
@@ -975,6 +1039,187 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  // Resilient 3-layer Product Studio Prompts restore on startup (0 cr):
+  // Merges localStorage, IndexedDB, and server disk cache so NO generated Video Idea,
+  // Visual Production Sheet prompt, TikTok SEO Pack, Legacy Plan, or Prompt Generator
+  // AI Custom prompt is ever lost across browser reloads or quota limits.
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      const localAnalysis = loadProductAnalysisCache();
+      const localPlans = loadIdeaPlansCache();
+      const localStyles = loadStylePromptsCache();
+
+      let idbData = {
+        productAnalysisCache: {} as Record<string, ProductAiAnalysis>,
+        ideaPlansCache: {} as Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>,
+        stylePromptsCache: {} as Record<string, ProductStylePromptsMap>,
+      };
+      try {
+        idbData = await loadStudioPromptsFromIdb();
+      } catch {
+        // ignore IndexedDB fallback errors
+      }
+
+      let serverAnalysis: Record<string, ProductAiAnalysis> = {};
+      let serverPlans: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>> = {};
+      let serverStyles: Record<string, ProductStylePromptsMap> = {};
+      let serverReachable = false;
+
+      try {
+        const res = await fetch('/api/studio-prompts');
+        if (res.ok) {
+          serverReachable = true;
+          const data = (await res.json()) as {
+            productAnalysisCache?: Record<string, ProductAiAnalysis>;
+            ideaPlansCache?: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
+            stylePromptsCache?: Record<string, ProductStylePromptsMap>;
+          };
+          if (data?.productAnalysisCache && typeof data.productAnalysisCache === 'object') {
+            serverAnalysis = data.productAnalysisCache;
+          }
+          if (data?.ideaPlansCache && typeof data.ideaPlansCache === 'object') {
+            serverPlans = data.ideaPlansCache;
+          }
+          if (data?.stylePromptsCache && typeof data.stylePromptsCache === 'object') {
+            serverStyles = data.stylePromptsCache;
+          }
+        }
+      } catch {
+        // offline or server unavailable; local + IndexedDB caches still active
+      }
+
+      if (cancelled) return;
+
+      const mergedAnalysis = mergeProductAnalysisRecords(
+        mergeProductAnalysisRecords(localAnalysis, idbData.productAnalysisCache),
+        serverAnalysis
+      );
+      const mergedPlans = mergeIdeaPlansCaches(
+        mergeIdeaPlansCaches(localPlans, idbData.ideaPlansCache),
+        serverPlans
+      );
+      const mergedStyles = mergeStylePromptsCaches(
+        mergeStylePromptsCaches(localStyles, idbData.stylePromptsCache),
+        serverStyles
+      );
+
+      if (Object.keys(mergedAnalysis).length > 0) {
+        persistProductAnalysisCache(mergedAnalysis);
+      }
+      if (Object.keys(mergedPlans).length > 0) {
+        persistIdeaPlansCache(mergedPlans);
+      }
+      if (Object.keys(mergedStyles).length > 0) {
+        persistStylePromptsCache(mergedStyles);
+        setStylePromptsCache(mergedStyles);
+      }
+
+      // Immediately refresh active Studio product, lists & Rank Board with recovered prompts
+      const nowMs = Date.now();
+      if (Object.keys(mergedAnalysis).length > 0) {
+        setSelectedProduct((prev) =>
+          prev && mergedAnalysis[prev.id] ? hydrateProductFromStorage(prev, { nowMs }) : prev
+        );
+        setProducts((prev) =>
+          prev.some((p) => Boolean(mergedAnalysis[p.id]))
+            ? prev.map((p) =>
+                mergedAnalysis[p.id] ? hydrateProductFromStorage(p, { nowMs }) : p
+              )
+            : prev
+        );
+        setHistory((prev) =>
+          prev.some((entry) => Boolean(mergedAnalysis[entry.product.id]))
+            ? prev.map((entry) =>
+                mergedAnalysis[entry.product.id]
+                  ? { ...entry, product: hydrateProductFromStorage(entry.product, { nowMs }) }
+                  : entry
+              )
+            : prev
+        );
+        setRankBoardSnapshots((prev) => ({
+          last7Day: prev.last7Day
+            ? {
+                ...prev.last7Day,
+                products: prev.last7Day.products.map((p) =>
+                  mergedAnalysis[p.id] ? hydrateProductFromStorage(p, { nowMs }) : p
+                ),
+              }
+            : null,
+          last30Day: prev.last30Day
+            ? {
+                ...prev.last30Day,
+                products: prev.last30Day.products.map((p) =>
+                  mergedAnalysis[p.id] ? hydrateProductFromStorage(p, { nowMs }) : p
+                ),
+              }
+            : null,
+        }));
+      }
+
+      if (
+        selectedProductIdRef.current &&
+        mergedPlans[selectedProductIdRef.current]
+      ) {
+        setActiveIdeaPlans((prev) => ({
+          ...mergedPlans[selectedProductIdRef.current!],
+          ...prev,
+        }));
+      }
+
+      // Push any locally cached prompts missing from server disk cache up to the server
+      const hasAnyData =
+        Object.keys(mergedAnalysis).length > 0 ||
+        Object.keys(mergedPlans).length > 0 ||
+        Object.keys(mergedStyles).length > 0;
+      if (serverReachable && hasAnyData) {
+        const needsUpload =
+          Object.keys(mergedAnalysis).length > Object.keys(serverAnalysis).length ||
+          Object.keys(mergedPlans).length > Object.keys(serverPlans).length ||
+          Object.keys(mergedStyles).length > Object.keys(serverStyles).length ||
+          JSON.stringify(mergedAnalysis) !== JSON.stringify(serverAnalysis) ||
+          JSON.stringify(mergedStyles) !== JSON.stringify(serverStyles);
+        if (needsUpload) {
+          void fetch('/api/studio-prompts/sync', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              productAnalysisCache: mergedAnalysis,
+              ideaPlansCache: mergedPlans,
+              stylePromptsCache: mergedStyles,
+            }),
+            keepalive: true,
+          }).catch(() => {});
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Keep active Product Studio session persisted while inside Studio (so reloads return right here)
+  useEffect(() => {
+    if (activeTab === 'studio' && selectedProduct) {
+      saveStudioSession({
+        product: selectedProduct,
+        subpage:
+          studioSubpage ??
+          (selectedProduct.aiAnalysis?.currentIdea ||
+          (selectedProduct.aiAnalysis?.savedIdeas?.length ?? 0) > 0
+            ? 'ideas'
+            : 'data'),
+        returnTab: studioReturnTab,
+        cameFromHistory,
+        updatedAt: new Date().toISOString(),
+      });
+    } else if (activeTab !== 'studio') {
+      clearStudioSession();
+    }
+  }, [activeTab, selectedProduct, studioSubpage, studioReturnTab, cameFromHistory]);
 
   function handleChangeRankBoardDateRange(nextRange: SearchDateRange) {
     userSwitchedRankBoardRangeRef.current = true;
@@ -2060,7 +2305,7 @@ export default function App() {
 
     const effectiveRange: SearchDateRange =
       options?.dateRange ?? rankBoardDateRange ?? 'last7Day';
-    const cleanQuery = (options?.query ?? '').trim().slice(0, 100);
+    const cleanQuery = normalizeCreatorSearchQuery(options?.query ?? '').query;
 
     if (!kalodataStatus.connected) {
       setIsKalodataPanelOpen(true);
@@ -2084,7 +2329,7 @@ export default function App() {
         body: JSON.stringify({
           dateRange: effectiveRange,
           query: cleanQuery,
-          affiliateOnly: true,
+          affiliateOnly: !cleanQuery,
           forceRefresh: !cleanQuery,
           minBalanceReserve: kalodataLimits.minBalanceReserve,
           maxSpendRemaining,
@@ -2105,7 +2350,7 @@ export default function App() {
           setIsKalodataPanelOpen(true);
           throw new Error(t.kalodata.connectRequiredError);
         }
-        throw new Error(data.error || 'Could not load Thailand TikTok Shop Affiliate Creator Rankings.');
+        throw new Error(data.error || 'Could not load Thailand TikTok Shop Creator Rankings.');
       }
 
       const syncedRange: SearchDateRange =
@@ -2113,14 +2358,40 @@ export default function App() {
       const normalizedSnapshot: CreatorRankBoardSnapshot = {
         ...data.snapshot,
         dateRange: syncedRange,
-        affiliateOnly: true,
+        affiliateOnly: cleanQuery ? Boolean(data.snapshot.affiliateOnly) : true,
       };
 
       rankBoardDateRangeRef.current = syncedRange;
       setRankBoardDateRange(syncedRange);
 
       if (cleanQuery) {
-        setCreatorLiveSearchSnapshot(normalizedSnapshot);
+        // Cross-check against client's synced Top 100 Affiliate leaderboard at 0 cr
+        const cachedLeaderboard = creatorRankSnapshotsRef.current[syncedRange]?.creators;
+        const enrichedCreators =
+          cachedLeaderboard && cachedLeaderboard.length > 0
+            ? applyLeaderboardRankCrossCheck(
+                normalizedSnapshot.creators,
+                cachedLeaderboard,
+                'affiliate'
+              )
+            : normalizedSnapshot.creators;
+        const enrichedSnapshot: CreatorRankBoardSnapshot = {
+          ...normalizedSnapshot,
+          creators: enrichedCreators,
+        };
+        setCreatorLiveSearchSnapshot(enrichedSnapshot);
+        // Automatically record every by-name/username creator lookup into Creator Search History (separate from Saved Creators)
+        setCreatorSearchHistory((prev) =>
+          upsertCreatorSearchHistory(prev, {
+            id: `creator_search_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            searchedAt: enrichedSnapshot.syncedAt,
+            query: cleanQuery,
+            rawQuery: options?.query?.trim() || cleanQuery,
+            dateRange: syncedRange,
+            creators: enrichedSnapshot.creators,
+            creditsUsed: data.creditsUsed ?? null,
+          })
+        );
       } else {
         setCreatorLiveSearchSnapshot(null);
         setCreatorRankSnapshots((prev) => ({
@@ -2477,19 +2748,22 @@ export default function App() {
   }
 
   function requestSearchLiveCreators(keyword: string, targetDateRange?: SearchDateRange) {
-    const clean = keyword.trim().slice(0, 100);
-    if (!clean) return;
+    const normalized = normalizeCreatorSearchQuery(keyword);
+    if (!normalized.query) return;
     const effectiveRange: SearchDateRange =
       targetDateRange ?? rankBoardDateRange ?? 'last7Day';
+    const label = normalized.handleCandidate
+      ? `@${normalized.handleCandidate}`
+      : `"${normalized.query}"`;
     setCreditConfirmRequest({
-      title: 'Search Live Affiliate Creators',
+      title: normalized.handleCandidate ? 'Find Creator by Username' : 'Search Live Creators',
       actionLabel: 'Search',
       estimatedCost: CREATOR_RANK_BOARD_SYNC_COST,
-      detail: `"${clean}" · Affiliate Only · ${effectiveRange === 'last30Day' ? '30d' : '7d'}`,
+      detail: `${label} · TikTok Shop TH · ${effectiveRange === 'last30Day' ? '30d' : '7d'}`,
       onConfirm: () =>
         handleSyncCreatorRankBoard({
           dateRange: effectiveRange,
-          query: clean,
+          query: normalized.query,
         }),
     });
   }
@@ -2515,7 +2789,8 @@ export default function App() {
       return;
     }
 
-    const effectiveRange: SearchDateRange = rankBoardDateRange ?? 'last7Day';
+    const effectiveRange: SearchDateRange =
+      selectedCreatorDateRange ?? rankBoardDateRange ?? 'last7Day';
     setIsLoadingCreatorDetail(true);
     setCreatorDetailError(null);
     try {
@@ -2550,6 +2825,20 @@ export default function App() {
 
       const updatedCache = saveCreatorDetailRecord(data.detail);
       setCreatorDetailsCache(updatedCache);
+      setSavedCreators((prev) => syncSavedCreatorDetail(prev, creator.id, data.detail!));
+
+      if (
+        typeof data.detail.thailandRank === 'number' &&
+        data.detail.thailandRank >= 1
+      ) {
+        propagateCreatorRankPatch(creator.id, effectiveRange, {
+          thailandRank: Math.floor(data.detail.thailandRank),
+          thailandRankSource: 'kalodata_api',
+          thailandRankScope: isAffiliateCreator(creator) ? 'affiliate' : 'all',
+          thailandRankFloor: null,
+          thailandRankCutoffGmvThb: null,
+        });
+      }
 
       if (data.balance) {
         setKalodataStatus((prev) => ({ ...prev, balance: data.balance ?? prev.balance }));
@@ -2577,11 +2866,165 @@ export default function App() {
     }
   }
 
+  function propagateCreatorRankPatch(
+    creatorId: string,
+    dateRange: SearchDateRange,
+    patch: CreatorRankUpdatePatch
+  ) {
+    setCreatorLiveSearchSnapshot((prev) => {
+      if (!prev || prev.dateRange !== dateRange) return prev;
+      if (!prev.creators.some((c) => c.id === creatorId)) return prev;
+      return {
+        ...prev,
+        creators: prev.creators.map((c) =>
+          c.id === creatorId ? applyCreatorRankPatch(c, patch) : c
+        ),
+      };
+    });
+    setSelectedCreator((prev) =>
+      prev && prev.id === creatorId ? applyCreatorRankPatch(prev, patch) : prev
+    );
+    setSavedCreators((prev) => syncSavedCreatorRank(prev, creatorId, dateRange, patch));
+    setCreatorSearchHistory((prev) =>
+      syncCreatorSearchHistoryRank(prev, creatorId, dateRange, patch)
+    );
+  }
+
+  async function handleLocateCreatorExactRank(
+    creator: RankBoardCreatorItem,
+    dateRange: SearchDateRange,
+    maxPages = 5
+  ): Promise<void> {
+    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      showToast(t.kalodata.offlineNotice, 'error');
+      return;
+    }
+    if (!kalodataStatus.connected) {
+      setIsKalodataPanelOpen(true);
+      showToast(t.kalodata.connectRequiredError, 'error');
+      return;
+    }
+    if (creatorRankLimitWarning) {
+      showToast(creatorRankLimitWarning, 'error');
+      return;
+    }
+
+    const affiliateOnly = isAffiliateCreator(creator);
+    setLocatingRankCreatorId(creator.id);
+    try {
+      const response = await fetch('/api/rank-board/creators/locate-rank', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          creatorId: creator.id,
+          handle: creator.handle,
+          revenueThb: creator.revenueThb,
+          dateRange,
+          affiliateOnly,
+          maxPages,
+          minBalanceReserve: kalodataLimits.minBalanceReserve,
+          maxSpendRemaining,
+        }),
+      });
+      const data = await parseApiJson<{
+        found?: boolean;
+        thailandRank?: number | null;
+        thailandRankSource?: 'leaderboard' | 'outside_scan';
+        thailandRankScope?: 'affiliate' | 'all';
+        scannedCount?: number;
+        thailandRankFloor?: number | null;
+        cutoffGmvThb?: number | null;
+        creditsUsed?: number | null;
+        balance?: KalodataCreditBalance | null;
+        code?: string;
+        error?: string;
+      }>(response, uiLanguage);
+
+      if (!response.ok) {
+        if (data.code === 'KALODATA_NOT_CONNECTED') {
+          setKalodataStatus((prev) => ({ ...prev, connected: false, balance: null }));
+          setIsKalodataPanelOpen(true);
+          throw new Error(t.kalodata.connectRequiredError);
+        }
+        throw new Error(data.error || 'Could not locate creator exact Thailand rank.');
+      }
+
+      if (data.balance) {
+        setKalodataStatus((prev) => ({ ...prev, balance: data.balance ?? prev.balance }));
+      }
+      if (typeof data.creditsUsed === 'number' && data.creditsUsed > 0) {
+        recordSpentCredits(data.creditsUsed);
+      }
+
+      const periodTag = dateRange === 'last30Day' ? '30d' : '7d';
+      const scopeLabel =
+        (data.thailandRankScope ?? (affiliateOnly ? 'affiliate' : 'all')) === 'affiliate'
+          ? 'TH Affiliate'
+          : 'TH Overall';
+
+      if (data.found && typeof data.thailandRank === 'number' && data.thailandRank >= 1) {
+        propagateCreatorRankPatch(creator.id, dateRange, {
+          thailandRank: Math.floor(data.thailandRank),
+          thailandRankSource: 'leaderboard',
+          thailandRankScope: data.thailandRankScope ?? (affiliateOnly ? 'affiliate' : 'all'),
+          thailandRankFloor: null,
+          thailandRankCutoffGmvThb: null,
+        });
+        showToast(
+          `Exact rank found: @${creator.handle} is #${data.thailandRank.toLocaleString()} (${scopeLabel} · ${periodTag}).`,
+          'neutral'
+        );
+      } else {
+        const floor = data.thailandRankFloor ?? data.scannedCount ?? maxPages * 100;
+        propagateCreatorRankPatch(creator.id, dateRange, {
+          thailandRank: null,
+          thailandRankSource: 'outside_scan',
+          thailandRankScope: data.thailandRankScope ?? (affiliateOnly ? 'affiliate' : 'all'),
+          thailandRankFloor: floor,
+          thailandRankCutoffGmvThb: data.cutoffGmvThb ?? null,
+        });
+        showToast(
+          `@${creator.handle} is outside ${scopeLabel} Top ${floor.toLocaleString()} (${periodTag}).`,
+          'neutral'
+        );
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Could not locate creator exact Thailand rank.';
+      showToast(msg, 'error');
+    } finally {
+      setLocatingRankCreatorId((prev) => (prev === creator.id ? null : prev));
+    }
+  }
+
+  function requestLocateCreatorExactRank(
+    creator: RankBoardCreatorItem,
+    dateRange: SearchDateRange,
+    maxPages = 5
+  ) {
+    const clampedPages = Math.max(1, Math.min(10, Math.floor(maxPages)));
+    const affiliateOnly = isAffiliateCreator(creator);
+    const hasCachedPage1 =
+      affiliateOnly && Boolean(creatorRankSnapshotsRef.current[dateRange]?.creators?.length);
+    const maxUncachedPages = Math.max(1, clampedPages - (hasCachedPage1 ? 1 : 0));
+    const maxEstCost = Math.round(maxUncachedPages * CREATOR_RANK_BOARD_SYNC_COST * 10) / 10;
+    const periodTag = dateRange === 'last30Day' ? '30d' : '7d';
+    const topTarget = (clampedPages * 100).toLocaleString();
+    setCreditConfirmRequest({
+      title: `Find Exact TH Rank (Top ${topTarget})`,
+      actionLabel: `Scan Top ${topTarget}`,
+      estimatedCost: maxEstCost,
+      detail: `@${creator.handle} · ${periodTag} · Stops immediately when found (cached pages 0 cr)`,
+      onConfirm: () => handleLocateCreatorExactRank(creator, dateRange, clampedPages),
+    });
+  }
+
   function requestLoadCreatorDetail(
     creator: RankBoardCreatorItem,
     forceRefresh = false
   ) {
-    const effectiveRange: SearchDateRange = rankBoardDateRange ?? 'last7Day';
+    const effectiveRange: SearchDateRange =
+      selectedCreatorDateRange ?? rankBoardDateRange ?? 'last7Day';
     setCreditConfirmRequest({
       title: forceRefresh ? 'Refresh Creator Details' : 'Load Creator Details',
       actionLabel: forceRefresh ? 'Refresh' : 'Load Details',
@@ -2711,6 +3154,11 @@ export default function App() {
         ideaIndex,
       };
       const nextForProduct = saveIdeaPlanForProduct(targetProductId, ideaIndex, generatedPlan);
+      syncStudioPromptToServer({
+        productId: targetProductId,
+        ideaIndex,
+        plan: generatedPlan,
+      });
 
       const newEntry: SavedHistoryEntry = {
         id: `prod_${targetProductId}`,
@@ -2958,19 +3406,13 @@ export default function App() {
       };
 
       saveProductAnalysisForProduct(targetProductId, mergedAnalysis);
+      syncStudioPromptToServer({ productId: targetProductId, analysis: mergedAnalysis });
 
       const analyzedProduct: ProductItem = {
         ...targetProduct,
         aiAnalysis: mergedAnalysis,
       };
-      setHistory((prev) => syncProductInSavedHistory(prev, analyzedProduct));
-      setProducts((prev) => {
-        const nextList = prev.map((item) =>
-          item.id === analyzedProduct.id ? analyzedProduct : item
-        );
-        syncUpdatedProductsToActiveRecent(nextList);
-        return nextList;
-      });
+      syncAnalyzedProductAcrossLists(analyzedProduct);
 
       if (selectedProductIdRef.current === targetProductId) {
         setSelectedProduct(analyzedProduct);
@@ -3060,19 +3502,13 @@ export default function App() {
       };
 
       saveProductAnalysisForProduct(targetProductId, nextAnalysis);
+      syncStudioPromptToServer({ productId: targetProductId, analysis: nextAnalysis });
 
       const updatedProduct: ProductItem = {
         ...targetProduct,
         aiAnalysis: nextAnalysis,
       };
-      setHistory((prev) => syncProductInSavedHistory(prev, updatedProduct));
-      setProducts((prev) => {
-        const nextList = prev.map((item) =>
-          item.id === updatedProduct.id ? updatedProduct : item
-        );
-        syncUpdatedProductsToActiveRecent(nextList);
-        return nextList;
-      });
+      syncAnalyzedProductAcrossLists(updatedProduct);
 
       if (selectedProductIdRef.current === targetProductId) {
         setSelectedProduct(updatedProduct);
@@ -3095,6 +3531,68 @@ export default function App() {
     }
   }
 
+  function syncStudioPromptToServer(payload: {
+    productId: string;
+    analysis?: ProductAiAnalysis;
+    replaceAnalysis?: boolean;
+    ideaIndex?: VideoIdeaIndex;
+    plan?: VideoAdPlan;
+    styleId?: string;
+    stylePrompt?: SavedStylePromptEntry;
+  }) {
+    if (!payload.productId) return;
+    void fetch('/api/studio-prompts/upsert', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    }).catch(() => {});
+  }
+
+  function syncAnalyzedProductAcrossLists(updatedProduct: ProductItem) {
+    setHistory((prev) => syncProductInSavedHistory(prev, updatedProduct));
+    setProducts((prev) => {
+      const nextList = prev.map((item) =>
+        item.id === updatedProduct.id ? updatedProduct : item
+      );
+      syncUpdatedProductsToActiveRecent(nextList);
+      return nextList;
+    });
+    setRankBoardSnapshots((prev) => ({
+      last7Day: prev.last7Day
+        ? {
+            ...prev.last7Day,
+            products: prev.last7Day.products.map((item) =>
+              item.id === updatedProduct.id ? updatedProduct : item
+            ),
+          }
+        : null,
+      last30Day: prev.last30Day
+        ? {
+            ...prev.last30Day,
+            products: prev.last30Day.products.map((item) =>
+              item.id === updatedProduct.id ? updatedProduct : item
+            ),
+          }
+        : null,
+    }));
+  }
+
+  function handleSaveStylePrompt(styleId: PromptStyleId, entry: SavedStylePromptEntry) {
+    const targetProductId = selectedProductIdRef.current;
+    if (!targetProductId) return;
+    const nextForProduct = saveStylePromptForProduct(targetProductId, styleId, entry);
+    setStylePromptsCache((prev) => ({
+      ...prev,
+      [targetProductId]: nextForProduct,
+    }));
+    syncStudioPromptToServer({
+      productId: targetProductId,
+      styleId,
+      stylePrompt: entry,
+    });
+  }
+
   function persistUpdatedSavedIdeas(
     targetProduct: ProductItem,
     nextSavedIdeas: NonNullable<ProductAiAnalysis['savedIdeas']>
@@ -3105,18 +3603,16 @@ export default function App() {
       savedIdeas: nextSavedIdeas,
     };
     saveProductAnalysisForProduct(targetProduct.id, nextAnalysis);
+    syncStudioPromptToServer({
+      productId: targetProduct.id,
+      analysis: nextAnalysis,
+      replaceAnalysis: true,
+    });
     const updatedProduct: ProductItem = {
       ...targetProduct,
       aiAnalysis: nextAnalysis,
     };
-    setHistory((prev) => syncProductInSavedHistory(prev, updatedProduct));
-    setProducts((prev) => {
-      const nextList = prev.map((item) =>
-        item.id === updatedProduct.id ? updatedProduct : item
-      );
-      syncUpdatedProductsToActiveRecent(nextList);
-      return nextList;
-    });
+    syncAnalyzedProductAcrossLists(updatedProduct);
     if (selectedProductIdRef.current === updatedProduct.id) {
       setSelectedProduct(updatedProduct);
     }
@@ -3222,19 +3718,13 @@ export default function App() {
       };
 
       saveProductAnalysisForProduct(targetProductId, nextAnalysis);
+      syncStudioPromptToServer({ productId: targetProductId, analysis: nextAnalysis });
 
       const updatedProduct: ProductItem = {
         ...targetProduct,
         aiAnalysis: nextAnalysis,
       };
-      setHistory((prev) => syncProductInSavedHistory(prev, updatedProduct));
-      setProducts((prev) => {
-        const nextList = prev.map((item) =>
-          item.id === updatedProduct.id ? updatedProduct : item
-        );
-        syncUpdatedProductsToActiveRecent(nextList);
-        return nextList;
-      });
+      syncAnalyzedProductAcrossLists(updatedProduct);
 
       if (selectedProductIdRef.current === targetProductId) {
         setSelectedProduct(updatedProduct);
@@ -3303,6 +3793,7 @@ export default function App() {
     saveTabScrollPosition(sourceTab);
     selectedProductIdRef.current = hydrated.id;
     setSelectedProduct(hydrated);
+    setStudioSubpage(undefined);
     setActiveIdeaPlans(savedIdeaPlans);
     setGeneratingIdeaIndex(null);
     setPlanErrorByIdea({});
@@ -3327,6 +3818,7 @@ export default function App() {
     saveTabScrollPosition('history');
     selectedProductIdRef.current = hydrated.id;
     setSelectedProduct(hydrated);
+    setStudioSubpage(undefined);
     setActiveIdeaPlans(savedIdeaPlans);
     setGeneratingIdeaIndex(null);
     setPlanErrorByIdea({});
@@ -3344,8 +3836,64 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function handleToggleSaveCreator(
+    creator: RankBoardCreatorItem,
+    targetRange?: SearchDateRange
+  ) {
+    const effectiveRange: SearchDateRange =
+      targetRange ?? rankBoardDateRange ?? 'last7Day';
+    const cachedDetail =
+      creatorDetailsCache[getCreatorDetailCacheKey(creator.id, effectiveRange)] ?? null;
+    const { next, saved } = toggleSavedCreator(
+      savedCreators,
+      creator,
+      effectiveRange,
+      cachedDetail
+    );
+    setSavedCreators(next);
+    showToast(
+      saved
+        ? `Saved @${creator.handle} to Saved Creators.`
+        : `Removed @${creator.handle} from Saved Creators.`,
+      'neutral'
+    );
+  }
+
+  function handleOpenSavedCreator(entry: SavedCreatorEntry) {
+    if (entry.detail) {
+      const cacheKey = getCreatorDetailCacheKey(entry.creator.id, entry.dateRange);
+      if (!creatorDetailsCache[cacheKey]) {
+        const updatedCache = saveCreatorDetailRecord(entry.detail);
+        setCreatorDetailsCache(updatedCache);
+      }
+    }
+    setCreatorDetailError(null);
+    setSelectedCreatorDateRange(entry.dateRange);
+    setSelectedCreator(entry.creator);
+  }
+
+  function handleOpenCreatorSearchHistoryEntry(entry: CreatorSearchHistoryEntry) {
+    const restoredSnapshot: CreatorRankBoardSnapshot = {
+      creators: entry.creators,
+      summary: buildCreatorRankBoardSummary(entry.creators),
+      dateRange: entry.dateRange,
+      query: entry.query,
+      syncedAt: entry.searchedAt,
+      creditsUsed: entry.creditsUsed,
+      fromCache: true,
+      affiliateOnly: false,
+    };
+    saveTabScrollPosition('search_history');
+    rankBoardDateRangeRef.current = entry.dateRange;
+    setRankBoardDateRange(entry.dateRange);
+    setRankBoardEntityMode('creators');
+    setCreatorLiveSearchSnapshot(restoredSnapshot);
+    setActiveTab('rank_board');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   function handleExportBackup() {
-    exportHistoryBackup(history);
+    exportHistoryBackup(history, savedCreators);
     showToast(t.history.backupSuccess, 'neutral');
   }
 
@@ -3360,6 +3908,14 @@ export default function App() {
       const importedIds = new Set(parsed.entries.map((entry) => entry.product.id));
       const { merged, addedCount } = mergeRestoredHistory(history, parsed.entries);
       setHistory(merged);
+
+      let addedCreatorsCount = 0;
+      if (parsed.savedCreators && parsed.savedCreators.length > 0) {
+        const { merged: mergedCreators, addedCount: addedCreators } =
+          mergeRestoredSavedCreators(savedCreators, parsed.savedCreators);
+        setSavedCreators(mergedCreators);
+        addedCreatorsCount = addedCreators;
+      }
 
       let cachesRestored = false;
       if (parsed.deepInsightsCache) {
@@ -3411,6 +3967,34 @@ export default function App() {
           cachesRestored = true;
         }
       }
+      if (parsed.stylePromptsCache) {
+        const filteredStyles: Record<string, ProductStylePromptsMap> = {};
+        for (const [productId, styleMap] of Object.entries(parsed.stylePromptsCache)) {
+          if (!importedIds.has(productId)) continue;
+          filteredStyles[productId] = styleMap;
+        }
+        if (Object.keys(filteredStyles).length > 0) {
+          const mergedStyles = mergeStylePromptsCaches(
+            loadStylePromptsCache(),
+            filteredStyles
+          );
+          persistStylePromptsCache(mergedStyles);
+          setStylePromptsCache(mergedStyles);
+          cachesRestored = true;
+        }
+      }
+      if (cachesRestored) {
+        void fetch('/api/studio-prompts/sync', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            productAnalysisCache: loadProductAnalysisCache(),
+            ideaPlansCache: loadIdeaPlansCache(),
+            stylePromptsCache: loadStylePromptsCache(),
+          }),
+          keepalive: true,
+        }).catch(() => {});
+      }
       if (parsed.productSnapshots) {
         const filteredSnapshots: typeof parsed.productSnapshots = {};
         for (const [id, snaps] of Object.entries(parsed.productSnapshots)) {
@@ -3432,7 +4016,12 @@ export default function App() {
           prev && importedIds.has(prev.id) ? hydrateProductFromStorage(prev, { nowMs }) : prev
         );
       }
-      showToast(t.history.restoreSuccessCount(addedCount, merged.length), 'neutral');
+      showToast(
+        addedCreatorsCount > 0
+          ? `${t.history.restoreSuccessCount(addedCount, merged.length)} (+${addedCreatorsCount} creators)`
+          : t.history.restoreSuccessCount(addedCount, merged.length),
+        'neutral'
+      );
     } catch {
       showToast(t.history.restoreError, 'error');
     }
@@ -4078,8 +4667,8 @@ export default function App() {
         isSearching={isSearching}
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-        searchHistoryCount={recentSearches.length}
-        savedCount={history.length}
+        searchHistoryCount={recentSearches.length + creatorSearchHistory.length}
+        savedCount={history.length + savedCreators.length}
         kalodataStatus={kalodataStatus}
         kalodataLimits={kalodataLimits}
         isKalodataPanelOpen={isKalodataPanelOpen}
@@ -4569,10 +5158,19 @@ export default function App() {
                 onSyncCreators={requestSyncCreatorRankBoard}
                 onSearchLiveCreators={requestSearchLiveCreators}
                 onClearCreatorLiveSearch={() => setCreatorLiveSearchSnapshot(null)}
+                savedCreatorIds={savedCreatorIds}
+                onToggleSaveCreator={(creator) =>
+                  handleToggleSaveCreator(creator, rankBoardDateRange)
+                }
                 onSelectCreator={(creator) => {
                   setCreatorDetailError(null);
+                  setSelectedCreatorDateRange(rankBoardDateRange);
                   setSelectedCreator(creator);
                 }}
+                locatingRankCreatorId={locatingRankCreatorId}
+                onLocateCreatorRank={(creator, maxPages) =>
+                  requestLocateCreatorExactRank(creator, rankBoardDateRange, maxPages)
+                }
                 headerAnchorRef={rankBoardHeaderAnchorRef}
                 showCompactBar={
                   activeTab === 'rank_board' && showCompactBar && !isKalodataPanelOpen
@@ -4603,6 +5201,8 @@ export default function App() {
             >
               <SearchHistoryView
                 entries={recentSearches}
+                creatorEntries={creatorSearchHistory}
+                savedCreatorIds={savedCreatorIds}
                 activeRecentId={activeRecentId}
                 discoverRecentId={preferredDiscoverEntry?.id ?? null}
                 language={uiLanguage}
@@ -4610,6 +5210,18 @@ export default function App() {
                 onOpenEntry={handleOpenSearchHistoryEntry}
                 onSelectDiscoverRecent={handleSelectDiscoverRecent}
                 onDeleteEntry={handleRemoveRecentSearch}
+                onOpenCreatorSearchEntry={handleOpenCreatorSearchHistoryEntry}
+                onSelectCreatorFromHistory={(creator, range) => {
+                  setCreatorDetailError(null);
+                  setSelectedCreatorDateRange(range);
+                  setSelectedCreator(creator);
+                }}
+                onToggleSaveCreator={handleToggleSaveCreator}
+                onDeleteCreatorSearchEntry={(entryId) =>
+                  setCreatorSearchHistory((prev) =>
+                    removeCreatorSearchHistory(prev, entryId)
+                  )
+                }
                 onClearAll={handleClearRecentSearches}
                 onGoDiscover={() => {
                   saveTabScrollPosition('search_history');
@@ -4652,8 +5264,13 @@ export default function App() {
                 kalodataLimits={kalodataLimits}
                 isOffline={!isOnline}
                 isBottomNavHidden={isBottomNavHidden}
+                initialSubpage={studioSubpage}
+                savedStylePrompts={stylePromptsCache[selectedProduct.id]}
                 t={t}
+                onSubpageChange={setStudioSubpage}
+                onSaveStylePrompt={handleSaveStylePrompt}
                 onBack={() => {
+                  clearStudioSession();
                   pendingTabScrollRestoreRef.current = studioReturnTab;
                   setActiveTab(studioReturnTab);
                   headerHiddenRef.current = false;
@@ -4692,12 +5309,17 @@ export default function App() {
             >
               <HistoryView
                 entries={history}
-                recentSearchesCount={recentSearches.length}
+                savedCreators={savedCreators}
+                recentSearchesCount={recentSearches.length + creatorSearchHistory.length}
                 language={uiLanguage}
                 nowMs={evaluationNowMs}
                 t={t}
                 onOpenEntry={handleOpenHistoryEntry}
                 onDeleteEntry={(entryId) => setHistory((prev) => removeHistoryEntry(prev, entryId))}
+                onOpenSavedCreator={handleOpenSavedCreator}
+                onDeleteSavedCreator={(entryId) =>
+                  setSavedCreators((prev) => removeSavedCreator(prev, entryId))
+                }
                 onExportBackup={handleExportBackup}
                 onImportBackupFile={handleImportBackup}
                 onGoDiscover={() => {
@@ -4753,14 +5375,36 @@ export default function App() {
         detail={
           selectedCreator
             ? creatorDetailsCache[
-                getCreatorDetailCacheKey(selectedCreator.id, rankBoardDateRange)
+                getCreatorDetailCacheKey(selectedCreator.id, selectedCreatorDateRange)
               ] ?? null
             : null
         }
-        dateRange={rankBoardDateRange}
+        dateRange={selectedCreatorDateRange}
         isLoading={isLoadingCreatorDetail}
         error={creatorDetailError}
         kalodataStatus={kalodataStatus}
+        isSaved={selectedCreator ? savedCreatorIds.has(selectedCreator.id) : false}
+        onToggleSave={(creator) =>
+          handleToggleSaveCreator(creator, selectedCreatorDateRange)
+        }
+        totalMarketGmvThb={getTikTokShopTotalMarketGmvThb(
+          rankBoardSnapshots[selectedCreatorDateRange] ?? rankBoardSnapshot
+        )}
+        top100AffiliateGmvThb={
+          (creatorRankSnapshots[selectedCreatorDateRange] ?? creatorRankSnapshot)
+            ?.summary.totalRevenueThb ?? null
+        }
+        leaderboardCreators={
+          (creatorRankSnapshots[selectedCreatorDateRange] ?? creatorRankSnapshot)
+            ?.creators ?? null
+        }
+        isLocatingRank={
+          Boolean(selectedCreator) && locatingRankCreatorId === selectedCreator?.id
+        }
+        onLocateExactRank={(creator, maxPages) =>
+          requestLocateCreatorExactRank(creator, selectedCreatorDateRange, maxPages)
+        }
+        onSyncMarketGmv={() => requestSyncRankBoard(selectedCreatorDateRange)}
         onClose={() => {
           setSelectedCreator(null);
           setCreatorDetailError(null);

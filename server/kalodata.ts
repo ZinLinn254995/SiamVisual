@@ -16,7 +16,11 @@ import type {
   RankBoardCreatorItem,
 } from '../src/types.ts';
 import { translateCategoryNameToMyanmar } from '../src/lib/categoryTranslations.ts';
-import { resolveCreatorDominantChannel } from '../src/lib/creatorRankAnalytics.ts';
+import {
+  normalizeCreatorSearchQuery,
+  rankCreatorSearchMatches,
+  resolveCreatorDominantChannel,
+} from '../src/lib/creatorRankAnalytics.ts';
 import {
   adaptRawKalodataRowToValidatedMetrics,
   parseStrictFiniteNumber,
@@ -68,6 +72,21 @@ export interface KalodataCreatorDetailResponse {
   creditsUsed: number | null;
   fromCache: boolean;
   balance: KalodataCreditBalance | null;
+}
+
+export interface KalodataCreatorRankLocateResponse {
+  found: boolean;
+  thailandRank: number | null;
+  thailandRankSource: 'leaderboard' | 'outside_scan';
+  thailandRankScope: 'affiliate' | 'all';
+  scannedCount: number;
+  thailandRankFloor: number | null;
+  cutoffGmvThb: number | null;
+  pagesScanned: number;
+  cachedPagesUsed: number;
+  creditsUsed: number | null;
+  balance: KalodataCreditBalance | null;
+  matchedCreator?: RankBoardCreatorItem | null;
 }
 
 export interface KalodataSingleEnrichResponse {
@@ -1438,7 +1457,7 @@ export async function fetchKalodataCategoryMarketRank(params: {
       date_range: dateRange,
       category_level: 1,
       page_number: 1,
-      page_size: 20,
+      page_size: 50,
       sort_field: { field: 'revenue', type: 'DESC' },
     },
     'POST',
@@ -2283,7 +2302,12 @@ function isFalsyCreatorFlag(val: unknown): boolean {
 export function parseRawCreatorRow(
   raw: unknown,
   fallbackRank: number,
-  options?: { defaultAffiliate?: boolean }
+  options?: {
+    defaultAffiliate?: boolean;
+    isKeywordSearch?: boolean;
+    totalRowsReturned?: number;
+    rankScope?: 'affiliate' | 'all';
+  }
 ): RankBoardCreatorItem | null {
   if (!raw || typeof raw !== 'object') return null;
   const row = raw as Record<string, unknown>;
@@ -2422,8 +2446,51 @@ export function parseRawCreatorRow(
         : Math.round(rawGrowth * 10) / 10
       : null;
 
-  const rawRank = pickCreatorNumber(row, ['rank', 'ranking', 'index']);
+  const explicitGlobalRank = pickCreatorNumber(row, [
+    'overall_rank',
+    'country_rank',
+    'region_rank',
+    'th_rank',
+    'revenue_rank',
+    'gmv_rank',
+    'creator_rank',
+    'rank_num',
+    'rank_no',
+  ]);
+  const genericRank = pickCreatorNumber(row, ['rank', 'ranking', 'index']);
+  const rawRank = explicitGlobalRank ?? genericRank;
   const rank = rawRank !== null && rawRank >= 1 ? Math.floor(rawRank) : fallbackRank;
+
+  const isKeywordSearch = options?.isKeywordSearch === true;
+  const totalRowsReturned = options?.totalRowsReturned ?? 0;
+  let thailandRank: number | null | undefined;
+  let thailandRankSource: RankBoardCreatorItem['thailandRankSource'];
+  let thailandRankScope: 'affiliate' | 'all' | undefined;
+
+  if (isKeywordSearch) {
+    if (explicitGlobalRank !== null && explicitGlobalRank >= 1) {
+      thailandRank = Math.floor(explicitGlobalRank);
+      thailandRankSource = 'kalodata_api';
+      thailandRankScope = options?.rankScope;
+    } else if (
+      genericRank !== null &&
+      genericRank >= 1 &&
+      totalRowsReturned > 0 &&
+      Math.floor(genericRank) > totalRowsReturned
+    ) {
+      // A rank strictly greater than the returned search result count is unmistakably an upstream global rank
+      thailandRank = Math.floor(genericRank);
+      thailandRankSource = 'kalodata_api';
+      thailandRankScope = options?.rankScope;
+    } else {
+      thailandRank = null;
+      thailandRankSource = 'search_result';
+    }
+  } else {
+    thailandRank = rank;
+    thailandRankSource = 'leaderboard';
+    thailandRankScope = options?.rankScope;
+  }
 
   const cat = pickCreatorCategory(row);
   const rawCreatorType = normalizeCreatorType(
@@ -2458,6 +2525,9 @@ export function parseRawCreatorRow(
   return {
     id,
     rank,
+    ...(thailandRank !== undefined ? { thailandRank } : {}),
+    ...(thailandRankSource ? { thailandRankSource } : {}),
+    ...(thailandRankScope ? { thailandRankScope } : {}),
     handle,
     nickname,
     ...(avatarUrl ? { avatarUrl } : {}),
@@ -2511,8 +2581,12 @@ export async function fetchKalodataThailandCreators(params: {
     );
   }
 
-  const cleanQuery = (params.query ?? '').trim().slice(0, 100);
-  const affiliateOnly = params.affiliateOnly !== false;
+  const normalizedQuery = normalizeCreatorSearchQuery(params.query ?? '');
+  const cleanQuery = normalizedQuery.query;
+  // Default Top 100 leaderboard to Affiliate Only; allow direct @username/keyword lookups to find any creator
+  const affiliateOnly = cleanQuery
+    ? params.affiliateOnly === true
+    : params.affiliateOnly !== false;
   const cleanCateIds = Array.from(
     new Set(
       (params.cateIds ?? [])
@@ -2608,9 +2682,14 @@ export async function fetchKalodataThailandCreators(params: {
     const rows = asList(rankData);
     const seenIds = new Set<string>();
     const parsedCreators: RankBoardCreatorItem[] = [];
+    const rankScope: 'affiliate' | 'all' = affiliateOnly ? 'affiliate' : 'all';
+    const pageOffset = (pageNumber - 1) * pageSize;
     for (let idx = 0; idx < rows.length; idx += 1) {
-      const parsed = parseRawCreatorRow(rows[idx], idx + 1, {
+      const parsed = parseRawCreatorRow(rows[idx], pageOffset + idx + 1, {
         defaultAffiliate: affiliateOnly && usedUpstreamAffiliateFilter,
+        isKeywordSearch: Boolean(cleanQuery),
+        totalRowsReturned: rows.length,
+        rankScope,
       });
       if (!parsed || seenIds.has(parsed.id)) continue;
       if (
@@ -2633,17 +2712,29 @@ export async function fetchKalodataThailandCreators(params: {
       );
     }
 
-    // Always rank strictly by Revenue (GMV) descending, tie-breaking by Sales Volume descending
-    parsedCreators.sort(
-      (a, b) =>
-        b.revenueThb - a.revenueThb ||
-        b.salesVolume - a.salesVolume ||
-        a.rank - b.rank
-    );
-    const creators: RankBoardCreatorItem[] = parsedCreators.map((item, idx) => ({
-      ...item,
-      rank: idx + 1,
-    }));
+    let creators: RankBoardCreatorItem[];
+    if (cleanQuery) {
+      // Float exact @handle matches to #1 and exclude unrelated fallback rows, preserving any verified thailandRank
+      creators = rankCreatorSearchMatches(parsedCreators, cleanQuery);
+    } else {
+      // Rank leaderboard strictly by Revenue (GMV) descending, tie-breaking by Sales Volume descending
+      parsedCreators.sort(
+        (a, b) =>
+          b.revenueThb - a.revenueThb ||
+          b.salesVolume - a.salesVolume ||
+          a.rank - b.rank
+      );
+      creators = parsedCreators.map((item, idx) => {
+        const exactRank = pageOffset + idx + 1;
+        return {
+          ...item,
+          rank: exactRank,
+          thailandRank: exactRank,
+          thailandRankSource: 'leaderboard',
+          thailandRankScope: rankScope,
+        };
+      });
+    }
 
     if (creators.length > 0) {
       if (creatorSearchCache.size > 40) {
@@ -2942,10 +3033,29 @@ export function parseRawCreatorDetail(
   const topProducts = extractCreatorTopProducts(row);
   const topVideos = extractCreatorTopVideos(row);
 
+  const explicitDetailRank = pickCreatorNumber(row, [
+    'overall_rank',
+    'country_rank',
+    'region_rank',
+    'th_rank',
+    'revenue_rank',
+    'gmv_rank',
+    'creator_rank',
+    'rank_num',
+    'rank_no',
+    'ranking',
+    'rank',
+  ]);
+  const thailandRank =
+    explicitDetailRank !== null && explicitDetailRank >= 1
+      ? Math.floor(explicitDetailRank)
+      : null;
+
   return {
     creatorId,
     dateRange,
     fetchedAt,
+    ...(thailandRank !== null ? { thailandRank } : {}),
     ...(rawHandle ? { handle: rawHandle } : {}),
     ...(nickname ? { nickname } : {}),
     ...(avatarUrl ? { avatarUrl } : {}),
@@ -3076,5 +3186,179 @@ export async function fetchKalodataCreatorDetail(params: {
     inFlightCreatorDetails.delete(cacheKey);
   }
 }
+
+/**
+ * Locates a creator's exact Thailand TikTok Shop leaderboard rank by scanning
+ * /tiktok/creator/rank pages (100 creators/page, sorted by revenue DESC).
+ * Reuses cached pages at 0 cr and stops immediately as soon as the creator is found
+ * (or once leaderboard GMV drops well below the creator's GMV).
+ */
+export async function locateKalodataCreatorExactRank(params: {
+  creatorId?: string;
+  handle?: string;
+  revenueThb?: number | null;
+  dateRange?: 'last7Day' | 'last30Day';
+  affiliateOnly?: boolean;
+  maxPages?: number;
+  cachedPage1Creators?: RankBoardCreatorItem[] | null;
+  guardrails?: CreditGuardrails;
+}): Promise<KalodataCreatorRankLocateResponse> {
+  const { key: apiKey } = getActiveKalodataKey();
+  if (!apiKey) {
+    throw new KalodataApiError(
+      'KALODATA_NOT_CONNECTED',
+      'Kalodata API key is not configured on the server.',
+      503
+    );
+  }
+
+  const targetId = (params.creatorId ?? '').trim();
+  const targetHandle = normalizeCreatorHandle(params.handle ?? '').toLowerCase();
+  if (!targetId && !targetHandle) {
+    throw new KalodataApiError(
+      'KALODATA_UPSTREAM_ERROR',
+      'Creator ID or username is required to locate exact rank.',
+      400
+    );
+  }
+
+  const dateRange = normalizeKalodataDateRange(params.dateRange);
+  const affiliateOnly = params.affiliateOnly !== false;
+  const scope: 'affiliate' | 'all' = affiliateOnly ? 'affiliate' : 'all';
+  const maxPages = Math.max(1, Math.min(10, Math.floor(params.maxPages ?? 5)));
+  const pageSize = 100;
+  const targetRevenue =
+    typeof params.revenueThb === 'number' && Number.isFinite(params.revenueThb) && params.revenueThb > 0
+      ? params.revenueThb
+      : null;
+
+  const isTargetMatch = (item: RankBoardCreatorItem): boolean => {
+    if (targetId && item.id === targetId) return true;
+    const itemHandle = normalizeCreatorHandle(item.handle).toLowerCase();
+    return Boolean(targetHandle) && itemHandle === targetHandle;
+  };
+
+  let totalChecked = 0;
+  let pagesScanned = 0;
+  let cachedPagesUsed = 0;
+  let totalCreditsUsed = 0;
+  let latestBalance: KalodataCreditBalance | null = lastKnownBalance;
+  let cutoffGmvThb: number | null = null;
+  let remainingSpendCap =
+    typeof params.guardrails?.maxSpendRemaining === 'number' &&
+    Number.isFinite(params.guardrails.maxSpendRemaining)
+      ? params.guardrails.maxSpendRemaining
+      : null;
+
+  for (let page = 1; page <= maxPages; page += 1) {
+    let pageCreators: RankBoardCreatorItem[];
+    let usedCache = false;
+
+    if (
+      page === 1 &&
+      affiliateOnly &&
+      Array.isArray(params.cachedPage1Creators) &&
+      params.cachedPage1Creators.length > 0
+    ) {
+      pageCreators = params.cachedPage1Creators;
+      usedCache = true;
+    } else {
+      const pageRes = await fetchKalodataThailandCreators({
+        query: '',
+        affiliateOnly,
+        pageNumber: page,
+        pageSize,
+        dateRange,
+        forceRefresh: false,
+        guardrails: {
+          minBalanceReserve: params.guardrails?.minBalanceReserve,
+          maxSpendRemaining: remainingSpendCap,
+          estimatedCost: 0.2,
+        },
+      });
+      pageCreators = pageRes.creators;
+      usedCache = pageRes.fromCache;
+      if (pageRes.balance) latestBalance = pageRes.balance;
+      const spent =
+        typeof pageRes.creditsUsed === 'number' && Number.isFinite(pageRes.creditsUsed)
+          ? pageRes.creditsUsed
+          : 0;
+      totalCreditsUsed += spent;
+      if (remainingSpendCap !== null) {
+        remainingSpendCap = Math.max(0, remainingSpendCap - spent);
+      }
+    }
+
+    pagesScanned += 1;
+    if (usedCache) cachedPagesUsed += 1;
+
+    if (pageCreators.length === 0) {
+      break;
+    }
+
+    const matchIndex = pageCreators.findIndex(isTargetMatch);
+    if (matchIndex >= 0) {
+      const matched = pageCreators[matchIndex];
+      const exactRank = (page - 1) * pageSize + matchIndex + 1;
+      return {
+        found: true,
+        thailandRank: exactRank,
+        thailandRankSource: 'leaderboard',
+        thailandRankScope: scope,
+        scannedCount: totalChecked + pageCreators.length,
+        thailandRankFloor: null,
+        cutoffGmvThb: null,
+        pagesScanned,
+        cachedPagesUsed,
+        creditsUsed: Math.round(totalCreditsUsed * 100) / 100,
+        balance: latestBalance,
+        matchedCreator: {
+          ...matched,
+          rank: exactRank,
+          thailandRank: exactRank,
+          thailandRankSource: 'leaderboard',
+          thailandRankScope: scope,
+        },
+      };
+    }
+
+    totalChecked = (page - 1) * pageSize + pageCreators.length;
+    const lastRow = pageCreators[pageCreators.length - 1];
+    if (lastRow && Number.isFinite(lastRow.revenueThb) && lastRow.revenueThb >= 0) {
+      cutoffGmvThb = lastRow.revenueThb;
+    }
+
+    // Stop early if leaderboard has ended or page top GMV has dropped well below the target creator's GMV
+    if (pageCreators.length < Math.floor(pageSize * 0.6)) {
+      break;
+    }
+    const firstRow = pageCreators[0];
+    if (
+      targetRevenue !== null &&
+      firstRow &&
+      Number.isFinite(firstRow.revenueThb) &&
+      firstRow.revenueThb > 0 &&
+      firstRow.revenueThb < targetRevenue * 0.7
+    ) {
+      break;
+    }
+  }
+
+  return {
+    found: false,
+    thailandRank: null,
+    thailandRankSource: 'outside_scan',
+    thailandRankScope: scope,
+    scannedCount: totalChecked,
+    thailandRankFloor: totalChecked > 0 ? totalChecked : null,
+    cutoffGmvThb,
+    pagesScanned,
+    cachedPagesUsed,
+    creditsUsed: Math.round(totalCreditsUsed * 100) / 100,
+    balance: latestBalance,
+    matchedCreator: null,
+  };
+}
+
 
 

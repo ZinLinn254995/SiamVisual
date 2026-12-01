@@ -7,10 +7,15 @@ import type {
   CreatorRankBoardSnapshot,
   DeepVideoIdeaBlueprint,
   KalodataCategoryItem,
+  ProductAiAnalysis,
   ProductItem,
+  ProductStylePromptsMap,
   RankBoardSnapshot,
   RecentSearchEntry,
+  SavedStylePromptEntry,
+  VideoAdPlan,
   VideoIdeaConcept,
+  VideoIdeaIndex,
   VideoIdeasStrategyPack,
 } from './src/types.ts';
 import {
@@ -21,6 +26,7 @@ import {
   fetchKalodataLiveCategories,
   getCachedKalodataStatus,
   KalodataApiError,
+  locateKalodataCreatorExactRank,
   OFFICIAL_TH_CATEGORIES,
   sanitizeKalodataErrorText,
   verifyAndConnectKalodataKey,
@@ -38,10 +44,18 @@ import {
 } from './server/productService.ts';
 import { sanitizeProductPayloadForAi } from './server/productSanitizer.ts';
 import {
+  generateCustomStylePromptWithAi,
+  isValidPromptStyleId,
+} from './server/stylePromptService.ts';
+import {
   downloadAllowedProductImage,
   ImageDownloadError,
   sanitizeDownloadFilename,
 } from './server/imageDownload.ts';
+import {
+  applyLeaderboardRankCrossCheck,
+  normalizeCreatorSearchQuery,
+} from './src/lib/creatorRankAnalytics.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -473,6 +487,255 @@ async function writeServerLiveCategoriesCache(
     console.warn('Could not persist live categories to disk cache:', err);
   }
   return next;
+}
+
+interface ServerStudioPromptsCacheFile {
+  productAnalysisCache: Record<string, ProductAiAnalysis>;
+  ideaPlansCache: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
+  stylePromptsCache: Record<string, ProductStylePromptsMap>;
+  updatedAt: string;
+}
+
+const STUDIO_PROMPTS_CACHE_FILE = path.join(RANK_BOARD_CACHE_DIR, 'studio-prompts.json');
+let studioPromptsServerCache: ServerStudioPromptsCacheFile | null = null;
+
+function parseServerIsoMs(value?: string | null): number {
+  if (!value || typeof value !== 'string') return 0;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function sanitizeServerStylePromptsCache(
+  raw: unknown
+): Record<string, ProductStylePromptsMap> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, ProductStylePromptsMap> = {};
+  for (const [productId, styleMap] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanProductId = typeof productId === 'string' ? productId.trim().slice(0, 120) : '';
+    if (!cleanProductId || !styleMap || typeof styleMap !== 'object' || Array.isArray(styleMap)) {
+      continue;
+    }
+    const cleanStyles: ProductStylePromptsMap = {};
+    for (const [styleId, entry] of Object.entries(styleMap as Record<string, unknown>)) {
+      const cleanStyleId = typeof styleId === 'string' ? styleId.trim().slice(0, 100) : '';
+      if (!cleanStyleId || !entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const obj = entry as Record<string, unknown>;
+      if (
+        typeof obj.prompt !== 'string' ||
+        !obj.prompt.trim() ||
+        typeof obj.fitNoteMy !== 'string' ||
+        typeof obj.angleLabel !== 'string' ||
+        typeof obj.generatedAt !== 'string'
+      ) {
+        continue;
+      }
+      cleanStyles[cleanStyleId] = {
+        prompt: obj.prompt.trim().slice(0, 1600),
+        fitNoteMy: obj.fitNoteMy.slice(0, 400),
+        angleLabel: obj.angleLabel.slice(0, 120),
+        generatedAt: obj.generatedAt.slice(0, 64),
+        ...(typeof obj.customNote === 'string' && obj.customNote.trim()
+          ? { customNote: obj.customNote.trim().slice(0, 240) }
+          : {}),
+      };
+    }
+    if (Object.keys(cleanStyles).length > 0) {
+      result[cleanProductId] = cleanStyles;
+    }
+  }
+  return result;
+}
+
+function mergeServerDeepIdea(
+  a?: DeepVideoIdeaBlueprint,
+  b?: DeepVideoIdeaBlueprint
+): DeepVideoIdeaBlueprint | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  if (a.id === b.id) {
+    const sheetA = a.visualProductionSheet;
+    const sheetB = b.visualProductionSheet;
+    const bestSheet =
+      sheetA && sheetB
+        ? parseServerIsoMs(sheetB.generatedAt) > parseServerIsoMs(sheetA.generatedAt)
+          ? sheetB
+          : sheetA
+        : sheetA ?? sheetB;
+    const base = parseServerIsoMs(b.createdAt) > parseServerIsoMs(a.createdAt) ? b : a;
+    return bestSheet ? { ...base, visualProductionSheet: bestSheet } : base;
+  }
+  const msA = Math.max(
+    parseServerIsoMs(a.createdAt),
+    parseServerIsoMs(a.visualProductionSheet?.generatedAt)
+  );
+  const msB = Math.max(
+    parseServerIsoMs(b.createdAt),
+    parseServerIsoMs(b.visualProductionSheet?.generatedAt)
+  );
+  return msB > msA ? b : a;
+}
+
+function mergeServerSingleAnalysis(
+  local: ProductAiAnalysis | undefined,
+  incoming: ProductAiAnalysis | undefined
+): ProductAiAnalysis | undefined {
+  if (!local) return incoming;
+  if (!incoming) return local;
+
+  const base =
+    parseServerIsoMs(incoming.analyzedAt) > parseServerIsoMs(local.analyzedAt)
+      ? incoming
+      : local;
+  const currentIdea = mergeServerDeepIdea(local.currentIdea, incoming.currentIdea);
+
+  const savedById = new Map<string, DeepVideoIdeaBlueprint>();
+  for (const idea of [...(local.savedIdeas ?? []), ...(incoming.savedIdeas ?? [])]) {
+    if (!idea?.id) continue;
+    const existing = savedById.get(idea.id);
+    savedById.set(idea.id, mergeServerDeepIdea(existing, idea) ?? idea);
+  }
+  const mergedSavedIdeas = Array.from(savedById.values()).sort(
+    (x, y) => parseServerIsoMs(y.createdAt) - parseServerIsoMs(x.createdAt)
+  );
+
+  const seoA = local.tiktokSeoPack;
+  const seoB = incoming.tiktokSeoPack;
+  const tiktokSeoPack =
+    seoA && seoB
+      ? parseServerIsoMs(seoB.generatedAt) > parseServerIsoMs(seoA.generatedAt)
+        ? seoB
+        : seoA
+      : seoA ?? seoB;
+
+  return {
+    ...base,
+    ...(currentIdea ? { currentIdea } : {}),
+    ...(mergedSavedIdeas.length > 0 ? { savedIdeas: mergedSavedIdeas } : {}),
+    ...(tiktokSeoPack ? { tiktokSeoPack } : {}),
+  };
+}
+
+async function readServerStudioPromptsCache(): Promise<ServerStudioPromptsCacheFile> {
+  if (studioPromptsServerCache) return studioPromptsServerCache;
+  try {
+    const raw = await fs.readFile(STUDIO_PROMPTS_CACHE_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<ServerStudioPromptsCacheFile>;
+    if (parsed && typeof parsed === 'object') {
+      studioPromptsServerCache = {
+        productAnalysisCache:
+          parsed.productAnalysisCache &&
+          typeof parsed.productAnalysisCache === 'object' &&
+          !Array.isArray(parsed.productAnalysisCache)
+            ? parsed.productAnalysisCache
+            : {},
+        ideaPlansCache:
+          parsed.ideaPlansCache &&
+          typeof parsed.ideaPlansCache === 'object' &&
+          !Array.isArray(parsed.ideaPlansCache)
+            ? parsed.ideaPlansCache
+            : {},
+        stylePromptsCache: sanitizeServerStylePromptsCache(parsed.stylePromptsCache),
+        updatedAt:
+          typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+      };
+      return studioPromptsServerCache;
+    }
+  } catch {
+    // No disk cache yet
+  }
+  studioPromptsServerCache = {
+    productAnalysisCache: {},
+    ideaPlansCache: {},
+    stylePromptsCache: {},
+    updatedAt: new Date(0).toISOString(),
+  };
+  return studioPromptsServerCache;
+}
+
+async function writeServerStudioPromptsCache(
+  next: ServerStudioPromptsCacheFile
+): Promise<void> {
+  studioPromptsServerCache = next;
+  try {
+    await fs.mkdir(RANK_BOARD_CACHE_DIR, { recursive: true });
+    await fs.writeFile(STUDIO_PROMPTS_CACHE_FILE, JSON.stringify(next), 'utf8');
+  } catch (err) {
+    console.warn('Could not persist Studio prompts to disk cache:', err);
+  }
+}
+
+function mergeServerStudioPromptsData(
+  current: ServerStudioPromptsCacheFile,
+  incoming: Partial<{
+    productAnalysisCache: Record<string, ProductAiAnalysis>;
+    ideaPlansCache: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
+    stylePromptsCache: Record<string, ProductStylePromptsMap>;
+  }>
+): ServerStudioPromptsCacheFile {
+  const nextAnalysis: Record<string, ProductAiAnalysis> = { ...current.productAnalysisCache };
+  if (
+    incoming.productAnalysisCache &&
+    typeof incoming.productAnalysisCache === 'object' &&
+    !Array.isArray(incoming.productAnalysisCache)
+  ) {
+    for (const [productId, rec] of Object.entries(incoming.productAnalysisCache)) {
+      if (!productId || !rec || typeof rec !== 'object') continue;
+      const merged = mergeServerSingleAnalysis(nextAnalysis[productId], rec);
+      if (merged) {
+        nextAnalysis[productId] = merged;
+      }
+    }
+  }
+
+  const nextPlans: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>> = {
+    ...current.ideaPlansCache,
+  };
+  if (
+    incoming.ideaPlansCache &&
+    typeof incoming.ideaPlansCache === 'object' &&
+    !Array.isArray(incoming.ideaPlansCache)
+  ) {
+    for (const [productId, plans] of Object.entries(incoming.ideaPlansCache)) {
+      if (!productId || !plans || typeof plans !== 'object') continue;
+      const cur = { ...(nextPlans[productId] ?? {}) };
+      for (const idx of [0, 1, 2] as const) {
+        const inc = plans[idx];
+        if (!inc) continue;
+        const existing = cur[idx];
+        if (!existing || parseServerIsoMs(inc.createdAt) > parseServerIsoMs(existing.createdAt)) {
+          cur[idx] = inc;
+        }
+      }
+      if (Object.keys(cur).length > 0) {
+        nextPlans[productId] = cur;
+      }
+    }
+  }
+
+  const nextStyles: Record<string, ProductStylePromptsMap> = { ...current.stylePromptsCache };
+  const cleanIncomingStyles = sanitizeServerStylePromptsCache(incoming.stylePromptsCache);
+  for (const [productId, styles] of Object.entries(cleanIncomingStyles)) {
+    const cur = { ...(nextStyles[productId] ?? {}) };
+    for (const [styleId, entry] of Object.entries(styles)) {
+      const existing = cur[styleId];
+      if (
+        !existing ||
+        parseServerIsoMs(entry.generatedAt) > parseServerIsoMs(existing.generatedAt)
+      ) {
+        cur[styleId] = entry;
+      }
+    }
+    if (Object.keys(cur).length > 0) {
+      nextStyles[productId] = cur;
+    }
+  }
+
+  return {
+    productAnalysisCache: nextAnalysis,
+    ideaPlansCache: nextPlans,
+    stylePromptsCache: nextStyles,
+    updatedAt: new Date().toISOString(),
+  };
 }
 
 function parseOptionalNumber(val: unknown): number | null {
@@ -922,8 +1185,9 @@ async function startServer() {
       const body = req.body as Record<string, unknown> | undefined;
       const dateRange: 'last7Day' | 'last30Day' =
         body?.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
-      const query =
-        typeof body?.query === 'string' ? body.query.trim().slice(0, 100) : '';
+      const rawQuery =
+        typeof body?.query === 'string' ? body.query.trim().slice(0, 200) : '';
+      const query = normalizeCreatorSearchQuery(rawQuery).query;
       const rawCateIds = Array.isArray(body?.cateIds) ? body.cateIds : [];
       const cateIds = rawCateIds
         .filter((id): id is string => typeof id === 'string')
@@ -939,7 +1203,7 @@ async function startServer() {
         dateRange,
         query,
         cateIds,
-        affiliateOnly: true,
+        affiliateOnly: !query,
         forceRefresh,
         guardrails: {
           minBalanceReserve,
@@ -950,7 +1214,78 @@ async function startServer() {
       // Only overwrite persistent default Top 100 cache when unfiltered
       if (result.snapshot && !query && cateIds.length === 0) {
         await writeServerCreatorRankBoardSnapshot(result.snapshot);
+      } else if (result.snapshot && query) {
+        // Zero-credit exact rank cross-check against cached Thailand Top 100 leaderboard
+        const cachedBoard = await readServerCreatorRankBoardCache();
+        const cachedForRange = cachedBoard[dateRange];
+        if (cachedForRange && cachedForRange.creators.length > 0) {
+          result.snapshot = {
+            ...result.snapshot,
+            creators: applyLeaderboardRankCrossCheck(
+              result.snapshot.creators,
+              cachedForRange.creators,
+              cachedForRange.affiliateOnly === false ? 'all' : 'affiliate'
+            ),
+          };
+        }
       }
+      res.json(result);
+    } catch (err) {
+      const mapped = mapApiError(err);
+      res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
+    }
+  });
+
+  // Explicit user-triggered Exact Thailand Rank Locator (scans TH leaderboard pages 1..N, stops immediately when found)
+  app.post('/api/rank-board/creators/locate-rank', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const creatorId =
+        typeof body?.creatorId === 'string' ? body.creatorId.trim().slice(0, 64) : '';
+      const rawHandle =
+        typeof body?.handle === 'string' ? body.handle.trim().slice(0, 80) : '';
+      const cleanHandle = normalizeCreatorSearchQuery(rawHandle).query;
+      if (!creatorId && !cleanHandle) {
+        res.status(400).json({ error: 'Valid creatorId or handle is required.' });
+        return;
+      }
+      if (creatorId && !/^[A-Za-z0-9._-]{1,64}$/.test(creatorId)) {
+        res.status(400).json({ error: 'Invalid creatorId format.' });
+        return;
+      }
+
+      const dateRange: 'last7Day' | 'last30Day' =
+        body?.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
+      const affiliateOnly = body?.affiliateOnly !== false;
+      const requestedMaxPages = parseOptionalNumber(body?.maxPages);
+      const maxPages =
+        requestedMaxPages !== null
+          ? Math.max(1, Math.min(10, Math.floor(requestedMaxPages)))
+          : 5;
+      const revenueThb = parseOptionalNumber(body?.revenueThb);
+      const minBalanceReserve = parseOptionalNumber(body?.minBalanceReserve);
+      const maxSpendRemaining = parseOptionalNumber(body?.maxSpendRemaining);
+
+      const cachedBoard = await readServerCreatorRankBoardCache();
+      const cachedPage1Creators =
+        affiliateOnly && cachedBoard[dateRange]?.creators?.length
+          ? cachedBoard[dateRange]!.creators
+          : null;
+
+      const result = await locateKalodataCreatorExactRank({
+        creatorId: creatorId || undefined,
+        handle: cleanHandle || undefined,
+        revenueThb,
+        dateRange,
+        affiliateOnly,
+        maxPages,
+        cachedPage1Creators,
+        guardrails: {
+          minBalanceReserve,
+          maxSpendRemaining,
+          estimatedCost: 0.2,
+        },
+      });
       res.json(result);
     } catch (err) {
       const mapped = mapApiError(err);
@@ -1135,6 +1470,117 @@ async function startServer() {
       res.json({ ok: true });
     } catch {
       res.status(500).json({ error: 'Failed to clear search history.' });
+    }
+  });
+
+  // Persistent Product Studio Generated Prompts endpoints (survives reloads, cache clears & quota caps)
+  app.get('/api/studio-prompts', async (_req, res) => {
+    try {
+      const cache = await readServerStudioPromptsCache();
+      res.json(cache);
+    } catch {
+      res.json({
+        productAnalysisCache: {},
+        ideaPlansCache: {},
+        stylePromptsCache: {},
+        updatedAt: new Date(0).toISOString(),
+      });
+    }
+  });
+
+  app.put('/api/studio-prompts/sync', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const current = await readServerStudioPromptsCache();
+      const merged = mergeServerStudioPromptsData(current, {
+        productAnalysisCache:
+          body?.productAnalysisCache && typeof body.productAnalysisCache === 'object'
+            ? (body.productAnalysisCache as Record<string, ProductAiAnalysis>)
+            : undefined,
+        ideaPlansCache:
+          body?.ideaPlansCache && typeof body.ideaPlansCache === 'object'
+            ? (body.ideaPlansCache as Record<
+                string,
+                Partial<Record<VideoIdeaIndex, VideoAdPlan>>
+              >)
+            : undefined,
+        stylePromptsCache:
+          body?.stylePromptsCache && typeof body.stylePromptsCache === 'object'
+            ? (body.stylePromptsCache as Record<string, ProductStylePromptsMap>)
+            : undefined,
+      });
+      await writeServerStudioPromptsCache(merged);
+      res.json(merged);
+    } catch {
+      res.status(500).json({ error: 'Failed to sync Product Studio prompts.' });
+    }
+  });
+
+  app.post('/api/studio-prompts/upsert', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const productId = typeof body?.productId === 'string' ? body.productId.trim().slice(0, 120) : '';
+      if (!productId) {
+        res.status(400).json({ error: 'Valid productId is required.' });
+        return;
+      }
+
+      const current = await readServerStudioPromptsCache();
+      const next: ServerStudioPromptsCacheFile = {
+        productAnalysisCache: { ...current.productAnalysisCache },
+        ideaPlansCache: { ...current.ideaPlansCache },
+        stylePromptsCache: { ...current.stylePromptsCache },
+        updatedAt: new Date().toISOString(),
+      };
+
+      if (body?.analysis && typeof body.analysis === 'object' && !Array.isArray(body.analysis)) {
+        // Explicit replace when client explicitly saves/deletes savedIdeas, or merge otherwise
+        if (body.replaceAnalysis === true) {
+          next.productAnalysisCache[productId] = body.analysis as ProductAiAnalysis;
+        } else {
+          const merged = mergeServerSingleAnalysis(
+            next.productAnalysisCache[productId],
+            body.analysis as ProductAiAnalysis
+          );
+          if (merged) {
+            next.productAnalysisCache[productId] = merged;
+          }
+        }
+      }
+
+      const rawIdeaIdx = body?.ideaIndex;
+      if (
+        (rawIdeaIdx === 0 || rawIdeaIdx === 1 || rawIdeaIdx === 2) &&
+        body?.plan &&
+        typeof body.plan === 'object'
+      ) {
+        next.ideaPlansCache[productId] = {
+          ...(next.ideaPlansCache[productId] ?? {}),
+          [rawIdeaIdx]: body.plan as VideoAdPlan,
+        };
+      }
+
+      if (
+        typeof body?.styleId === 'string' &&
+        body.styleId.trim() &&
+        body?.stylePrompt &&
+        typeof body.stylePrompt === 'object'
+      ) {
+        const cleanStyleMap = sanitizeServerStylePromptsCache({
+          [productId]: { [body.styleId.trim()]: body.stylePrompt },
+        });
+        if (cleanStyleMap[productId]) {
+          next.stylePromptsCache[productId] = {
+            ...(next.stylePromptsCache[productId] ?? {}),
+            ...cleanStyleMap[productId],
+          };
+        }
+      }
+
+      await writeServerStudioPromptsCache(next);
+      res.json({ ok: true, updatedAt: next.updatedAt });
+    } catch {
+      res.status(500).json({ error: 'Failed to save Product Studio prompt.' });
     }
   });
 
@@ -1424,6 +1870,83 @@ async function startServer() {
         res.end();
         return;
       }
+      const mapped = mapApiError(err);
+      res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
+    }
+  });
+
+  // AI Custom One-Line Style Prompt generator (requires reference product image, 0 Kalodata credits)
+  app.post('/api/products/style-prompt', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const product = body?.product as ProductItem | undefined;
+      const styleId = body?.styleId;
+      const hasReferenceImage = body?.hasReferenceImage === true;
+      const customNote =
+        typeof body?.customNote === 'string' ? body.customNote.trim().slice(0, 240) : undefined;
+      const previousPrompt =
+        typeof body?.previousPrompt === 'string'
+          ? body.previousPrompt.trim().slice(0, 600)
+          : undefined;
+
+      if (!hasReferenceImage) {
+        res.status(400).json({
+          error: 'Reference product image is required before generating a prompt.',
+          code: 'REFERENCE_IMAGE_REQUIRED',
+        });
+        return;
+      }
+
+      if (
+        !product ||
+        typeof product !== 'object' ||
+        typeof product.thaiTitle !== 'string' ||
+        !product.thaiTitle.trim()
+      ) {
+        res.status(400).json({ error: 'Valid product details are required.' });
+        return;
+      }
+
+      if (!isValidPromptStyleId(styleId)) {
+        res.status(400).json({ error: 'Valid ready-made prompt style ID is required.' });
+        return;
+      }
+
+      const safeProduct = sanitizeProductPayloadForAi(product, { forVideoPlan: false });
+      const result = await generateCustomStylePromptWithAi({
+        product: safeProduct,
+        styleId,
+        hasReferenceImage: true,
+        customNote,
+        previousPrompt,
+      });
+
+      // Immediately persist generated AI Custom Prompt to server disk cache
+      if (typeof product.id === 'string' && product.id.trim()) {
+        try {
+          const current = await readServerStudioPromptsCache();
+          const savedEntry: SavedStylePromptEntry = {
+            prompt: result.prompt,
+            fitNoteMy: result.fitNoteMy,
+            angleLabel: result.angleLabel,
+            generatedAt: result.generatedAt,
+            ...(customNote ? { customNote } : {}),
+          };
+          const merged = mergeServerStudioPromptsData(current, {
+            stylePromptsCache: {
+              [product.id.trim()]: {
+                [styleId]: savedEntry,
+              },
+            },
+          });
+          await writeServerStudioPromptsCache(merged);
+        } catch {
+          // Non-fatal: client also persists to localStorage & IndexedDB
+        }
+      }
+
+      res.json(result);
+    } catch (err) {
       const mapped = mapApiError(err);
       res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
     }

@@ -521,6 +521,7 @@ export interface RankBoardSnapshot {
   products: ProductItem[];
   categoryMarket: RankBoardCategoryMarketItem[];
   marketSummary: RankBoardMarketSummary;
+  totalMarketRevenueThb?: number | null;
   creditsUsed: number | null;
   categorySource: 'kalodata_category_rank' | 'top100_aggregate';
 }
@@ -531,9 +532,24 @@ export type CreatorAffiliateScope = 'affiliate_only' | 'all';
 
 export type CreatorDominantChannel = 'video' | 'live' | 'shop' | 'balanced';
 
+export type CreatorRankSource =
+  | 'leaderboard'
+  | 'kalodata_api'
+  | 'outside_top100'
+  | 'outside_scan'
+  | 'search_result';
+
 export interface RankBoardCreatorItem {
   id: string;
   rank: number;
+  /** Exact verified Thailand TikTok Shop rank (#1, #247, etc.) when known; null when unverified or outside scanned range. */
+  thailandRank?: number | null;
+  thailandRankSource?: CreatorRankSource;
+  thailandRankScope?: 'affiliate' | 'all';
+  /** Verified rank floor when confirmed outside a scanned leaderboard (e.g. 100 => > #100, 1000 => > #1,000). */
+  thailandRankFloor?: number | null;
+  /** GMV threshold of the last ranked creator in the scanned leaderboard (e.g. #100 or #1,000 creator GMV). */
+  thailandRankCutoffGmvThb?: number | null;
   handle: string;
   nickname: string;
   avatarUrl?: string;
@@ -617,6 +633,7 @@ export interface CreatorDetailRecord {
   creatorId: string;
   dateRange: SearchDateRange;
   fetchedAt: string;
+  thailandRank?: number | null;
   handle?: string;
   nickname?: string;
   avatarUrl?: string;
@@ -648,19 +665,50 @@ export interface CreatorDetailRecord {
   topVideos?: CreatorTopVideoItem[];
 }
 
+export interface SavedCreatorEntry {
+  id: string;
+  savedAt: string;
+  dateRange: SearchDateRange;
+  creator: RankBoardCreatorItem;
+  detail?: CreatorDetailRecord | null;
+}
+
+export interface CreatorSearchHistoryEntry {
+  id: string;
+  searchedAt: string;
+  query: string;
+  rawQuery?: string;
+  dateRange: SearchDateRange;
+  creators: RankBoardCreatorItem[];
+  creditsUsed: number | null;
+}
+
+export interface SavedStylePromptEntry {
+  prompt: string;
+  fitNoteMy: string;
+  angleLabel: string;
+  generatedAt: string;
+  customNote?: string;
+}
+
+export type ProductStylePromptsMap = Record<string, SavedStylePromptEntry>;
+
 export interface BackupPayload {
   app: 'SiamVisual';
   version: 1 | 2 | 3 | 4 | 5;
   exportedAt: string;
   entries: SavedHistoryEntry[];
+  savedCreators?: SavedCreatorEntry[];
   limits?: KalodataLimitSettings;
   recentSearches?: RecentSearchEntry[];
   deepInsightsCache?: Record<string, SavedDeepInsightRecord>;
   productAnalysisCache?: Record<string, ProductAiAnalysis>;
   ideaPlansCache?: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
+  stylePromptsCache?: Record<string, ProductStylePromptsMap>;
   productSnapshots?: Record<string, import('./types/metrics').ProductObservationSnapshot[]>;
   rankBoardSnapshot?: RankBoardSnapshot | null;
 }
+
 
 
 

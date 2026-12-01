@@ -2,6 +2,8 @@ import type {
   BackupPayload,
   CreatorDetailRecord,
   CreatorRankBoardSnapshot,
+  CreatorSearchHistoryEntry,
+  DeepVideoIdeaBlueprint,
   KalodataCategoryItem,
   KalodataLimitSettings,
   Language,
@@ -10,14 +12,19 @@ import type {
   ProductItem,
   ProductKalodataMetrics,
   ProductObservationSnapshot,
+  ProductStylePromptsMap,
   ProductValidatedMetrics,
+  RankBoardCreatorItem,
   RankBoardSnapshot,
   RecentSearchEntry,
   ResultGridCols,
   ResultListZoom,
   ResultViewMode,
+  SavedCreatorEntry,
   SavedDeepInsightRecord,
   SavedHistoryEntry,
+  SavedStylePromptEntry,
+  SearchDateRange,
   Theme,
   VideoAdPlan,
   VideoIdeaIndex,
@@ -45,6 +52,9 @@ const DEEP_INSIGHTS_KEY = 'siamvisual_deep_insights_v1';
 const AI_EXPLANATIONS_KEY = 'siamvisual_ai_explanations_v1';
 const PRODUCT_ANALYSIS_KEY = 'siamvisual_product_analysis_v1';
 const IDEA_PLANS_KEY = 'siamvisual_idea_plans_v1';
+const STYLE_PROMPTS_KEY = 'siamvisual_style_prompts_v1';
+const STUDIO_SESSION_KEY = 'siamvisual_studio_session_v1';
+const PROMPT_GEN_UI_KEY = 'siamvisual_prompt_gen_ui_v1';
 const THEME_KEY = 'siamvisual_theme_v1';
 const LANG_KEY = 'siamvisual_lang_v1';
 const KALO_LIMITS_KEY = 'siamvisual_kalo_limits_v1';
@@ -57,15 +67,21 @@ const RANK_BOARD_LATEST_RANGE_KEY = 'siamvisual_rank_board_latest_range_v1';
 const CREATOR_RANK_BOARD_SNAPSHOT_KEY = 'siamvisual_creator_rank_board_v1';
 const CREATOR_RANK_BOARD_LATEST_RANGE_KEY = 'siamvisual_creator_rank_board_latest_range_v1';
 const CREATOR_DETAILS_CACHE_KEY = 'siamvisual_creator_details_v1';
+const SAVED_CREATORS_KEY = 'siamvisual_saved_creators_v1';
+const CREATOR_SEARCH_HISTORY_KEY = 'siamvisual_creator_search_history_v1';
 const DISCOVER_RECENT_SEARCH_ID_KEY = 'siamvisual_discover_recent_id_v1';
 const RECENT_SEARCH_TOMBSTONES_KEY = 'siamvisual_recent_search_tombstones_v1';
 const PINCH_HINT_SEEN_KEY = 'siamvisual_pinch_hint_seen_v1';
 
 const MAX_RECENT_SEARCHES = 30;
+const MAX_CREATOR_SEARCH_HISTORY = 30;
+const MAX_SAVED_CREATORS = 120;
 const RECENT_SEARCHES_IDB_NAME = 'siamvisual_recent_searches_db_v1';
 const RECENT_SEARCHES_IDB_STORE = 'search_history';
 const CATEGORIES_IDB_NAME = 'siamvisual_categories_db_v1';
 const CATEGORIES_IDB_STORE = 'categories';
+const STUDIO_PROMPTS_IDB_NAME = 'siamvisual_studio_prompts_db_v1';
+const STUDIO_PROMPTS_IDB_STORE = 'studio_prompts';
 
 export const DEFAULT_OFFICIAL_CATEGORIES: KalodataCategoryItem[] = [
   {
@@ -1197,6 +1213,7 @@ export function loadProductAnalysisCache(): Record<string, ProductAiAnalysis> {
 export function persistProductAnalysisCache(
   cache: Record<string, ProductAiAnalysis>
 ): void {
+  void writeStudioPromptsIdb('product_analysis', cache);
   try {
     localStorage.setItem(PRODUCT_ANALYSIS_KEY, JSON.stringify(cache));
   } catch {
@@ -1206,7 +1223,7 @@ export function persistProductAnalysisCache(
     try {
       localStorage.setItem(PRODUCT_ANALYSIS_KEY, JSON.stringify(Object.fromEntries(sorted)));
     } catch {
-      // Ignore gracefully
+      // Ignore gracefully — IndexedDB mirror still holds the full cache
     }
   }
 }
@@ -1236,6 +1253,7 @@ export function loadIdeaPlansCache(): Record<string, Partial<Record<VideoIdeaInd
 export function persistIdeaPlansCache(
   cache: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>
 ): void {
+  void writeStudioPromptsIdb('idea_plans', cache);
   try {
     localStorage.setItem(IDEA_PLANS_KEY, JSON.stringify(cache));
   } catch {
@@ -1243,7 +1261,7 @@ export function persistIdeaPlansCache(
     try {
       localStorage.setItem(IDEA_PLANS_KEY, JSON.stringify(Object.fromEntries(sorted)));
     } catch {
-      // Ignore gracefully
+      // Ignore gracefully — IndexedDB mirror still holds the full cache
     }
   }
 }
@@ -1494,9 +1512,11 @@ function pickRecordForIds<T>(
 
 export function buildBackupPayload(params: {
   entries: SavedHistoryEntry[];
+  savedCreators?: SavedCreatorEntry[];
   deepInsightsCache?: Record<string, SavedDeepInsightRecord>;
   productAnalysisCache?: Record<string, ProductAiAnalysis>;
   ideaPlansCache?: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
+  stylePromptsCache?: Record<string, ProductStylePromptsMap>;
   productSnapshots?: Record<string, ProductObservationSnapshot[]>;
   exportedAt?: string;
 }): BackupPayload {
@@ -1507,23 +1527,31 @@ export function buildBackupPayload(params: {
     params.productAnalysisCache ?? pickRecordForIds(loadProductAnalysisCache(), savedProductIds);
   const ideaPlansCache =
     params.ideaPlansCache ?? pickRecordForIds(loadIdeaPlansCache(), savedProductIds);
+  const stylePromptsCache =
+    params.stylePromptsCache ?? pickRecordForIds(loadStylePromptsCache(), savedProductIds);
   const productSnapshots =
     params.productSnapshots ?? pickRecordForIds(loadProductSnapshotsFromStorage(), savedProductIds);
+  const savedCreators = params.savedCreators ?? loadSavedCreators();
 
   return {
     app: 'SiamVisual',
     version: 5,
     exportedAt: params.exportedAt ?? new Date().toISOString(),
     entries: params.entries,
+    ...(savedCreators.length > 0 ? { savedCreators } : {}),
     deepInsightsCache,
     productAnalysisCache,
     ideaPlansCache,
+    ...(Object.keys(stylePromptsCache).length > 0 ? { stylePromptsCache } : {}),
     productSnapshots,
   };
 }
 
-export function exportHistoryBackup(entries: SavedHistoryEntry[]): void {
-  const payload = buildBackupPayload({ entries });
+export function exportHistoryBackup(
+  entries: SavedHistoryEntry[],
+  savedCreators?: SavedCreatorEntry[]
+): void {
+  const payload = buildBackupPayload({ entries, savedCreators });
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
     type: 'application/json;charset=utf-8',
   });
@@ -1540,9 +1568,11 @@ export function exportHistoryBackup(entries: SavedHistoryEntry[]): void {
 
 export interface ParsedBackupResult {
   entries: SavedHistoryEntry[];
+  savedCreators?: SavedCreatorEntry[];
   deepInsightsCache?: Record<string, SavedDeepInsightRecord>;
   productAnalysisCache?: Record<string, ProductAiAnalysis>;
   ideaPlansCache?: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
+  stylePromptsCache?: Record<string, ProductStylePromptsMap>;
   productSnapshots?: Record<string, ProductObservationSnapshot[]>;
 }
 
@@ -1556,14 +1586,22 @@ export function parseBackupFile(
     if (!parsed || typeof parsed !== 'object') return null;
 
     let rawEntries: unknown[] = [];
+    let savedCreators: SavedCreatorEntry[] | undefined;
     let deepInsightsCache: Record<string, SavedDeepInsightRecord> | undefined;
     let productAnalysisCache: Record<string, ProductAiAnalysis> | undefined;
     let ideaPlansCache: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>> | undefined;
+    let stylePromptsCache: Record<string, ProductStylePromptsMap> | undefined;
     let productSnapshots: Record<string, ProductObservationSnapshot[]> | undefined;
 
     if ('entries' in parsed && Array.isArray((parsed as BackupPayload).entries)) {
       const payload = parsed as BackupPayload;
       rawEntries = payload.entries;
+      if (Array.isArray(payload.savedCreators)) {
+        const validCreators = payload.savedCreators.filter(isValidSavedCreatorEntry);
+        if (validCreators.length > 0) {
+          savedCreators = validCreators;
+        }
+      }
       if (
         payload.deepInsightsCache &&
         typeof payload.deepInsightsCache === 'object' &&
@@ -1584,6 +1622,13 @@ export function parseBackupFile(
         !Array.isArray(payload.ideaPlansCache)
       ) {
         ideaPlansCache = payload.ideaPlansCache;
+      }
+      if (
+        payload.stylePromptsCache &&
+        typeof payload.stylePromptsCache === 'object' &&
+        !Array.isArray(payload.stylePromptsCache)
+      ) {
+        stylePromptsCache = sanitizeStylePromptsCache(payload.stylePromptsCache);
       }
       if (
         payload.productSnapshots &&
@@ -1607,9 +1652,11 @@ export function parseBackupFile(
 
     return {
       entries: rawEntries.filter(isValidHistoryEntry),
+      savedCreators,
       deepInsightsCache,
       productAnalysisCache,
       ideaPlansCache,
+      stylePromptsCache,
       productSnapshots,
     };
   } catch {
@@ -2240,6 +2287,768 @@ export function saveCreatorDetailRecord(
   }
   return trimmed;
 }
+
+// ===== Saved Creators (Manual Bookmarks — Separate from Search History) =====
+
+function isValidRankBoardCreatorItem(value: unknown): value is RankBoardCreatorItem {
+  if (!value || typeof value !== 'object') return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.id === 'string' &&
+    obj.id.trim().length > 0 &&
+    typeof obj.handle === 'string' &&
+    typeof obj.nickname === 'string' &&
+    typeof obj.revenueThb === 'number' &&
+    Number.isFinite(obj.revenueThb)
+  );
+}
+
+export function isValidSavedCreatorEntry(value: unknown): value is SavedCreatorEntry {
+  if (!value || typeof value !== 'object') return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.savedAt === 'string' &&
+    isValidRankBoardCreatorItem(obj.creator)
+  );
+}
+
+export function loadSavedCreators(): SavedCreatorEntry[] {
+  try {
+    const raw = localStorage.getItem(SAVED_CREATORS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(isValidSavedCreatorEntry)
+      .map((entry): SavedCreatorEntry => ({
+        ...entry,
+        dateRange: entry.dateRange === 'last30Day' ? 'last30Day' : 'last7Day',
+      }))
+      .slice(0, MAX_SAVED_CREATORS);
+  } catch {
+    return [];
+  }
+}
+
+export function persistSavedCreators(entries: SavedCreatorEntry[]): void {
+  const trimmed = entries.slice(0, MAX_SAVED_CREATORS);
+  try {
+    localStorage.setItem(SAVED_CREATORS_KEY, JSON.stringify(trimmed));
+  } catch {
+    // Fallback without heavy detail payloads if storage quota is tight
+    try {
+      const compact = trimmed.map((item) => ({ ...item, detail: undefined }));
+      localStorage.setItem(SAVED_CREATORS_KEY, JSON.stringify(compact));
+    } catch {
+      // ignore gracefully
+    }
+  }
+}
+
+export function toggleSavedCreator(
+  current: SavedCreatorEntry[],
+  creator: RankBoardCreatorItem,
+  dateRange: SearchDateRange,
+  detail?: CreatorDetailRecord | null
+): { next: SavedCreatorEntry[]; saved: boolean } {
+  const alreadySaved = current.some((item) => item.creator.id === creator.id);
+  if (alreadySaved) {
+    const next = current.filter((item) => item.creator.id !== creator.id);
+    persistSavedCreators(next);
+    return { next, saved: false };
+  }
+  const entry: SavedCreatorEntry = {
+    id: `creator_${creator.id}`,
+    savedAt: new Date().toISOString(),
+    dateRange: dateRange === 'last30Day' ? 'last30Day' : 'last7Day',
+    creator,
+    ...(detail ? { detail } : {}),
+  };
+  const next = [entry, ...current].slice(0, MAX_SAVED_CREATORS);
+  persistSavedCreators(next);
+  return { next, saved: true };
+}
+
+export function removeSavedCreator(
+  current: SavedCreatorEntry[],
+  entryId: string
+): SavedCreatorEntry[] {
+  const next = current.filter((item) => item.id !== entryId && item.creator.id !== entryId);
+  persistSavedCreators(next);
+  return next;
+}
+
+export function syncSavedCreatorDetail(
+  current: SavedCreatorEntry[],
+  creatorId: string,
+  detail: CreatorDetailRecord
+): SavedCreatorEntry[] {
+  if (!current.some((item) => item.creator.id === creatorId)) return current;
+  const next = current.map((item) =>
+    item.creator.id === creatorId
+      ? {
+          ...item,
+          dateRange: detail.dateRange,
+          detail,
+          creator: {
+            ...item.creator,
+            nickname: detail.nickname || item.creator.nickname,
+            handle: detail.handle || item.creator.handle,
+            avatarUrl: detail.avatarUrl || item.creator.avatarUrl,
+            profileUrl: detail.profileUrl || item.creator.profileUrl,
+            followerCount: detail.followerCount ?? item.creator.followerCount,
+            revenueThb: detail.revenueThb ?? item.creator.revenueThb,
+            salesVolume: detail.salesVolume ?? item.creator.salesVolume,
+            videoRevenueThb: detail.videoRevenueThb ?? item.creator.videoRevenueThb,
+            liveRevenueThb: detail.liveRevenueThb ?? item.creator.liveRevenueThb,
+            shopRevenueThb: detail.shopRevenueThb ?? item.creator.shopRevenueThb,
+          },
+        }
+      : item
+  );
+  persistSavedCreators(next);
+  return next;
+}
+
+export function mergeRestoredSavedCreators(
+  current: SavedCreatorEntry[],
+  imported: SavedCreatorEntry[]
+): { merged: SavedCreatorEntry[]; addedCount: number } {
+  const existingIds = new Set(current.map((item) => item.creator.id));
+  let addedCount = 0;
+  const map = new Map<string, SavedCreatorEntry>();
+  for (const item of imported) {
+    if (!isValidSavedCreatorEntry(item)) continue;
+    if (!existingIds.has(item.creator.id)) addedCount += 1;
+    map.set(item.creator.id, item);
+  }
+  for (const item of current) {
+    if (!map.has(item.creator.id)) {
+      map.set(item.creator.id, item);
+    }
+  }
+  const merged = Array.from(map.values())
+    .sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt))
+    .slice(0, MAX_SAVED_CREATORS);
+  persistSavedCreators(merged);
+  return { merged, addedCount };
+}
+
+// ===== Creator Search History (Auto-Logged By-Name Lookups — Separate from Saved) =====
+
+export function isValidCreatorSearchHistoryEntry(
+  value: unknown
+): value is CreatorSearchHistoryEntry {
+  if (!value || typeof value !== 'object') return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.searchedAt === 'string' &&
+    typeof obj.query === 'string' &&
+    obj.query.trim().length > 0 &&
+    Array.isArray(obj.creators)
+  );
+}
+
+export function loadCreatorSearchHistory(): CreatorSearchHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(CREATOR_SEARCH_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(isValidCreatorSearchHistoryEntry)
+      .map((entry): CreatorSearchHistoryEntry => ({
+        ...entry,
+        dateRange: entry.dateRange === 'last30Day' ? 'last30Day' : 'last7Day',
+        creators: entry.creators.filter(isValidRankBoardCreatorItem),
+      }))
+      .slice(0, MAX_CREATOR_SEARCH_HISTORY);
+  } catch {
+    return [];
+  }
+}
+
+export function persistCreatorSearchHistory(entries: CreatorSearchHistoryEntry[]): void {
+  const trimmed = entries.slice(0, MAX_CREATOR_SEARCH_HISTORY).map((entry) => ({
+    ...entry,
+    creators: entry.creators.slice(0, 50),
+  }));
+  if (trimmed.length === 0) {
+    try {
+      localStorage.removeItem(CREATOR_SEARCH_HISTORY_KEY);
+    } catch {
+      // ignore
+    }
+    return;
+  }
+  for (let count = trimmed.length; count >= 1; count -= 1) {
+    try {
+      localStorage.setItem(CREATOR_SEARCH_HISTORY_KEY, JSON.stringify(trimmed.slice(0, count)));
+      return;
+    } catch {
+      // retry with fewer entries
+    }
+  }
+}
+
+export function upsertCreatorSearchHistory(
+  current: CreatorSearchHistoryEntry[],
+  nextEntry: CreatorSearchHistoryEntry
+): CreatorSearchHistoryEntry[] {
+  const cleanQuery = nextEntry.query.trim();
+  if (!cleanQuery) return current;
+  const normalizedKey = `${cleanQuery.toLowerCase()}__${nextEntry.dateRange}`;
+  const compacted: CreatorSearchHistoryEntry = {
+    ...nextEntry,
+    query: cleanQuery,
+    dateRange: nextEntry.dateRange === 'last30Day' ? 'last30Day' : 'last7Day',
+    creators: nextEntry.creators.slice(0, 50),
+  };
+  const filtered = current.filter(
+    (item) =>
+      item.id !== compacted.id &&
+      `${item.query.trim().toLowerCase()}__${item.dateRange}` !== normalizedKey
+  );
+  const next = [compacted, ...filtered].slice(0, MAX_CREATOR_SEARCH_HISTORY);
+  persistCreatorSearchHistory(next);
+  return next;
+}
+
+export function removeCreatorSearchHistory(
+  current: CreatorSearchHistoryEntry[],
+  entryId: string
+): CreatorSearchHistoryEntry[] {
+  const next = current.filter((item) => item.id !== entryId);
+  persistCreatorSearchHistory(next);
+  return next;
+}
+
+export function clearAllCreatorSearchHistory(): CreatorSearchHistoryEntry[] {
+  persistCreatorSearchHistory([]);
+  return [];
+}
+
+export interface CreatorRankUpdatePatch {
+  thailandRank: number | null;
+  thailandRankSource: RankBoardCreatorItem['thailandRankSource'];
+  thailandRankScope?: 'affiliate' | 'all';
+  thailandRankFloor?: number | null;
+  thailandRankCutoffGmvThb?: number | null;
+}
+
+export function applyCreatorRankPatch(
+  creator: RankBoardCreatorItem,
+  patch: CreatorRankUpdatePatch
+): RankBoardCreatorItem {
+  return {
+    ...creator,
+    thailandRank: patch.thailandRank,
+    thailandRankSource: patch.thailandRankSource,
+    ...(patch.thailandRankScope ? { thailandRankScope: patch.thailandRankScope } : {}),
+    thailandRankFloor: patch.thailandRankFloor ?? null,
+    thailandRankCutoffGmvThb: patch.thailandRankCutoffGmvThb ?? null,
+  };
+}
+
+export function syncSavedCreatorRank(
+  current: SavedCreatorEntry[],
+  creatorId: string,
+  dateRange: SearchDateRange,
+  patch: CreatorRankUpdatePatch
+): SavedCreatorEntry[] {
+  let changed = false;
+  const next = current.map((entry) => {
+    if (entry.creator.id !== creatorId || entry.dateRange !== dateRange) {
+      return entry;
+    }
+    changed = true;
+    return {
+      ...entry,
+      creator: applyCreatorRankPatch(entry.creator, patch),
+    };
+  });
+  if (!changed) return current;
+  persistSavedCreators(next);
+  return next;
+}
+
+export function syncCreatorSearchHistoryRank(
+  current: CreatorSearchHistoryEntry[],
+  creatorId: string,
+  dateRange: SearchDateRange,
+  patch: CreatorRankUpdatePatch
+): CreatorSearchHistoryEntry[] {
+  let changed = false;
+  const next = current.map((entry) => {
+    if (entry.dateRange !== dateRange) return entry;
+    if (!entry.creators.some((c) => c.id === creatorId)) return entry;
+    changed = true;
+    return {
+      ...entry,
+      creators: entry.creators.map((c) =>
+        c.id === creatorId ? applyCreatorRankPatch(c, patch) : c
+      ),
+    };
+  });
+  if (!changed) return current;
+  persistCreatorSearchHistory(next);
+  return next;
+}
+
+// ---------------------------------------------------------------------------
+// Resilient 3-layer Product Studio Prompt Persistence
+// (localStorage + IndexedDB + Server Disk Cache merge helpers)
+// Covers: Prompt Generator AI Custom prompts, Video Ideas, Visual Production
+// Sheets, TikTok SEO Packs, Legacy Idea Plans, and Active Studio Session.
+// ---------------------------------------------------------------------------
+
+function parseIsoMs(value?: string | null): number {
+  if (!value || typeof value !== 'string') return 0;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function openStudioPromptsIdb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(STUDIO_PROMPTS_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STUDIO_PROMPTS_IDB_STORE)) {
+          db.createObjectStore(STUDIO_PROMPTS_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writeStudioPromptsIdb(
+  key: 'product_analysis' | 'idea_plans' | 'style_prompts',
+  value: unknown
+): Promise<void> {
+  const db = await openStudioPromptsIdb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STUDIO_PROMPTS_IDB_STORE, 'readwrite');
+      tx.objectStore(STUDIO_PROMPTS_IDB_STORE).put(value, key);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+      tx.onabort = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
+export interface StudioPromptsIdbPayload {
+  productAnalysisCache: Record<string, ProductAiAnalysis>;
+  ideaPlansCache: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
+  stylePromptsCache: Record<string, ProductStylePromptsMap>;
+}
+
+export async function loadStudioPromptsFromIdb(): Promise<StudioPromptsIdbPayload> {
+  const empty: StudioPromptsIdbPayload = {
+    productAnalysisCache: {},
+    ideaPlansCache: {},
+    stylePromptsCache: {},
+  };
+  const db = await openStudioPromptsIdb();
+  if (!db) return empty;
+  return new Promise<StudioPromptsIdbPayload>((resolve) => {
+    try {
+      const tx = db.transaction(STUDIO_PROMPTS_IDB_STORE, 'readonly');
+      const store = tx.objectStore(STUDIO_PROMPTS_IDB_STORE);
+      const reqAnalysis = store.get('product_analysis');
+      const reqPlans = store.get('idea_plans');
+      const reqStyles = store.get('style_prompts');
+      tx.oncomplete = () => {
+        db.close();
+        resolve({
+          productAnalysisCache:
+            reqAnalysis.result &&
+            typeof reqAnalysis.result === 'object' &&
+            !Array.isArray(reqAnalysis.result)
+              ? (reqAnalysis.result as Record<string, ProductAiAnalysis>)
+              : {},
+          ideaPlansCache:
+            reqPlans.result &&
+            typeof reqPlans.result === 'object' &&
+            !Array.isArray(reqPlans.result)
+              ? (reqPlans.result as Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>)
+              : {},
+          stylePromptsCache: sanitizeStylePromptsCache(reqStyles.result),
+        });
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve(empty);
+      };
+      tx.onabort = () => {
+        db.close();
+        resolve(empty);
+      };
+    } catch {
+      db.close();
+      resolve(empty);
+    }
+  });
+}
+
+function isValidSavedStylePromptEntry(value: unknown): value is SavedStylePromptEntry {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.prompt === 'string' &&
+    obj.prompt.trim().length > 0 &&
+    typeof obj.fitNoteMy === 'string' &&
+    typeof obj.angleLabel === 'string' &&
+    typeof obj.generatedAt === 'string'
+  );
+}
+
+export function sanitizeStylePromptsCache(
+  raw: unknown
+): Record<string, ProductStylePromptsMap> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, ProductStylePromptsMap> = {};
+  for (const [productId, styleMap] of Object.entries(raw as Record<string, unknown>)) {
+    if (!productId || !styleMap || typeof styleMap !== 'object' || Array.isArray(styleMap)) {
+      continue;
+    }
+    const cleanStyles: ProductStylePromptsMap = {};
+    for (const [styleId, entry] of Object.entries(styleMap as Record<string, unknown>)) {
+      if (!styleId || !isValidSavedStylePromptEntry(entry)) continue;
+      cleanStyles[styleId] = {
+        prompt: entry.prompt.trim(),
+        fitNoteMy: entry.fitNoteMy,
+        angleLabel: entry.angleLabel,
+        generatedAt: entry.generatedAt,
+        ...(typeof entry.customNote === 'string' && entry.customNote.trim()
+          ? { customNote: entry.customNote.trim().slice(0, 240) }
+          : {}),
+      };
+    }
+    if (Object.keys(cleanStyles).length > 0) {
+      result[productId] = cleanStyles;
+    }
+  }
+  return result;
+}
+
+export function loadStylePromptsCache(): Record<string, ProductStylePromptsMap> {
+  try {
+    const raw = localStorage.getItem(STYLE_PROMPTS_KEY);
+    if (!raw) return {};
+    return sanitizeStylePromptsCache(JSON.parse(raw));
+  } catch {
+    return {};
+  }
+}
+
+export function persistStylePromptsCache(
+  cache: Record<string, ProductStylePromptsMap>
+): void {
+  const clean = sanitizeStylePromptsCache(cache);
+  void writeStudioPromptsIdb('style_prompts', clean);
+  try {
+    localStorage.setItem(STYLE_PROMPTS_KEY, JSON.stringify(clean));
+  } catch {
+    const entries = Object.entries(clean)
+      .sort((a, b) => {
+        const latestA = Math.max(0, ...Object.values(a[1]).map((e) => parseIsoMs(e.generatedAt)));
+        const latestB = Math.max(0, ...Object.values(b[1]).map((e) => parseIsoMs(e.generatedAt)));
+        return latestB - latestA;
+      })
+      .slice(0, 120);
+    try {
+      localStorage.setItem(STYLE_PROMPTS_KEY, JSON.stringify(Object.fromEntries(entries)));
+    } catch {
+      // Ignore gracefully — IndexedDB mirror still holds the full cache
+    }
+  }
+}
+
+export function getStylePromptsForProduct(productId: string): ProductStylePromptsMap {
+  if (!productId) return {};
+  const cache = loadStylePromptsCache();
+  return cache[productId] ?? {};
+}
+
+export function saveStylePromptForProduct(
+  productId: string,
+  styleId: string,
+  entry: SavedStylePromptEntry
+): ProductStylePromptsMap {
+  const cache = loadStylePromptsCache();
+  const nextForProduct: ProductStylePromptsMap = {
+    ...(cache[productId] ?? {}),
+    [styleId]: entry,
+  };
+  cache[productId] = nextForProduct;
+  persistStylePromptsCache(cache);
+  return nextForProduct;
+}
+
+function mergeSingleDeepIdea(
+  a?: DeepVideoIdeaBlueprint,
+  b?: DeepVideoIdeaBlueprint
+): DeepVideoIdeaBlueprint | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  if (a.id === b.id) {
+    const sheetA = a.visualProductionSheet;
+    const sheetB = b.visualProductionSheet;
+    const bestSheet =
+      sheetA && sheetB
+        ? parseIsoMs(sheetB.generatedAt) > parseIsoMs(sheetA.generatedAt)
+          ? sheetB
+          : sheetA
+        : sheetA ?? sheetB;
+    const base = parseIsoMs(b.createdAt) > parseIsoMs(a.createdAt) ? b : a;
+    return bestSheet ? { ...base, visualProductionSheet: bestSheet } : base;
+  }
+  const msA = Math.max(parseIsoMs(a.createdAt), parseIsoMs(a.visualProductionSheet?.generatedAt));
+  const msB = Math.max(parseIsoMs(b.createdAt), parseIsoMs(b.visualProductionSheet?.generatedAt));
+  return msB > msA ? b : a;
+}
+
+export function mergeSingleProductAnalysis(
+  local: ProductAiAnalysis | undefined,
+  incoming: ProductAiAnalysis | undefined
+): ProductAiAnalysis | undefined {
+  if (!local) return incoming;
+  if (!incoming) return local;
+
+  const base =
+    parseIsoMs(incoming.analyzedAt) > parseIsoMs(local.analyzedAt) ? incoming : local;
+
+  const currentIdea = mergeSingleDeepIdea(local.currentIdea, incoming.currentIdea);
+
+  const savedById = new Map<string, DeepVideoIdeaBlueprint>();
+  for (const idea of [...(local.savedIdeas ?? []), ...(incoming.savedIdeas ?? [])]) {
+    if (!idea?.id) continue;
+    const existing = savedById.get(idea.id);
+    savedById.set(idea.id, mergeSingleDeepIdea(existing, idea) ?? idea);
+  }
+  const mergedSavedIdeas = Array.from(savedById.values()).sort(
+    (x, y) => parseIsoMs(y.createdAt) - parseIsoMs(x.createdAt)
+  );
+
+  const seoA = local.tiktokSeoPack;
+  const seoB = incoming.tiktokSeoPack;
+  const tiktokSeoPack =
+    seoA && seoB
+      ? parseIsoMs(seoB.generatedAt) > parseIsoMs(seoA.generatedAt)
+        ? seoB
+        : seoA
+      : seoA ?? seoB;
+
+  return {
+    ...base,
+    ...(currentIdea ? { currentIdea } : {}),
+    ...(mergedSavedIdeas.length > 0 ? { savedIdeas: mergedSavedIdeas } : {}),
+    ...(tiktokSeoPack ? { tiktokSeoPack } : {}),
+  };
+}
+
+export function mergeProductAnalysisRecords(
+  local: Record<string, ProductAiAnalysis>,
+  incoming: Record<string, ProductAiAnalysis>
+): Record<string, ProductAiAnalysis> {
+  const merged: Record<string, ProductAiAnalysis> = { ...local };
+  for (const [productId, inc] of Object.entries(incoming)) {
+    if (!productId || !inc) continue;
+    const combined = mergeSingleProductAnalysis(merged[productId], inc);
+    if (combined) {
+      merged[productId] = combined;
+    }
+  }
+  return merged;
+}
+
+export function mergeIdeaPlansCaches(
+  local: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>,
+  incoming: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>
+): Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>> {
+  const merged: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>> = { ...local };
+  for (const [productId, incPlans] of Object.entries(incoming)) {
+    if (!productId || !incPlans) continue;
+    const curPlans = { ...(merged[productId] ?? {}) };
+    for (const idx of [0, 1, 2] as const) {
+      const a = curPlans[idx];
+      const b = incPlans[idx];
+      if (!b) continue;
+      if (!a || parseIsoMs(b.createdAt) > parseIsoMs(a.createdAt)) {
+        curPlans[idx] = b;
+      }
+    }
+    if (Object.keys(curPlans).length > 0) {
+      merged[productId] = curPlans;
+    }
+  }
+  return merged;
+}
+
+export function mergeStylePromptsCaches(
+  local: Record<string, ProductStylePromptsMap>,
+  incoming: Record<string, ProductStylePromptsMap>
+): Record<string, ProductStylePromptsMap> {
+  const cleanLocal = sanitizeStylePromptsCache(local);
+  const cleanIncoming = sanitizeStylePromptsCache(incoming);
+  const merged: Record<string, ProductStylePromptsMap> = { ...cleanLocal };
+  for (const [productId, incStyles] of Object.entries(cleanIncoming)) {
+    const curStyles = { ...(merged[productId] ?? {}) };
+    for (const [styleId, incEntry] of Object.entries(incStyles)) {
+      const existing = curStyles[styleId];
+      if (!existing || parseIsoMs(incEntry.generatedAt) > parseIsoMs(existing.generatedAt)) {
+        curStyles[styleId] = incEntry;
+      }
+    }
+    if (Object.keys(curStyles).length > 0) {
+      merged[productId] = curStyles;
+    }
+  }
+  return merged;
+}
+
+// Active Product Studio Session Persistence (survives browser reloads right inside Studio)
+export type PersistedStudioSubpage = 'data' | 'ideas' | 'seo' | 'prompt_generator';
+
+export interface PersistedStudioSession {
+  product: ProductItem;
+  subpage: PersistedStudioSubpage;
+  returnTab: 'discover' | 'rank_board' | 'history';
+  cameFromHistory: boolean;
+  updatedAt: string;
+}
+
+export function loadStudioSession(): PersistedStudioSession | null {
+  try {
+    const raw = localStorage.getItem(STUDIO_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedStudioSession>;
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      !parsed.product ||
+      typeof parsed.product !== 'object' ||
+      typeof parsed.product.id !== 'string' ||
+      !parsed.product.id.trim()
+    ) {
+      return null;
+    }
+    const validSubpages: PersistedStudioSubpage[] = ['data', 'ideas', 'seo', 'prompt_generator'];
+    const validReturns: Array<'discover' | 'rank_board' | 'history'> = [
+      'discover',
+      'rank_board',
+      'history',
+    ];
+    return {
+      product: parsed.product as ProductItem,
+      subpage: validSubpages.includes(parsed.subpage as PersistedStudioSubpage)
+        ? (parsed.subpage as PersistedStudioSubpage)
+        : 'data',
+      returnTab: validReturns.includes(parsed.returnTab as 'discover' | 'rank_board' | 'history')
+        ? (parsed.returnTab as 'discover' | 'rank_board' | 'history')
+        : 'discover',
+      cameFromHistory: Boolean(parsed.cameFromHistory),
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveStudioSession(session: PersistedStudioSession): void {
+  try {
+    // Store compact product copy (hydrated live from caches on restore)
+    const compactProduct: ProductItem = {
+      ...session.product,
+      ...(session.product.imageUrls && session.product.imageUrls.length > 6
+        ? { imageUrls: session.product.imageUrls.slice(0, 6) }
+        : {}),
+    };
+    localStorage.setItem(
+      STUDIO_SESSION_KEY,
+      JSON.stringify({
+        ...session,
+        product: compactProduct,
+        updatedAt: new Date().toISOString(),
+      })
+    );
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+export function clearStudioSession(): void {
+  try {
+    localStorage.removeItem(STUDIO_SESSION_KEY);
+  } catch {
+    // Ignore gracefully
+  }
+}
+
+// Per-product Prompt Generator UI state (selected style + optional note + chosen reference image index)
+export interface PersistedPromptGeneratorUiState {
+  selectedStyleId?: string;
+  customNote?: string;
+  selectedProductImageIdx?: number;
+}
+
+export function loadPromptGeneratorUiState(
+  productId: string
+): PersistedPromptGeneratorUiState | null {
+  if (!productId) return null;
+  try {
+    const raw = localStorage.getItem(PROMPT_GEN_UI_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, PersistedPromptGeneratorUiState>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const entry = parsed[productId];
+    return entry && typeof entry === 'object' ? entry : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePromptGeneratorUiState(
+  productId: string,
+  state: PersistedPromptGeneratorUiState
+): void {
+  if (!productId) return;
+  try {
+    const raw = localStorage.getItem(PROMPT_GEN_UI_KEY);
+    const current: Record<string, PersistedPromptGeneratorUiState> =
+      raw && typeof JSON.parse(raw) === 'object' ? JSON.parse(raw) : {};
+    current[productId] = state;
+    const entries = Object.entries(current).slice(-80);
+    localStorage.setItem(PROMPT_GEN_UI_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // Ignore gracefully
+  }
+}
+
+
+
 
 
 

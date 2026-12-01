@@ -21,6 +21,8 @@ import type {
   KalodataStatus,
   ProductEnrichOptions,
   ProductItem,
+  ProductStylePromptsMap,
+  SavedStylePromptEntry,
   ScoreGrade,
   SeoLanguagePreference,
   VideoAdPlan,
@@ -28,6 +30,7 @@ import type {
   VideoProductionMode,
   VisualReferenceImageMode,
 } from '../types';
+import type { PromptStyleId } from '../lib/promptStyleLibrary';
 import { ensureProductV2Intelligence } from '../lib/productIntelligenceView.ts';
 import { TranslatableProductName } from './ProductNameTooltip';
 import {
@@ -37,12 +40,13 @@ import {
 import { AiChatPromptCard } from './AiChatPromptCard';
 import { BottomSheet } from './BottomSheet';
 import { ProductImageGallery } from './ProductImageGallery';
+import { PromptGeneratorSection } from './PromptGeneratorSection';
 import { ScoreRing } from './ScoreRing';
 import { TikTokSeoPackSection } from './TikTokSeoPackSection';
 import { VideoIdeasSection } from './VideoIdeasSection';
 import { useBackHistoryLayer } from '../lib/backHistory';
 
-export type StudioSubpage = 'data' | 'ideas' | 'seo';
+export type StudioSubpage = 'data' | 'ideas' | 'seo' | 'prompt_generator';
 export type StudioIdeasTab = 'idea_0' | 'idea_1' | 'idea_2' | 'summary' | 'seo';
 export type StudioIdeaPlanSection = 'script' | 'prompts' | 'seo';
 
@@ -70,8 +74,11 @@ interface VideoStudioViewProps {
   initialSubpage?: StudioSubpage;
   initialIdeasTab?: StudioIdeasTab;
   initialPlanSection?: StudioIdeaPlanSection;
+  savedStylePrompts?: ProductStylePromptsMap;
   t: Translations;
   onBack: () => void;
+  onSubpageChange?: (subpage: StudioSubpage) => void;
+  onSaveStylePrompt?: (styleId: PromptStyleId, entry: SavedStylePromptEntry) => void;
   onToggleSave: (product: ProductItem) => void;
   onGenerateIdeaPlan: (ideaIndex: VideoIdeaIndex, forceFresh: boolean) => void | Promise<void>;
   onFetchDeepInsights: (options: ProductEnrichOptions) => Promise<void>;
@@ -139,8 +146,11 @@ export function VideoStudioView({
   isOffline = false,
   isBottomNavHidden = false,
   initialSubpage,
+  savedStylePrompts,
   t,
   onBack,
+  onSubpageChange,
+  onSaveStylePrompt,
   onToggleSave,
   onFetchDeepInsights,
   onAnalyzeProduct,
@@ -165,6 +175,9 @@ export function VideoStudioView({
   const tiktokSeoPack = analysis?.tiktokSeoPack ?? null;
   const hasAnyDeepIdea = Boolean(currentIdea || savedIdeas.length > 0);
   const hasSeoPack = Boolean(tiktokSeoPack);
+  const hasSavedStylePrompts = Boolean(
+    savedStylePrompts && Object.keys(savedStylePrompts).length > 0
+  );
   const tiktokShopUrl = getTikTokShopProductUrl(product);
   const kalodataProductUrl = getKalodataProductUrl(product.id);
 
@@ -228,7 +241,9 @@ export function VideoStudioView({
     setCopiedKey(null);
     setShowLeaveConfirm(false);
     setIsDeepPanelOpen(!hasAnyDeepDataInitial);
-    setActiveSubpage(initialSubpage ?? (hasAnyDeepIdea ? 'ideas' : 'data'));
+    const nextSubpage = initialSubpage ?? (hasAnyDeepIdea ? 'ideas' : 'data');
+    setActiveSubpage(nextSubpage);
+    onSubpageChange?.(nextSubpage);
   }, [product.id]);
 
   useEffect(() => {
@@ -615,6 +630,11 @@ export function VideoStudioView({
                   label: t.studio.subpages.seo,
                   ready: hasSeoPack,
                 },
+                {
+                  key: 'prompt_generator',
+                  label: 'Prompt generator',
+                  ready: hasSavedStylePrompts,
+                },
               ] as Array<{ key: StudioSubpage; label: string; ready: boolean }>
             ).map((tab) => {
               const isActive = activeSubpage === tab.key;
@@ -626,6 +646,7 @@ export function VideoStudioView({
                   aria-selected={isActive}
                   onClick={() => {
                     setActiveSubpage(tab.key);
+                    onSubpageChange?.(tab.key);
                     if (typeof window !== 'undefined' && tabBarSentinelRef.current) {
                       const stickyStyles = tabBarRef.current
                         ? window.getComputedStyle(tabBarRef.current)
@@ -1279,6 +1300,17 @@ export function VideoStudioView({
           t={t}
           onGenerateSeoPack={onGenerateSeoPack ?? (async () => {})}
           onCopyText={copyText}
+        />
+      )}
+
+      {/* Subpage 4: Prompt generator (200 ready-made + AI custom reference-image styles) */}
+      {activeSubpage === 'prompt_generator' && (
+        <PromptGeneratorSection
+          product={product}
+          copiedKey={copiedKey}
+          onCopyText={copyText}
+          savedStylePrompts={savedStylePrompts}
+          onSaveStylePrompt={onSaveStylePrompt}
         />
       )}
 

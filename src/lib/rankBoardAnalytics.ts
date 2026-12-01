@@ -300,6 +300,7 @@ export function buildRankBoardCategoryMarket(
 ): {
   items: RankBoardCategoryMarketItem[];
   source: 'kalodata_category_rank' | 'top100_aggregate';
+  totalMarketRevenueThb: number | null;
 } {
   const computedRows = products.map((product, index) => computeRankProductRow(product, index));
 
@@ -367,7 +368,11 @@ export function buildRankBoardCategoryMarket(
       .sort((a, b) => (b.revenueThb ?? b.marketSharePct) - (a.revenueThb ?? a.marketSharePct))
       .slice(0, 14);
 
-    return { items, source: 'kalodata_category_rank' };
+    return {
+      items,
+      source: 'kalodata_category_rank',
+      totalMarketRevenueThb: liveTotalRev > 0 ? Math.round(liveTotalRev) : null,
+    };
   }
 
   // Honest fallback: aggregate Top 100 products by category when /category/rank revenue is unavailable
@@ -385,7 +390,7 @@ export function buildRankBoardCategoryMarket(
     source: 'top100_aggregate' as const,
   }));
 
-  return { items, source: 'top100_aggregate' };
+  return { items, source: 'top100_aggregate', totalMarketRevenueThb: null };
 }
 
 export function buildRankBoardSnapshot(params: {
@@ -396,10 +401,8 @@ export function buildRankBoardSnapshot(params: {
   creditsUsed: number | null;
 }): RankBoardSnapshot {
   const marketSummary = buildRankBoardMarketSummary(params.products);
-  const { items: categoryMarket, source: categorySource } = buildRankBoardCategoryMarket(
-    params.products,
-    params.liveCategories
-  );
+  const { items: categoryMarket, source: categorySource, totalMarketRevenueThb } =
+    buildRankBoardCategoryMarket(params.products, params.liveCategories);
 
   return {
     syncedAt: params.syncedAt,
@@ -407,6 +410,7 @@ export function buildRankBoardSnapshot(params: {
     products: params.products,
     categoryMarket,
     marketSummary,
+    ...(totalMarketRevenueThb !== null ? { totalMarketRevenueThb } : {}),
     creditsUsed: params.creditsUsed,
     categorySource,
   };

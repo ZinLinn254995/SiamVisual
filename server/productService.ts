@@ -28,7 +28,10 @@ import {
 } from '../src/lib/categoryTranslations.ts';
 import { adaptProductItemToValidatedMetrics } from '../src/lib/metricFoundation.ts';
 import { sortProductsByV2Overall } from '../src/lib/productIntelligenceView.ts';
-import { buildCreatorRankBoardSnapshot } from '../src/lib/creatorRankAnalytics.ts';
+import {
+  buildCreatorRankBoardSnapshot,
+  normalizeCreatorSearchQuery,
+} from '../src/lib/creatorRankAnalytics.ts';
 import { buildRankBoardSnapshot } from '../src/lib/rankBoardAnalytics.ts';
 import { evaluateProductCommercialV2 } from '../src/lib/scoringEngineV2.ts';
 import { evaluateProductStrategiesV2 } from '../src/lib/strategyEngineV2.ts';
@@ -746,8 +749,10 @@ export async function syncThailandCreatorRankBoard(params: {
   guardrails?: CreditGuardrails;
 }): Promise<CreatorRankBoardSyncOutput> {
   const dateRange: SearchDateRange = params.dateRange === 'last30Day' ? 'last30Day' : 'last7Day';
-  const cleanQuery = (params.query ?? '').trim().slice(0, 100);
-  const affiliateOnly = params.affiliateOnly !== false;
+  const cleanQuery = normalizeCreatorSearchQuery(params.query ?? '').query;
+  const affiliateOnly = cleanQuery
+    ? params.affiliateOnly === true
+    : params.affiliateOnly !== false;
   const cleanCateIds = (params.cateIds ?? [])
     .map((id) => id.trim())
     .filter((id) => /^\d{3,15}$/.test(id));

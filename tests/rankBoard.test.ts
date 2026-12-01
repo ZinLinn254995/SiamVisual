@@ -2,15 +2,30 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { CreatorDetailModal } from '../src/components/CreatorDetailModal.tsx';
+import {
+  calculateEstimatedCommission,
+  CreatorDetailModal,
+} from '../src/components/CreatorDetailModal.tsx';
+import { HistoryView } from '../src/components/HistoryView.tsx';
 import { ProductRankBoardView } from '../src/components/ProductRankBoardView.tsx';
+import { SearchHistoryView } from '../src/components/SearchHistoryView.tsx';
 import { TRANSLATIONS } from '../src/i18n.ts';
 import { parseRawCreatorDetail, parseRawCreatorRow } from '../server/kalodata.ts';
 import {
+  applyLeaderboardRankCrossCheck,
   buildCreatorRankBoardSnapshot,
   buildCreatorRankBoardSummary,
+  calculateCreatorSalesShare,
   filterAndSortCreatorRankRows,
+  formatCreatorRankBadge,
+  formatSharePercentage,
+  getTikTokShopTotalMarketGmvThb,
   isAffiliateCreator,
+  isExactCreatorHandleMatch,
+  normalizeCreatorSearchQuery,
+  parseFlexibleThbInput,
+  rankCreatorSearchMatches,
+  resolveCreatorExactRank,
 } from '../src/lib/creatorRankAnalytics.ts';
 import {
   buildRankBoardCategoryMarket,
@@ -24,9 +39,15 @@ import {
   compactRankBoardSnapshotForStorage,
   hydrateProductsFromStorage,
   loadAllRankBoardSnapshots,
+  loadCreatorSearchHistory,
   loadRankBoardSnapshot,
+  loadSavedCreators,
   parseBackupFile,
+  removeCreatorSearchHistory,
+  removeSavedCreator,
   saveRankBoardSnapshot,
+  toggleSavedCreator,
+  upsertCreatorSearchHistory,
 } from '../src/lib/storage.ts';
 import type { ProductItem } from '../src/types.ts';
 
@@ -913,6 +934,641 @@ test('Affiliate creator parsing and filtering excludes Shop/Brand accounts and r
     'Higher revenue affiliate creator must appear before lower revenue affiliate creator'
   );
 });
+
+test('calculateEstimatedCommission computes accurate commission earnings, daily avg, 30d pace, and per-unit payout', () => {
+  const est7d = calculateEstimatedCommission({
+    gmvThb: 2_450_000,
+    commissionPct: 12,
+    dateRange: 'last7Day',
+    salesVolume: 7_000,
+  });
+
+  assert.equal(est7d.commissionPct, 12);
+  assert.equal(est7d.estimatedEarningsThb, 294_000);
+  assert.equal(est7d.dailyAvgThb, 42_000);
+  assert.equal(est7d.projected30dThb, 1_260_000);
+  assert.equal(est7d.perUnitThb, 42);
+
+  const clamped = calculateEstimatedCommission({
+    gmvThb: 100_000,
+    commissionPct: 150,
+    dateRange: 'last30Day',
+    salesVolume: 0,
+  });
+  assert.equal(clamped.commissionPct, 100);
+  assert.equal(clamped.estimatedEarningsThb, 100_000);
+  assert.equal(clamped.projected30dThb, 100_000);
+  assert.equal(clamped.perUnitThb, null);
+
+  const creator = parseRawCreatorRow(
+    {
+      creator_id: 'c_comm_test',
+      handle: 'thai_aff_1',
+      nickname: 'Thai Aff One',
+      revenue: 2_000_000,
+      sales_volumn: 5_000,
+    },
+    1
+  )!;
+
+  const modalHtml = renderToStaticMarkup(
+    React.createElement(CreatorDetailModal, {
+      creator,
+      detail: null,
+      dateRange: 'last7Day',
+      isLoading: false,
+      error: null,
+      kalodataStatus: { connected: true, keySource: 'ui', maskedKey: 'kd_***', balance: null },
+      onClose: () => {},
+      onLoadDetail: () => {},
+      onOpenConnectPanel: () => {},
+    })
+  );
+
+  assert.ok(modalHtml.includes('Est. Commission Earnings'));
+  assert.ok(modalHtml.includes('฿200.0K'));
+  assert.ok(modalHtml.includes('฿200,000'));
+  assert.ok(modalHtml.includes('Custom'));
+});
+
+test('calculateCreatorSalesShare, parseFlexibleThbInput, and UI calculate creator % share of total TikTok Shop sales', () => {
+  assert.equal(parseFlexibleThbInput('50M'), 50_000_000);
+  assert.equal(parseFlexibleThbInput('1.5B'), 1_500_000_000);
+  assert.equal(parseFlexibleThbInput('฿120,000,000'), 120_000_000);
+  assert.equal(parseFlexibleThbInput('850k'), 850_000);
+  assert.equal(parseFlexibleThbInput('invalid'), null);
+  assert.equal(parseFlexibleThbInput('0'), null);
+
+  const share = calculateCreatorSalesShare({
+    creatorGmvThb: 25_000_000,
+    totalShopGmvThb: 100_000_000,
+  })!;
+  assert.equal(share.creatorSharePct, 25);
+  assert.equal(share.remainingSharePct, 75);
+  assert.equal(share.remainingGmvThb, 75_000_000);
+  assert.equal(share.isExceedingBase, false);
+  assert.equal(formatSharePercentage(share.creatorSharePct), '25.0%');
+  assert.equal(formatSharePercentage(2.35), '2.35%');
+  assert.equal(formatSharePercentage(0.004), '0.004%');
+
+  const productSnap = buildRankBoardSnapshot({
+    products: [makeSampleProduct()],
+    liveCategories: [
+      { id: '601450', nameEn: 'Beauty', nameMy: 'Beauty', visualGroup: 'beauty', revenueThb: 600_000_000, salesVolume: 1_000_000, revenueSharePct: 60 },
+      { id: '601352', nameEn: 'Home', nameMy: 'Home', visualGroup: 'home', revenueThb: 400_000_000, salesVolume: 800_000, revenueSharePct: 40 },
+    ],
+    dateRange: 'last7Day',
+    syncedAt: '2026-12-01T10:00:00.000Z',
+    creditsUsed: 0.4,
+  });
+  assert.equal(getTikTokShopTotalMarketGmvThb(productSnap), 1_000_000_000);
+
+  const creator = parseRawCreatorRow(
+    {
+      creator_id: 'c_share_1',
+      handle: 'top_aff',
+      nickname: 'Top Affiliate',
+      revenue: 50_000_000,
+      sales_volumn: 120_000,
+    },
+    1
+  )!;
+
+  const modalHtml = renderToStaticMarkup(
+    React.createElement(CreatorDetailModal, {
+      creator,
+      detail: null,
+      dateRange: 'last7Day',
+      isLoading: false,
+      error: null,
+      kalodataStatus: { connected: true, keySource: 'ui', maskedKey: 'kd_***', balance: null },
+      totalMarketGmvThb: 1_000_000_000,
+      top100AffiliateGmvThb: 250_000_000,
+      onClose: () => {},
+      onLoadDetail: () => {},
+      onOpenConnectPanel: () => {},
+    })
+  );
+
+  assert.ok(modalHtml.includes('Creator Share of TikTok Shop Sales'));
+  assert.ok(modalHtml.includes('5.00%'), '50M / 1B should render as 5.00%');
+  assert.ok(modalHtml.includes('20.0%'), '50M / 250M Top 100 affiliates should render as 20.0%');
+});
+
+test('Direct creator username search normalizes handles/URLs, prioritizes exact match, and renders live lookup states', () => {
+  const plain = normalizeCreatorSearchQuery('xuan_and_billy');
+  assert.equal(plain.query, 'xuan_and_billy');
+  assert.equal(plain.handleCandidate, 'xuan_and_billy');
+  assert.equal(plain.isExactHandleQuery, true);
+
+  const withAt = normalizeCreatorSearchQuery('@xuan_and_billy');
+  assert.equal(withAt.query, 'xuan_and_billy');
+  assert.equal(withAt.handleCandidate, 'xuan_and_billy');
+  assert.equal(withAt.isExactHandleQuery, true);
+
+  const fromUrl = normalizeCreatorSearchQuery(
+    'https://www.tiktok.com/@xuan_and_billy?is_from_webapp=1&sender_device=pc'
+  );
+  assert.equal(fromUrl.query, 'xuan_and_billy');
+  assert.equal(fromUrl.handleCandidate, 'xuan_and_billy');
+  assert.equal(fromUrl.isExactHandleQuery, true);
+
+  const fromVideoUrl = normalizeCreatorSearchQuery(
+    'tiktok.com/@xuan_and_billy/video/741234567890'
+  );
+  assert.equal(fromVideoUrl.query, 'xuan_and_billy');
+  assert.equal(fromVideoUrl.handleCandidate, 'xuan_and_billy');
+
+  const keyword = normalizeCreatorSearchQuery('beauty skincare');
+  assert.equal(keyword.query, 'beauty skincare');
+  assert.equal(keyword.handleCandidate, null);
+  assert.equal(keyword.isExactHandleQuery, false);
+
+  const exactCreator = parseRawCreatorRow(
+    {
+      creator_id: 'c_xuan_1',
+      handle: 'xuan_and_billy',
+      nickname: 'Xuan & Billy',
+      creator_type: 'BELONGED_TO_SELLER',
+      revenue: 450_000,
+      sales_volumn: 1_200,
+      follower_count: 185_000,
+    },
+    2
+  )!;
+  const partialCreator = parseRawCreatorRow(
+    {
+      creator_id: 'c_xuan_2',
+      handle: 'xuan_and_billy_fanclub',
+      nickname: 'Xuan & Billy Clips',
+      creator_type: 'INDEPENDENT',
+      revenue: 1_200_000,
+      sales_volumn: 3_500,
+      follower_count: 90_000,
+    },
+    1
+  )!;
+  const unrelatedCreator = parseRawCreatorRow(
+    {
+      creator_id: 'c_other',
+      handle: 'unrelated_top_seller',
+      nickname: 'Unrelated Top Seller',
+      creator_type: 'INDEPENDENT',
+      revenue: 9_900_000,
+      sales_volumn: 20_000,
+      follower_count: 900_000,
+    },
+    3
+  )!;
+
+  assert.equal(isExactCreatorHandleMatch(exactCreator, '@xuan_and_billy'), true);
+  assert.equal(isExactCreatorHandleMatch(partialCreator, '@xuan_and_billy'), false);
+
+  const ranked = rankCreatorSearchMatches(
+    [unrelatedCreator, partialCreator, exactCreator],
+    'https://www.tiktok.com/@xuan_and_billy'
+  );
+  assert.equal(ranked.length, 2, 'unrelated fallback creators must be excluded');
+  assert.equal(ranked[0].handle, 'xuan_and_billy', 'exact handle match must rank #1 even with lower GMV');
+  assert.equal(ranked[0].rank, 1);
+  assert.equal(ranked[1].handle, 'xuan_and_billy_fanclub');
+  assert.equal(ranked[1].rank, 2);
+
+  // Live search snapshot keeps Shop-linked exact match when affiliateOnly is false
+  const liveSnap = buildCreatorRankBoardSnapshot({
+    creators: ranked,
+    dateRange: 'last7Day',
+    query: '@xuan_and_billy',
+    affiliateOnly: false,
+    syncedAt: '2026-12-01T10:30:00.000Z',
+    creditsUsed: 0.2,
+  });
+  assert.equal(liveSnap.query, 'xuan_and_billy');
+  assert.equal(liveSnap.creators[0].handle, 'xuan_and_billy');
+
+  const liveHtml = renderToStaticMarkup(
+    React.createElement(ProductRankBoardView, {
+      snapshot: null,
+      dateRange: 'last7Day',
+      isSyncing: false,
+      syncError: null,
+      limitWarning: null,
+      kalodataStatus: { connected: true, keySource: 'ui', maskedKey: 'kd_***', balance: null },
+      savedProductIds: new Set<string>(),
+      language: 'en',
+      nowMs: Date.UTC(2026, 11, 1, 10, 30, 0),
+      boardMode: 'creators',
+      creatorSnapshot: null,
+      creatorLiveSearchSnapshot: liveSnap,
+      t: TRANSLATIONS.en,
+      onChangeDateRange: () => {},
+      onSync: () => {},
+      onOpenConnectPanel: () => {},
+      onSelectProduct: () => {},
+      onToggleSaveProduct: () => {},
+      onSelectCreator: () => {},
+      onSearchLiveCreators: () => {},
+      onClearCreatorLiveSearch: () => {},
+    })
+  );
+
+  assert.ok(liveHtml.includes('@xuan_and_billy'), 'Live lookup must display searched username');
+  assert.ok(liveHtml.includes('Exact Match'), 'Exact handle match must display Exact Match badge');
+  assert.ok(
+    liveHtml.includes('Open @xuan_and_billy Details'),
+    'Live lookup bar must offer direct Open Details shortcut'
+  );
+
+  // Empty live search renders honest guidance + 30d fallback button
+  const emptyLiveSnap = buildCreatorRankBoardSnapshot({
+    creators: [],
+    dateRange: 'last7Day',
+    query: 'xuan_and_billy',
+    affiliateOnly: false,
+    syncedAt: '2026-12-01T10:31:00.000Z',
+    creditsUsed: 0.2,
+  });
+  const emptyHtml = renderToStaticMarkup(
+    React.createElement(ProductRankBoardView, {
+      snapshot: null,
+      dateRange: 'last7Day',
+      isSyncing: false,
+      syncError: null,
+      limitWarning: null,
+      kalodataStatus: { connected: true, keySource: 'ui', maskedKey: 'kd_***', balance: null },
+      savedProductIds: new Set<string>(),
+      language: 'en',
+      nowMs: Date.UTC(2026, 11, 1, 10, 31, 0),
+      boardMode: 'creators',
+      creatorSnapshot: null,
+      creatorLiveSearchSnapshot: emptyLiveSnap,
+      t: TRANSLATIONS.en,
+      onChangeDateRange: () => {},
+      onSync: () => {},
+      onOpenConnectPanel: () => {},
+      onSelectProduct: () => {},
+      onToggleSaveProduct: () => {},
+      onSearchLiveCreators: () => {},
+      onClearCreatorLiveSearch: () => {},
+    })
+  );
+
+  assert.ok(emptyHtml.includes('No TikTok Shop Thailand sales found for @xuan_and_billy'));
+  assert.ok(emptyHtml.includes('Try 30d Window'));
+});
+
+test('Exact tiny Creator Share precision, Saved Creators, and separate auto-logged Creator Search History', () => {
+  // 1. Exact tiny Creator Share precision (never rounds tiny values to 0% or <0.01%)
+  const tinyShare = calculateCreatorSalesShare({
+    creatorGmvThb: 15_000,
+    totalShopGmvThb: 15_000_000_000,
+  })!;
+  assert.equal(formatSharePercentage(tinyShare.creatorSharePct), '0.0001%');
+  assert.equal(formatSharePercentage(tinyShare.remainingSharePct), '99.9999%');
+
+  const ultraTinyShare = calculateCreatorSalesShare({
+    creatorGmvThb: 18_750,
+    totalShopGmvThb: 15_000_000_000,
+  })!;
+  assert.equal(formatSharePercentage(ultraTinyShare.creatorSharePct), '0.000125%');
+
+  const nanoShare = calculateCreatorSalesShare({
+    creatorGmvThb: 150,
+    totalShopGmvThb: 10_000_000_000,
+  })!;
+  assert.equal(formatSharePercentage(nanoShare.creatorSharePct), '0.0000015%');
+  assert.ok(!formatSharePercentage(nanoShare.creatorSharePct).includes('<0.01%'));
+  assert.ok(!formatSharePercentage(nanoShare.creatorSharePct).includes('e-'));
+
+  const creator = parseRawCreatorRow(
+    {
+      creator_id: 'c_tiny_xuan',
+      handle: 'xuan_and_billy',
+      nickname: 'Xuan & Billy',
+      revenue: 18_750,
+      sales_volumn: 75,
+      follower_count: 145_000,
+    },
+    1
+  )!;
+
+  const tinyModalHtml = renderToStaticMarkup(
+    React.createElement(CreatorDetailModal, {
+      creator,
+      detail: null,
+      dateRange: 'last7Day',
+      isLoading: false,
+      error: null,
+      kalodataStatus: { connected: true, keySource: 'ui', maskedKey: 'kd_***', balance: null },
+      isSaved: true,
+      onToggleSave: () => {},
+      totalMarketGmvThb: 15_000_000_000,
+      onClose: () => {},
+      onLoadDetail: () => {},
+      onOpenConnectPanel: () => {},
+    })
+  );
+  assert.ok(
+    tinyModalHtml.includes('0.000125%'),
+    'CreatorDetailModal must display exact tiny Creator Share percentage'
+  );
+  assert.ok(tinyModalHtml.includes('Saved'), 'CreatorDetailModal must render Saved bookmark state');
+
+  // 2. Saved Creators vs auto-logged Creator Search History use strictly separate storage
+  const store = new Map<string, string>();
+  const mockLocalStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, val: string) => {
+      store.set(key, val);
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+    clear: () => store.clear(),
+    key: (i: number) => Array.from(store.keys())[i] ?? null,
+    get length() {
+      return store.size;
+    },
+  };
+  const originalLocalStorage = globalThis.localStorage;
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: mockLocalStorage,
+    configurable: true,
+    writable: true,
+  });
+  try {
+    // Auto-log a creator search in History
+    const afterHistory = upsertCreatorSearchHistory([], {
+      id: 'cs_1',
+      searchedAt: '2026-12-01T10:40:00.000Z',
+      query: 'xuan_and_billy',
+      rawQuery: '@xuan_and_billy',
+      dateRange: 'last7Day',
+      creators: [creator],
+      creditsUsed: 0.2,
+    });
+    assert.equal(afterHistory.length, 1);
+    assert.equal(loadCreatorSearchHistory().length, 1);
+    // History auto-log MUST NOT populate Saved Creators
+    assert.equal(loadSavedCreators().length, 0);
+
+    // Manually Save the creator
+    const toggledOn = toggleSavedCreator([], creator, 'last7Day', null);
+    assert.equal(toggledOn.saved, true);
+    assert.equal(toggledOn.next.length, 1);
+    assert.equal(loadSavedCreators().length, 1);
+    assert.equal(loadCreatorSearchHistory().length, 1);
+
+    // Backup & restore preserves Saved Creators
+    const backup = buildBackupPayload({
+      entries: [],
+      savedCreators: toggledOn.next,
+    });
+    const parsedBackup = parseBackupFile(JSON.stringify(backup));
+    assert.ok(parsedBackup);
+    assert.equal(parsedBackup!.savedCreators?.length, 1);
+    assert.equal(parsedBackup!.savedCreators?.[0].creator.handle, 'xuan_and_billy');
+
+    // Deleting from History MUST NOT delete from Saved Creators
+    const afterDeleteHistory = removeCreatorSearchHistory(afterHistory, 'cs_1');
+    assert.equal(afterDeleteHistory.length, 0);
+    assert.equal(loadCreatorSearchHistory().length, 0);
+    assert.equal(loadSavedCreators().length, 1);
+
+    // Deleting from Saved Creators works independently
+    const afterDeleteSaved = removeSavedCreator(toggledOn.next, toggledOn.next[0].id);
+    assert.equal(afterDeleteSaved.length, 0);
+    assert.equal(loadSavedCreators().length, 0);
+
+    // 3. UI Rendering: Saved tab (HistoryView) and History tab (SearchHistoryView)
+    const savedTabHtml = renderToStaticMarkup(
+      React.createElement(HistoryView, {
+        entries: [],
+        savedCreators: toggledOn.next,
+        language: 'en',
+        t: TRANSLATIONS.en,
+        onOpenEntry: () => {},
+        onDeleteEntry: () => {},
+        onOpenSavedCreator: () => {},
+        onDeleteSavedCreator: () => {},
+        onExportBackup: () => {},
+        onImportBackupFile: () => {},
+        onGoDiscover: () => {},
+      })
+    );
+    assert.ok(savedTabHtml.includes('Creators'), 'Saved tab must show Creators switcher');
+    assert.ok(savedTabHtml.includes('Xuan &amp; Billy'), 'Saved tab must render saved creator card');
+    assert.ok(savedTabHtml.includes('@xuan_and_billy'));
+
+    const historyTabHtml = renderToStaticMarkup(
+      React.createElement(SearchHistoryView, {
+        entries: [],
+        creatorEntries: afterHistory,
+        savedCreatorIds: new Set([creator.id]),
+        activeRecentId: null,
+        language: 'en',
+        t: TRANSLATIONS.en,
+        onOpenEntry: () => {},
+        onDeleteEntry: () => {},
+        onOpenCreatorSearchEntry: () => {},
+        onSelectCreatorFromHistory: () => {},
+        onToggleSaveCreator: () => {},
+        onDeleteCreatorSearchEntry: () => {},
+        onClearAll: () => {},
+        onGoDiscover: () => {},
+      })
+    );
+    assert.ok(historyTabHtml.includes('Creators'), 'History tab must show Creators switcher');
+    assert.ok(historyTabHtml.includes('@xuan_and_billy'), 'History tab must render auto-logged creator query');
+    assert.ok(historyTabHtml.includes('Open Results'), 'History tab must allow 0 cr reload of creator search');
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: originalLocalStorage,
+      configurable: true,
+      writable: true,
+    });
+  }
+});
+
+test('By-username creator search resolves exact Thailand rank without faking #1 and renders Find Exact Rank UI', () => {
+  // 1. Keyword search row with generic rank:1 for 1 returned row MUST NOT claim Thailand #1
+  const unverifiedSearchRow = parseRawCreatorRow(
+    {
+      creator_id: 'c_xuan_99',
+      handle: 'xuan_and_billy',
+      nickname: 'Xuan & Billy',
+      rank: 1,
+      revenue: 120_000,
+      sales_volumn: 400,
+      creator_type: 'INDEPENDENT',
+    },
+    1,
+    { isKeywordSearch: true, totalRowsReturned: 1, rankScope: 'all' }
+  )!;
+  assert.equal(unverifiedSearchRow.thailandRank, null);
+  assert.equal(unverifiedSearchRow.thailandRankSource, 'search_result');
+
+  // 2. Keyword search row with official overall_rank from Kalodata preserves exact rank
+  const officialApiRankRow = parseRawCreatorRow(
+    {
+      creator_id: 'c_official_247',
+      handle: 'thai_star_247',
+      nickname: 'Thai Star 247',
+      overall_rank: 247,
+      revenue: 510_000,
+      sales_volumn: 1_500,
+    },
+    1,
+    { isKeywordSearch: true, totalRowsReturned: 1, rankScope: 'affiliate' }
+  )!;
+  assert.equal(officialApiRankRow.thailandRank, 247);
+  assert.equal(officialApiRankRow.thailandRankSource, 'kalodata_api');
+  assert.equal(
+    formatCreatorRankBadge(resolveCreatorExactRank(officialApiRankRow)).label,
+    'TH Affiliate Rank #247'
+  );
+
+  // 3. Creator detail payload extracts explicit rank when provided
+  const detailWithRank = parseRawCreatorDetail(
+    { creator_id: 'c_xuan_99', handle: 'xuan_and_billy', revenue_rank: 318 },
+    'c_xuan_99',
+    'last7Day',
+    '2026-12-01T11:30:00.000Z'
+  );
+  assert.equal(detailWithRank.thailandRank, 318);
+  const resolvedFromDetail = resolveCreatorExactRank(unverifiedSearchRow, {
+    detail: detailWithRank,
+  });
+  assert.equal(resolvedFromDetail.isExact, true);
+  assert.equal(resolvedFromDetail.thailandRank, 318);
+
+  // 4. Zero-credit cross-check against cached Thailand Top 100 leaderboard
+  const leaderboard = Array.from({ length: 100 }, (_, i) =>
+    parseRawCreatorRow(
+      {
+        creator_id: i === 13 ? 'c_top14' : `c_lb_${i + 1}`,
+        handle: i === 13 ? 'viral_aff_14' : `aff_creator_${i + 1}`,
+        nickname: i === 13 ? 'Viral Aff 14' : `Affiliate ${i + 1}`,
+        revenue: 10_000_000 - i * 90_000,
+        sales_volumn: 20_000 - i * 150,
+        creator_type: 'INDEPENDENT',
+      },
+      i + 1,
+      { isKeywordSearch: false, rankScope: 'affiliate' }
+    )!
+  );
+
+  const searchedTop14 = parseRawCreatorRow(
+    {
+      creator_id: 'c_top14',
+      handle: 'viral_aff_14',
+      nickname: 'Viral Aff 14',
+      revenue: 8_830_000,
+      sales_volumn: 18_050,
+      creator_type: 'INDEPENDENT',
+    },
+    1,
+    { isKeywordSearch: true, totalRowsReturned: 1 }
+  )!;
+
+  const crossChecked = applyLeaderboardRankCrossCheck(
+    [searchedTop14, unverifiedSearchRow],
+    leaderboard,
+    'affiliate'
+  );
+  assert.equal(crossChecked[0].thailandRank, 14, 'Creator inside Top 100 must resolve exact rank #14');
+  assert.equal(crossChecked[0].thailandRankSource, 'leaderboard');
+  assert.equal(crossChecked[1].thailandRank, null, 'Creator with GMV below #100 must not fake #1');
+  assert.equal(crossChecked[1].thailandRankSource, 'outside_top100');
+  assert.equal(crossChecked[1].thailandRankFloor, 100);
+
+  // 5. UI renders exact #14 or Outside Top 100 + Find Exact Rank button
+  const liveOutsideSnap = buildCreatorRankBoardSnapshot({
+    creators: [crossChecked[1]],
+    dateRange: 'last7Day',
+    query: 'xuan_and_billy',
+    affiliateOnly: false,
+    syncedAt: '2026-12-01T11:35:00.000Z',
+    creditsUsed: 0.2,
+  });
+  const top100Snap = buildCreatorRankBoardSnapshot({
+    creators: leaderboard,
+    dateRange: 'last7Day',
+    query: '',
+    affiliateOnly: true,
+    syncedAt: '2026-12-01T11:00:00.000Z',
+    creditsUsed: 0.2,
+  });
+
+  const boardHtml = renderToStaticMarkup(
+    React.createElement(ProductRankBoardView, {
+      snapshot: null,
+      dateRange: 'last7Day',
+      isSyncing: false,
+      syncError: null,
+      limitWarning: null,
+      kalodataStatus: { connected: true, keySource: 'ui', maskedKey: 'kd_***', balance: null },
+      savedProductIds: new Set<string>(),
+      language: 'en',
+      nowMs: Date.UTC(2026, 11, 1, 11, 35, 0),
+      boardMode: 'creators',
+      creatorSnapshot: top100Snap,
+      creatorLiveSearchSnapshot: liveOutsideSnap,
+      onLocateCreatorRank: () => {},
+      t: TRANSLATIONS.en,
+      onChangeDateRange: () => {},
+      onSync: () => {},
+      onOpenConnectPanel: () => {},
+      onSelectProduct: () => {},
+      onToggleSaveProduct: () => {},
+      onSearchLiveCreators: () => {},
+      onClearCreatorLiveSearch: () => {},
+    })
+  );
+  assert.ok(boardHtml.includes('Outside TH Affiliate Top 100'));
+  assert.ok(boardHtml.includes('Find Exact Rank'));
+  assert.ok(boardHtml.includes('100+'));
+
+  const exactModalHtml = renderToStaticMarkup(
+    React.createElement(CreatorDetailModal, {
+      creator: crossChecked[0],
+      detail: null,
+      dateRange: 'last7Day',
+      isLoading: false,
+      error: null,
+      kalodataStatus: { connected: true, keySource: 'ui', maskedKey: 'kd_***', balance: null },
+      leaderboardCreators: leaderboard,
+      onLocateExactRank: () => {},
+      onClose: () => {},
+      onLoadDetail: () => {},
+      onOpenConnectPanel: () => {},
+    })
+  );
+  assert.ok(exactModalHtml.includes('TH #14'), 'Modal must render exact verified TH #14 badge');
+
+  const outsideModalHtml = renderToStaticMarkup(
+    React.createElement(CreatorDetailModal, {
+      creator: crossChecked[1],
+      detail: null,
+      dateRange: 'last7Day',
+      isLoading: false,
+      error: null,
+      kalodataStatus: { connected: true, keySource: 'ui', maskedKey: 'kd_***', balance: null },
+      leaderboardCreators: leaderboard,
+      onLocateExactRank: () => {},
+      onClose: () => {},
+      onLoadDetail: () => {},
+      onOpenConnectPanel: () => {},
+    })
+  );
+  assert.ok(outsideModalHtml.includes('&gt; #100'));
+  assert.ok(outsideModalHtml.includes('Find Exact TH Rank'));
+});
+
+
+
+
+
 
 
 

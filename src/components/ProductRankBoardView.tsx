@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Translations } from '../i18n';
+import { getTikTokShopTotalMarketGmvThb } from '../lib/creatorRankAnalytics';
 import { getStudioFallbackImage } from '../lib/media';
 import { CreatorRankBoardSection } from './CreatorRankBoardSection';
 import { CustomSelect } from './CustomSelect';
@@ -79,7 +80,11 @@ interface ProductRankBoardViewProps {
   onSyncCreators?: (targetRange?: SearchDateRange) => void;
   onSearchLiveCreators?: (query: string, targetRange?: SearchDateRange) => void;
   onClearCreatorLiveSearch?: () => void;
+  savedCreatorIds?: Set<string>;
+  onToggleSaveCreator?: (creator: RankBoardCreatorItem) => void;
   onSelectCreator?: (creator: RankBoardCreatorItem) => void;
+  locatingRankCreatorId?: string | null;
+  onLocateCreatorRank?: (creator: RankBoardCreatorItem, maxPages?: number) => void;
   headerAnchorRef?: RefObject<HTMLElement | null>;
   showCompactBar?: boolean;
   isHeaderHidden?: boolean;
@@ -228,7 +233,11 @@ export function ProductRankBoardView({
   onSyncCreators,
   onSearchLiveCreators,
   onClearCreatorLiveSearch,
+  savedCreatorIds,
+  onToggleSaveCreator,
   onSelectCreator,
+  locatingRankCreatorId = null,
+  onLocateCreatorRank,
   headerAnchorRef,
   showCompactBar = false,
   isHeaderHidden = false,
@@ -839,9 +848,15 @@ export function ProductRankBoardView({
           isSyncing={isSyncingCreators}
           syncError={creatorSyncError}
           kalodataStatus={kalodataStatus}
+          totalMarketGmvThb={getTikTokShopTotalMarketGmvThb(matchingSnapshot)}
+          onSyncMarketGmv={(range) => onSync(range ?? dateRange)}
           onSyncCreators={onSyncCreators}
           t={t}
+          savedCreatorIds={savedCreatorIds}
+          onToggleSaveCreator={onToggleSaveCreator}
           onSelectCreator={onSelectCreator}
+          locatingRankCreatorId={locatingRankCreatorId}
+          onLocateCreatorRank={onLocateCreatorRank}
           onSearchLiveCreators={(q, range) => onSearchLiveCreators?.(q, range)}
           onClearLiveSearch={() => onClearCreatorLiveSearch?.()}
         />

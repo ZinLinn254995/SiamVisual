@@ -1,7 +1,9 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
+  Bookmark,
   Film,
+  PieChart,
   Radio,
   RotateCcw,
   Search,
@@ -15,8 +17,15 @@ import {
   type CreatorFollowerTier,
   type CreatorSortKey,
   buildCreatorRankBoardSummary,
+  calculateCreatorSalesShare,
   filterAndSortCreatorRankRows,
+  formatCreatorRankBadge,
+  formatSharePercentage,
   isAffiliateCreator,
+  isExactCreatorHandleMatch,
+  normalizeCreatorSearchQuery,
+  parseFlexibleThbInput,
+  resolveCreatorExactRank,
 } from '../lib/creatorRankAnalytics';
 import type {
   CreatorRankBoardSnapshot,
@@ -37,9 +46,15 @@ interface CreatorRankBoardSectionProps {
   isSyncing: boolean;
   syncError: string | null;
   kalodataStatus: KalodataStatus;
+  totalMarketGmvThb?: number | null;
+  onSyncMarketGmv?: (targetRange?: SearchDateRange) => void;
   onSyncCreators?: (targetRange?: SearchDateRange) => void;
   t: Translations;
+  savedCreatorIds?: Set<string>;
+  onToggleSaveCreator?: (creator: RankBoardCreatorItem) => void;
   onSelectCreator?: (creator: RankBoardCreatorItem) => void;
+  locatingRankCreatorId?: string | null;
+  onLocateCreatorRank?: (creator: RankBoardCreatorItem, maxPages?: number) => void;
   onSearchLiveCreators: (query: string, targetRange?: SearchDateRange) => void;
   onClearLiveSearch: () => void;
 }
@@ -159,9 +174,15 @@ export function CreatorRankBoardSection({
   isSyncing,
   syncError,
   kalodataStatus,
+  totalMarketGmvThb = null,
+  onSyncMarketGmv,
   onSyncCreators,
   t,
+  savedCreatorIds,
+  onToggleSaveCreator,
   onSelectCreator,
+  locatingRankCreatorId = null,
+  onLocateCreatorRank,
   onSearchLiveCreators,
   onClearLiveSearch,
 }: CreatorRankBoardSectionProps) {
@@ -170,6 +191,8 @@ export function CreatorRankBoardSection({
   const [followerTier, setFollowerTier] = useState<CreatorFollowerTier>('all');
   const [sortBy, setSortBy] = useState<CreatorSortKey>('revenue');
   const [page, setPage] = useState(1);
+  const [shareSourceMode, setShareSourceMode] = useState<'market' | 'custom'>('market');
+  const [customTotalShopGmvInput, setCustomTotalShopGmvInput] = useState('');
 
   const matchingSnapshot =
     snapshot && snapshot.dateRange === dateRange ? snapshot : null;
@@ -181,39 +204,100 @@ export function CreatorRankBoardSection({
   const activeSnapshot = activeLiveSearch ?? matchingSnapshot;
   const activePeriodTag = dateRange === 'last30Day' ? '30d' : '7d';
   const activePeriodUpper = dateRange === 'last30Day' ? '30D' : '7D';
+  const alternateDateRange: SearchDateRange =
+    dateRange === 'last30Day' ? 'last7Day' : 'last30Day';
+  const alternatePeriodTag = alternateDateRange === 'last30Day' ? '30d' : '7d';
+
+  const normalizedSearchInput = useMemo(
+    () => normalizeCreatorSearchQuery(searchInput),
+    [searchInput]
+  );
 
   // Local instant filtering applies when browsing Top 100 (or refining live search further)
   const localFilterQuery = useMemo(() => {
     const trimmed = searchInput.trim();
     if (
       activeLiveSearch &&
-      trimmed.toLowerCase() === activeLiveSearch.query.trim().toLowerCase()
+      normalizedSearchInput.query.toLowerCase() ===
+        normalizeCreatorSearchQuery(activeLiveSearch.query).query.toLowerCase()
     ) {
       return '';
     }
     return trimmed;
-  }, [searchInput, activeLiveSearch]);
+  }, [searchInput, normalizedSearchInput.query, activeLiveSearch]);
 
-  const affiliateCreators = useMemo(() => {
+  // Keep Top 100 strictly Affiliate Only; allow direct live username searches to show any matched creator
+  const scopedCreators = useMemo(() => {
     if (!activeSnapshot) return [];
-    return activeSnapshot.creators.filter(isAffiliateCreator);
-  }, [activeSnapshot]);
+    return activeLiveSearch
+      ? activeSnapshot.creators
+      : activeSnapshot.creators.filter(isAffiliateCreator);
+  }, [activeSnapshot, activeLiveSearch]);
 
   const effectiveSummary = useMemo(
-    () => buildCreatorRankBoardSummary(affiliateCreators),
-    [affiliateCreators]
+    () => buildCreatorRankBoardSummary(scopedCreators),
+    [scopedCreators]
+  );
+
+  const parsedCustomTotalGmv = parseFlexibleThbInput(customTotalShopGmvInput);
+  const activeTotalShopGmvThb =
+    shareSourceMode === 'custom' ? parsedCustomTotalGmv : totalMarketGmvThb;
+  const boardCreatorShare = useMemo(
+    () =>
+      calculateCreatorSalesShare({
+        creatorGmvThb: effectiveSummary.totalRevenueThb,
+        totalShopGmvThb: activeTotalShopGmvThb,
+      }),
+    [effectiveSummary.totalRevenueThb, activeTotalShopGmvThb]
   );
 
   const filteredCreators = useMemo(() => {
     if (!activeSnapshot) return [];
     return filterAndSortCreatorRankRows(activeSnapshot.creators, {
       searchQuery: localFilterQuery,
-      affiliateOnly: true,
+      affiliateOnly: !activeLiveSearch,
+      prioritizeHandle: activeLiveSearch
+        ? activeLiveSearch.query
+        : normalizedSearchInput.handleCandidate,
       channelFilter,
       followerTier,
       sortBy,
     });
-  }, [activeSnapshot, localFilterQuery, channelFilter, followerTier, sortBy]);
+  }, [
+    activeSnapshot,
+    activeLiveSearch,
+    localFilterQuery,
+    normalizedSearchInput.handleCandidate,
+    channelFilter,
+    followerTier,
+    sortBy,
+  ]);
+
+  const exactMatchCreator = useMemo(() => {
+    if (!activeLiveSearch) return null;
+    return (
+      filteredCreators.find((c) => isExactCreatorHandleMatch(c, activeLiveSearch.query)) ??
+      null
+    );
+  }, [activeLiveSearch, filteredCreators]);
+
+  const exactMatchRank = useMemo(() => {
+    if (!exactMatchCreator) return null;
+    return resolveCreatorExactRank(exactMatchCreator, {
+      leaderboardCreators: matchingSnapshot?.creators ?? null,
+      leaderboardScope: 'affiliate',
+      isFromLeaderboard: false,
+    });
+  }, [exactMatchCreator, matchingSnapshot]);
+
+  const activeLiveNormalized = useMemo(
+    () => normalizeCreatorSearchQuery(activeLiveSearch?.query ?? ''),
+    [activeLiveSearch?.query]
+  );
+
+  const isEmptyLiveSearchResult = Boolean(
+    activeLiveSearch && activeLiveSearch.creators.length === 0
+  );
 
   useEffect(() => {
     setPage(1);
@@ -244,7 +328,7 @@ export function CreatorRankBoardSection({
 
   function handleLiveSearchSubmit(e: FormEvent) {
     e.preventDefault();
-    const cleaned = searchInput.trim();
+    const cleaned = normalizedSearchInput.query;
     if (!cleaned) {
       if (activeLiveSearch) {
         onClearLiveSearch();
@@ -307,9 +391,9 @@ export function CreatorRankBoardSection({
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              maxLength={100}
-              placeholder="Search affiliate creator @handle, nickname, or niche..."
-              aria-label="Search affiliate creator handle, nickname, or niche"
+              maxLength={200}
+              placeholder="Search @username (e.g. xuan_and_billy) or paste TikTok link..."
+              aria-label="Search creator username, handle, nickname, or TikTok profile link"
               className="w-full h-11 sm:h-10 pl-10 pr-9 rounded-xl bg-slate-50/90 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500 transition-colors"
             />
             {searchInput && (
@@ -331,7 +415,7 @@ export function CreatorRankBoardSection({
 
           <button
             type="submit"
-            disabled={isSyncing || !searchInput.trim()}
+            disabled={isSyncing || !normalizedSearchInput.query}
             className="h-11 sm:h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-950 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
           >
             <Search className="w-4 h-4 shrink-0" />
@@ -356,23 +440,75 @@ export function CreatorRankBoardSection({
 
         {activeLiveSearch && (
           <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/90 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="text-slate-600 dark:text-slate-300">
-              Live affiliate creator search for{' '}
-              <span className="font-semibold text-slate-900 dark:text-white">
-                &ldquo;{activeLiveSearch.query}&rdquo;
-              </span>{' '}
-              <span className="font-mono-num tabular-nums text-slate-500 dark:text-slate-400">
-                ({filteredCreators.length} shown · {activePeriodTag})
+            <div className="flex flex-wrap items-center gap-2 text-slate-600 dark:text-slate-300">
+              <span>
+                Creator lookup for{' '}
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {activeLiveNormalized.handleCandidate
+                    ? `@${activeLiveNormalized.handleCandidate}`
+                    : `"${activeLiveSearch.query}"`}
+                </span>{' '}
+                <span className="font-mono-num tabular-nums text-slate-500 dark:text-slate-400">
+                  ({filteredCreators.length} {filteredCreators.length === 1 ? 'match' : 'matches'} · {activePeriodTag})
+                </span>
               </span>
+              {exactMatchCreator && exactMatchRank && (
+                <span
+                  className={`px-2 py-0.5 rounded-md border text-[11px] font-mono-num tabular-nums font-semibold ${
+                    exactMatchRank.isExact
+                      ? 'bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border-teal-200/80 dark:border-teal-800/70'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700'
+                  }`}
+                >
+                  {formatCreatorRankBadge(exactMatchRank).label}
+                </span>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={handleBackToTop100}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Back to Top 100</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              {exactMatchCreator &&
+                exactMatchRank &&
+                !exactMatchRank.isExact &&
+                (exactMatchRank.floor ?? 0) < 1000 &&
+                onLocateCreatorRank && (
+                  <button
+                    type="button"
+                    disabled={locatingRankCreatorId === exactMatchCreator.id}
+                    onClick={() =>
+                      onLocateCreatorRank(
+                        exactMatchCreator,
+                        (exactMatchRank.floor ?? 0) >= 500 ? 10 : 5
+                      )
+                    }
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200 cursor-pointer disabled:opacity-50"
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                    <span>
+                      {locatingRankCreatorId === exactMatchCreator.id
+                        ? 'Checking Rank...'
+                        : (exactMatchRank.floor ?? 0) >= 500
+                          ? 'Scan Top 1,000'
+                          : 'Find Exact Rank'}
+                    </span>
+                  </button>
+                )}
+              {exactMatchCreator && onSelectCreator && (
+                <button
+                  type="button"
+                  onClick={() => onSelectCreator(exactMatchCreator)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 cursor-pointer"
+                >
+                  <span>{`Open @${exactMatchCreator.handle} Details`}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleBackToTop100}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Back to Top 100</span>
+              </button>
+            </div>
           </div>
         )}
       </section>
@@ -422,8 +558,46 @@ export function CreatorRankBoardSection({
         </section>
       )}
 
+      {/* Empty Live Creator Lookup State */}
+      {!isSyncing && isEmptyLiveSearchResult && activeLiveSearch && (
+        <section className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 px-6 py-10 max-w-lg mx-auto text-center space-y-3">
+          <Users className="w-7 h-7 text-slate-400 dark:text-slate-500 mx-auto" />
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+              {`No TikTok Shop Thailand sales found for ${
+                activeLiveNormalized.handleCandidate
+                  ? `@${activeLiveNormalized.handleCandidate}`
+                  : `"${activeLiveSearch.query}"`
+              } (${activePeriodTag})`}
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              Kalodata only lists creators with Thailand TikTok Shop sales in the selected window. Try checking the{' '}
+              {alternatePeriodTag} window or verify the exact @username.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => onSearchLiveCreators(activeLiveSearch.query, alternateDateRange)}
+              className="h-9 px-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>{`Try ${alternatePeriodTag} Window`}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleBackToTop100}
+              className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Back to Top 100</span>
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Main Creator Board */}
-      {!isSyncing && activeSnapshot && (
+      {!isSyncing && activeSnapshot && !isEmptyLiveSearchResult && (
         <>
           {/* 4-Column Affiliate Creator KPI Strip */}
           <section
@@ -432,7 +606,7 @@ export function CreatorRankBoardSection({
           >
             <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 p-3 flex flex-col justify-between">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                {`Affiliate Revenue · ${activePeriodUpper}`}
+                {`${activeLiveSearch ? 'Matched Revenue' : 'Affiliate Revenue'} · ${activePeriodUpper}`}
               </div>
               <div className="mt-1 font-mono-num tabular-nums text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white">
                 {formatCompactThb(effectiveSummary.totalRevenueThb)}
@@ -471,6 +645,136 @@ export function CreatorRankBoardSection({
             </div>
           </section>
 
+          {/* Affiliate Creators Share of Total TikTok Shop Sales */}
+          <section
+            aria-label="Affiliate creators share of total TikTok Shop sales"
+            className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 p-3.5 space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                <PieChart className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                <span>
+                  {`Affiliate Creators Share of TikTok Shop · ${activePeriodUpper}`}
+                </span>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Total TikTok Shop GMV reference"
+                className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80"
+              >
+                <button
+                  type="button"
+                  aria-pressed={shareSourceMode === 'market'}
+                  onClick={() => setShareSourceMode('market')}
+                  className={`h-7 px-2.5 rounded-md text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                    shareSourceMode === 'market'
+                      ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  TikTok Shop TH
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={shareSourceMode === 'custom'}
+                  onClick={() => setShareSourceMode('custom')}
+                  className={`h-7 px-2.5 rounded-md text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                    shareSourceMode === 'custom'
+                      ? 'bg-white dark:bg-[#131B24] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Custom Shop GMV
+                </button>
+              </div>
+            </div>
+
+            {shareSourceMode === 'custom' && (
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <label className="text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                  Total TikTok Shop GMV (THB)
+                </label>
+                <div className="relative flex-1 min-w-0">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
+                    ฿
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="text"
+                    aria-label="Enter total TikTok Shop GMV in THB"
+                    value={customTotalShopGmvInput}
+                    onChange={(e) => setCustomTotalShopGmvInput(e.target.value)}
+                    placeholder="e.g. 2.5B, 800M, or 500,000,000"
+                    className="w-full h-9 pl-7 pr-3 rounded-lg bg-slate-50/90 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-xs font-mono-num tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500"
+                  />
+                </div>
+              </div>
+            )}
+
+            {boardCreatorShare ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="text-xs text-slate-500 dark:text-slate-400 font-mono-num tabular-nums">
+                    {`${
+                      activeLiveSearch
+                        ? `${scopedCreators.length} Matched ${scopedCreators.length === 1 ? 'Creator' : 'Creators'}`
+                        : `Top ${scopedCreators.length} Affiliates`
+                    } ${formatCompactThb(
+                      boardCreatorShare.creatorGmvThb
+                    )} / Total Shop ${formatCompactThb(boardCreatorShare.totalShopGmvThb)}`}
+                  </div>
+                  <div className="font-mono-num tabular-nums text-lg sm:text-xl font-bold tracking-tight text-teal-700 dark:text-teal-400">
+                    {formatSharePercentage(boardCreatorShare.creatorSharePct)}
+                  </div>
+                </div>
+                <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.max(
+                          boardCreatorShare.creatorSharePct > 0 ? 1.5 : 0,
+                          boardCreatorShare.creatorSharePct
+                        )
+                      )}%`,
+                    }}
+                    className="h-full rounded-full bg-teal-600 dark:bg-teal-400 transition-all duration-200"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-num tabular-nums text-slate-500 dark:text-slate-400">
+                  <span>
+                    {`Affiliate Creators: ${formatSharePercentage(
+                      boardCreatorShare.creatorSharePct
+                    )} (${formatCompactThb(boardCreatorShare.creatorGmvThb)})`}
+                  </span>
+                  <span>
+                    {`Rest of Market: ${formatSharePercentage(
+                      boardCreatorShare.remainingSharePct
+                    )} (${formatCompactThb(boardCreatorShare.remainingGmvThb)})`}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg bg-slate-50/90 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800/80 p-2.5 text-xs">
+                <span className="text-slate-600 dark:text-slate-300">
+                  {shareSourceMode === 'market'
+                    ? `Sync Product Rank Board (${activePeriodTag}) to fetch Total TikTok Shop TH GMV automatically, or enter Custom Shop GMV to calculate.`
+                    : `Enter Total TikTok Shop GMV (${activePeriodTag}) above (e.g. 2B or 500M) to see what % Affiliate Creators sell.`}
+                </span>
+                {shareSourceMode === 'market' && onSyncMarketGmv && kalodataStatus.connected && (
+                  <button
+                    type="button"
+                    onClick={() => onSyncMarketGmv(dateRange)}
+                    className="h-8 px-3 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {`Sync Market GMV (${activePeriodTag})`}
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+
           {/* Creator Rankings Container */}
           <section className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 overflow-hidden">
             {/* Refinement & Sort Bar */}
@@ -506,7 +810,12 @@ export function CreatorRankBoardSection({
                 </div>
 
                 <span className="text-xs font-mono-num tabular-nums text-slate-500 dark:text-slate-400">
-                  {filteredCreators.length} affiliates
+                  {filteredCreators.length}{' '}
+                  {activeLiveSearch
+                    ? filteredCreators.length === 1
+                      ? 'creator'
+                      : 'creators'
+                    : 'affiliates'}
                 </span>
 
                 {hasActiveLocalFilters && (
@@ -547,15 +856,39 @@ export function CreatorRankBoardSection({
             </div>
 
             {filteredCreators.length === 0 ? (
-              <div className="px-6 py-12 text-center space-y-2">
+              <div className="px-6 py-12 text-center space-y-3">
                 <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-                  No creators match your current filters.
+                  {normalizedSearchInput.query && !activeLiveSearch
+                    ? `${
+                        normalizedSearchInput.handleCandidate
+                          ? `@${normalizedSearchInput.handleCandidate}`
+                          : `"${normalizedSearchInput.query}"`
+                      } is not in the cached Top 100 Affiliate list.`
+                    : 'No creators match your current filters.'}
                 </p>
-                {searchInput.trim() && !activeLiveSearch && (
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Press <span className="font-semibold">Search Live</span> above to search all
-                    Thailand TikTok Shop creators on Kalodata.
-                  </p>
+                {normalizedSearchInput.query && !activeLiveSearch && (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      disabled={isSyncing}
+                      onClick={() =>
+                        onSearchLiveCreators(normalizedSearchInput.query, dateRange)
+                      }
+                      className="h-9 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <Search className="w-3.5 h-3.5" />
+                      <span>
+                        {`Search ${
+                          normalizedSearchInput.handleCandidate
+                            ? `@${normalizedSearchInput.handleCandidate}`
+                            : `"${normalizedSearchInput.query}"`
+                        } Live (${activePeriodTag})`}
+                      </span>
+                    </button>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Searches all Thailand TikTok Shop creators on Kalodata (~0.2 cr).
+                    </p>
+                  </div>
                 )}
               </div>
             ) : (
@@ -564,24 +897,48 @@ export function CreatorRankBoardSection({
                 <div className="divide-y divide-slate-100 dark:divide-slate-800/90 md:hidden">
                   {paginatedCreators.map((creator, idx) => {
                     const safeProfileUrl = getSafeHttpUrl(creator.profileUrl);
-                    const displayRank = (safePage - 1) * CREATOR_PAGE_SIZE + idx + 1;
+                    const resolvedRank = resolveCreatorExactRank(creator, {
+                      leaderboardCreators: matchingSnapshot?.creators ?? null,
+                      leaderboardScope: 'affiliate',
+                      isFromLeaderboard: !activeLiveSearch,
+                    });
+                    const rankBadge = formatCreatorRankBadge(resolvedRank);
+                    const rowOrderRank = (safePage - 1) * CREATOR_PAGE_SIZE + idx + 1;
+                    const displayRankText = activeLiveSearch
+                      ? rankBadge.compact
+                      : resolvedRank.isExact && resolvedRank.thailandRank !== null
+                        ? String(resolvedRank.thailandRank)
+                        : String(rowOrderRank);
+                    const rankColorValue =
+                      resolvedRank.isExact && resolvedRank.thailandRank !== null
+                        ? resolvedRank.thailandRank
+                        : 999;
                     const badgeLabel =
                       creator.creatorType || (isAffiliateCreator(creator) ? 'Affiliate' : undefined);
                     const isAffBadge = badgeLabel === 'Affiliate';
+                    const isExactMatch = Boolean(
+                      activeLiveSearch &&
+                        isExactCreatorHandleMatch(creator, activeLiveSearch.query)
+                    );
                     return (
                       <article
                         key={creator.id}
                         onClick={() => onSelectCreator?.(creator)}
-                        className="p-3.5 space-y-3 cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                        className={`p-3.5 space-y-3 cursor-pointer transition-colors ${
+                          isExactMatch
+                            ? 'bg-teal-50/40 dark:bg-teal-950/20 hover:bg-teal-50/70 dark:hover:bg-teal-950/30'
+                            : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30'
+                        }`}
                       >
                         <div className="flex items-start justify-between gap-2.5">
                           <div className="flex items-center gap-2.5 min-w-0">
                             <span
-                              className={`w-7 h-7 rounded-lg border text-xs font-mono-num tabular-nums font-bold inline-flex items-center justify-center shrink-0 ${getRankBadgeClass(
-                                displayRank
+                              title={rankBadge.label}
+                              className={`min-w-7 h-7 px-1.5 rounded-lg border text-xs font-mono-num tabular-nums font-bold inline-flex items-center justify-center shrink-0 ${getRankBadgeClass(
+                                rankColorValue
                               )}`}
                             >
-                              {displayRank}
+                              {displayRankText}
                             </span>
                             <CreatorAvatar creator={creator} />
                             <div className="min-w-0">
@@ -589,6 +946,11 @@ export function CreatorRankBoardSection({
                                 <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                                   {creator.nickname}
                                 </span>
+                                {isExactMatch && (
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70">
+                                    Exact Match
+                                  </span>
+                                )}
                                 {badgeLabel && (
                                   <span
                                     className={`px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
@@ -609,6 +971,36 @@ export function CreatorRankBoardSection({
                           </div>
 
                           <div className="flex items-center gap-1.5 shrink-0">
+                            {onToggleSaveCreator && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onToggleSaveCreator(creator);
+                                }}
+                                aria-pressed={Boolean(savedCreatorIds?.has(creator.id))}
+                                aria-label={
+                                  savedCreatorIds?.has(creator.id)
+                                    ? `Remove @${creator.handle} from Saved`
+                                    : `Save @${creator.handle}`
+                                }
+                                title={
+                                  savedCreatorIds?.has(creator.id)
+                                    ? 'Saved Creator'
+                                    : 'Save Creator'
+                                }
+                                className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                                  savedCreatorIds?.has(creator.id)
+                                    ? 'border-teal-500/80 bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300'
+                                    : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-200'
+                                }`}
+                              >
+                                <Bookmark
+                                  className="w-3.5 h-3.5"
+                                  fill={savedCreatorIds?.has(creator.id) ? 'currentColor' : 'none'}
+                                />
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={(e) => {
@@ -707,31 +1099,62 @@ export function CreatorRankBoardSection({
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
                       {paginatedCreators.map((creator, idx) => {
                         const safeProfileUrl = getSafeHttpUrl(creator.profileUrl);
-                        const displayRank = (safePage - 1) * CREATOR_PAGE_SIZE + idx + 1;
+                        const resolvedRank = resolveCreatorExactRank(creator, {
+                          leaderboardCreators: matchingSnapshot?.creators ?? null,
+                          leaderboardScope: 'affiliate',
+                          isFromLeaderboard: !activeLiveSearch,
+                        });
+                        const rankBadge = formatCreatorRankBadge(resolvedRank);
+                        const rowOrderRank = (safePage - 1) * CREATOR_PAGE_SIZE + idx + 1;
+                        const displayRankText = activeLiveSearch
+                          ? rankBadge.compact
+                          : resolvedRank.isExact && resolvedRank.thailandRank !== null
+                            ? String(resolvedRank.thailandRank)
+                            : String(rowOrderRank);
+                        const rankColorValue =
+                          resolvedRank.isExact && resolvedRank.thailandRank !== null
+                            ? resolvedRank.thailandRank
+                            : 999;
                         const badgeLabel =
                           creator.creatorType || (isAffiliateCreator(creator) ? 'Affiliate' : undefined);
                         const isAffBadge = badgeLabel === 'Affiliate';
+                        const isExactMatch = Boolean(
+                          activeLiveSearch &&
+                            isExactCreatorHandleMatch(creator, activeLiveSearch.query)
+                        );
                         return (
                           <tr
                             key={creator.id}
                             onClick={() => onSelectCreator?.(creator)}
-                            className="hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors cursor-pointer"
+                            className={`transition-colors cursor-pointer ${
+                              isExactMatch
+                                ? 'bg-teal-50/40 dark:bg-teal-950/20 hover:bg-teal-50/70 dark:hover:bg-teal-950/30'
+                                : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/35'
+                            }`}
                           >
                             <td className="py-3 pl-4 pr-2 align-middle">
                               <span
-                                className={`w-7 h-7 rounded-lg border text-xs font-mono-num tabular-nums font-bold inline-flex items-center justify-center ${getRankBadgeClass(
-                                  displayRank
+                                title={rankBadge.label}
+                                className={`min-w-7 h-7 px-1.5 rounded-lg border text-xs font-mono-num tabular-nums font-bold inline-flex items-center justify-center whitespace-nowrap ${getRankBadgeClass(
+                                  rankColorValue
                                 )}`}
                               >
-                                {displayRank}
+                                {displayRankText}
                               </span>
                             </td>
                             <td className="py-3 px-3 align-middle max-w-[280px]">
                               <div className="flex items-center gap-3 min-w-0">
                                 <CreatorAvatar creator={creator} />
                                 <div className="min-w-0">
-                                  <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                                    {creator.nickname}
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                      {creator.nickname}
+                                    </span>
+                                    {isExactMatch && (
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70">
+                                        Exact Match
+                                      </span>
+                                    )}
                                   </div>
                                   <div className="text-xs text-slate-500 dark:text-slate-400 truncate flex items-center gap-1.5">
                                     <span>@{creator.handle}</span>
@@ -787,6 +1210,38 @@ export function CreatorRankBoardSection({
                             </td>
                             <td className="py-3 pl-3 pr-4 align-middle text-right">
                               <div className="inline-flex items-center justify-end gap-1.5">
+                                {onToggleSaveCreator && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onToggleSaveCreator(creator);
+                                    }}
+                                    aria-pressed={Boolean(savedCreatorIds?.has(creator.id))}
+                                    aria-label={
+                                      savedCreatorIds?.has(creator.id)
+                                        ? `Remove @${creator.handle} from Saved`
+                                        : `Save @${creator.handle}`
+                                    }
+                                    title={
+                                      savedCreatorIds?.has(creator.id)
+                                        ? 'Saved Creator'
+                                        : 'Save Creator'
+                                    }
+                                    className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                                      savedCreatorIds?.has(creator.id)
+                                        ? 'border-teal-500/80 bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300'
+                                        : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-200'
+                                    }`}
+                                  >
+                                    <Bookmark
+                                      className="w-3.5 h-3.5"
+                                      fill={
+                                        savedCreatorIds?.has(creator.id) ? 'currentColor' : 'none'
+                                      }
+                                    />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={(e) => {
