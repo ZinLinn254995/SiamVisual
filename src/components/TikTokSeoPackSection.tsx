@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
   Hash,
   Loader2,
   RefreshCw,
-  Search,
   ShoppingBag,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react';
 import type { Translations } from '../i18n';
@@ -142,9 +142,17 @@ export function buildTikTokSeoFullCopyText(
   return lines.join('\n').trim();
 }
 
+function formatShortSeoTime(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 interface TikTokSeoPackSectionProps {
   productTitle: string;
   seoPack: ProductTikTokSeoPack | null;
+  savedSeoPacks?: ProductTikTokSeoPack[];
   isGeneratingSeoPack: boolean;
   seoPackError: string | null;
   isOffline: boolean;
@@ -154,6 +162,7 @@ interface TikTokSeoPackSectionProps {
     languagePreference?: SeoLanguagePreference;
     userHint?: string;
   }) => Promise<void>;
+  onDeleteSavedSeoPack?: (packId: string) => void;
   onCopyText: (key: string, text: string) => void;
 }
 
@@ -165,14 +174,32 @@ const LANGUAGE_OPTIONS: SeoLanguagePreference[] = ['auto', 'my', 'th', 'en', 'mi
 export function TikTokSeoPackSection({
   productTitle,
   seoPack,
+  savedSeoPacks,
   isGeneratingSeoPack,
   seoPackError,
   isOffline,
   copiedKey,
   t,
   onGenerateSeoPack,
+  onDeleteSavedSeoPack,
   onCopyText,
 }: TikTokSeoPackSectionProps) {
+  const allPacks = useMemo(() => {
+    const raw: ProductTikTokSeoPack[] = [
+      ...(seoPack ? [seoPack] : []),
+      ...(Array.isArray(savedSeoPacks) ? savedSeoPacks : []),
+    ];
+    const byId = new Map<string, ProductTikTokSeoPack>();
+    for (const item of raw) {
+      if (!item?.id || byId.has(item.id)) continue;
+      byId.set(item.id, item);
+    }
+    return Array.from(byId.values()).sort(
+      (a, b) => (Date.parse(b.generatedAt) || 0) - (Date.parse(a.generatedAt) || 0)
+    );
+  }, [seoPack, savedSeoPacks]);
+
+  const [selectedPackId, setSelectedPackId] = useState<string | null>(null);
   const [languagePreference, setLanguagePreference] = useState<SeoLanguagePreference>(
     () => seoPack?.requestedLanguage ?? 'auto'
   );
@@ -203,8 +230,13 @@ export function TikTokSeoPackSection({
 
   useEffect(() => {
     setSeoHint('');
+    setSelectedPackId(null);
     setLanguagePreference(seoPack?.requestedLanguage ?? 'auto');
   }, [productTitle]);
+
+  useEffect(() => {
+    setSelectedPackId(null);
+  }, [seoPack?.id]);
 
   useEffect(() => {
     syncHintHeight();
@@ -223,9 +255,14 @@ export function TikTokSeoPackSection({
     });
   };
 
+  const activePack =
+    (selectedPackId ? allPacks.find((p) => p.id === selectedPackId) : null) ??
+    allPacks[0] ??
+    null;
+
   const st = t.studio.seoTab;
-  const allHashtags = seoPack ? getAllSeoHashtags(seoPack) : [];
-  const basketNames = seoPack?.basketProductNames ?? [];
+  const allHashtags = activePack ? getAllSeoHashtags(activePack) : [];
+  const basketNames = activePack?.basketProductNames ?? [];
   const hasBasketNames = basketNames.length > 0;
   const secNum = (baseIndex: number) => String(baseIndex + (hasBasketNames ? 1 : 0)).padStart(2, '0');
 
@@ -243,23 +280,23 @@ export function TikTokSeoPackSection({
             </h2>
           </div>
 
-          {seoPack && !isGeneratingSeoPack && (
+          {activePack && !isGeneratingSeoPack && (
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 data-testid="copy-seo-post-btn"
                 onClick={() =>
-                  onCopyText(`seo_post_${seoPack.id}`, buildTikTokSeoPostCopyText(seoPack))
+                  onCopyText(`seo_post_${activePack.id}`, buildTikTokSeoPostCopyText(activePack))
                 }
                 className="h-9 px-3 rounded-lg border border-teal-500/70 bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 hover:bg-teal-100/70 dark:hover:bg-teal-950 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
               >
-                {copiedKey === `seo_post_${seoPack.id}` ? (
+                {copiedKey === `seo_post_${activePack.id}` ? (
                   <Check className="w-3.5 h-3.5 shrink-0" />
                 ) : (
                   <Copy className="w-3.5 h-3.5 shrink-0" />
                 )}
                 <span>
-                  {copiedKey === `seo_post_${seoPack.id}` ? t.studio.copied : st.copyPostBtn}
+                  {copiedKey === `seo_post_${activePack.id}` ? t.studio.copied : st.copyPostBtn}
                 </span>
               </button>
 
@@ -268,19 +305,19 @@ export function TikTokSeoPackSection({
                 data-testid="copy-seo-full-btn"
                 onClick={() =>
                   onCopyText(
-                    `seo_full_${seoPack.id}`,
-                    buildTikTokSeoFullCopyText(seoPack, productTitle, t)
+                    `seo_full_${activePack.id}`,
+                    buildTikTokSeoFullCopyText(activePack, productTitle, t)
                   )
                 }
                 className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
               >
-                {copiedKey === `seo_full_${seoPack.id}` ? (
+                {copiedKey === `seo_full_${activePack.id}` ? (
                   <Check className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
                 ) : (
                   <Copy className="w-3.5 h-3.5 shrink-0" />
                 )}
                 <span>
-                  {copiedKey === `seo_full_${seoPack.id}` ? t.studio.copied : st.copyFullBtn}
+                  {copiedKey === `seo_full_${activePack.id}` ? t.studio.copied : st.copyFullBtn}
                 </span>
               </button>
             </div>
@@ -367,7 +404,7 @@ export function TikTokSeoPackSection({
           >
             {isGeneratingSeoPack ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-            ) : seoPack ? (
+            ) : activePack ? (
               <RefreshCw className="w-3.5 h-3.5 shrink-0" />
             ) : (
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -375,7 +412,7 @@ export function TikTokSeoPackSection({
             <span>
               {isGeneratingSeoPack
                 ? st.generatingBtn
-                : seoPack
+                : activePack
                   ? st.regenerateBtn
                   : st.generateBtn}
             </span>
@@ -387,6 +424,77 @@ export function TikTokSeoPackSection({
         <p className="px-4 sm:px-5 pb-3 text-xs font-medium text-amber-700 dark:text-amber-400">
           {t.kalodata.offlineNotice}
         </p>
+      )}
+
+      {/* Auto-Saved SEO Packs Switcher Bar */}
+      {!isGeneratingSeoPack && allPacks.length > 0 && (
+        <div
+          data-testid="saved-seo-packs-bar"
+          className="px-4 py-2.5 sm:px-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 tabular-nums">
+              Auto-saved SEO Packs ({allPacks.length})
+            </span>
+            <span className="text-[11px] text-slate-400 dark:text-slate-500">
+              အသစ်ထုတ်တိုင်း အဟောင်းများကိုပါ သိမ်းပေးထားသည်
+            </span>
+          </div>
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar touch-pan-x pb-0.5">
+            {allPacks.map((pack, idx) => {
+              const isSelected = activePack?.id === pack.id;
+              const num = String(idx + 1).padStart(2, '0');
+              const langLabel =
+                pack.chosenLanguageLabel?.en?.trim() ||
+                pack.chosenLanguageLabel?.my?.trim() ||
+                pack.requestedLanguage.toUpperCase();
+              const timeStr = formatShortSeoTime(pack.generatedAt);
+              return (
+                <div
+                  key={pack.id}
+                  className={`h-8 pl-2.5 pr-1 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                    isSelected
+                      ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
+                      : 'bg-white dark:bg-[#131B24] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPackId(pack.id)}
+                    className="max-w-[200px] truncate cursor-pointer text-left inline-flex items-center gap-1"
+                    title={`${langLabel}${timeStr ? ` · ${timeStr}` : ''}`}
+                  >
+                    <span className="font-mono tabular-nums opacity-75">#{num}</span>
+                    <span className="truncate">{idx === 0 ? `Latest · ${langLabel}` : langLabel}</span>
+                    {timeStr && (
+                      <span className="font-mono text-[11px] tabular-nums opacity-75">
+                        · {timeStr}
+                      </span>
+                    )}
+                  </button>
+                  {onDeleteSavedSeoPack && (
+                    <button
+                      type="button"
+                      aria-label={`Delete saved SEO pack ${num}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (selectedPackId === pack.id) setSelectedPackId(null);
+                        onDeleteSavedSeoPack(pack.id);
+                      }}
+                      className={`w-6 h-6 rounded inline-flex items-center justify-center cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'hover:bg-white/20 text-white dark:text-slate-950'
+                          : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-red-500'
+                      }`}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       {/* Loading Skeleton */}
@@ -423,7 +531,7 @@ export function TikTokSeoPackSection({
       )}
 
       {/* Empty State */}
-      {!isGeneratingSeoPack && !seoPack && !seoPackError && (
+      {!isGeneratingSeoPack && !activePack && !seoPackError && (
         <div className="min-h-[50vh] sm:min-h-[55vh] flex items-center justify-center px-4 py-12 sm:px-6 border-t border-slate-100 dark:border-slate-800 text-center">
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
             {st.emptyTitle}
@@ -432,19 +540,19 @@ export function TikTokSeoPackSection({
       )}
 
       {/* Generated 5-Section Winning TikTok SEO Pack */}
-      {!isGeneratingSeoPack && seoPack && (
+      {!isGeneratingSeoPack && activePack && (
         <article
           data-testid="tiktok-seo-pack-blueprint"
           className="border-t border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/90"
         >
           {/* Winning Language & Strategy Rationale */}
           <div className="p-4 sm:p-5 space-y-1.5">
-            {(seoPack.chosenLanguageLabel.en || seoPack.chosenLanguageLabel.my) && (
+            {(activePack.chosenLanguageLabel.en || activePack.chosenLanguageLabel.my) && (
               <p className="text-xs font-semibold text-teal-700 dark:text-teal-300 select-text">
                 {st.chosenLanguagePrefix}:{' '}
                 {[
-                  seoPack.chosenLanguageLabel.en?.trim(),
-                  seoPack.chosenLanguageLabel.my?.trim(),
+                  activePack.chosenLanguageLabel.en?.trim(),
+                  activePack.chosenLanguageLabel.my?.trim(),
                 ]
                   .filter(
                     (part, idx, arr) =>
@@ -455,7 +563,7 @@ export function TikTokSeoPackSection({
               </p>
             )}
             <SeoBilingualText
-              value={seoPack.strategyRationale}
+              value={activePack.strategyRationale}
               primaryClassName="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed select-text"
               secondaryClassName="mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 leading-relaxed select-text"
             />
@@ -472,7 +580,7 @@ export function TikTokSeoPackSection({
 
               <ol className="space-y-2">
                 {basketNames.map((name, idx) => {
-                  const key = `seo_basket_${seoPack.id}_${idx}`;
+                  const key = `seo_basket_${activePack.id}_${idx}`;
                   return (
                     <li
                       key={idx}
@@ -504,7 +612,7 @@ export function TikTokSeoPackSection({
                 })}
               </ol>
 
-              <SeoBilingualText value={seoPack.basketProductNamesMeaning} />
+              <SeoBilingualText value={activePack.basketProductNamesMeaning} />
             </div>
           )}
 
@@ -518,8 +626,8 @@ export function TikTokSeoPackSection({
             </h3>
 
             <ol className="space-y-2">
-              {seoPack.titles.map((title, idx) => {
-                const key = `seo_title_${seoPack.id}_${idx}`;
+              {activePack.titles.map((title, idx) => {
+                const key = `seo_title_${activePack.id}_${idx}`;
                 return (
                   <li
                     key={idx}
@@ -551,7 +659,7 @@ export function TikTokSeoPackSection({
               })}
             </ol>
 
-            <SeoBilingualText value={seoPack.titlesMeaning} />
+            <SeoBilingualText value={activePack.titlesMeaning} />
           </div>
 
           {/* 02. Ready-to-Paste TikTok Caption */}
@@ -565,16 +673,16 @@ export function TikTokSeoPackSection({
               </h3>
               <button
                 type="button"
-                onClick={() => onCopyText(`seo_caption_${seoPack.id}`, seoPack.caption)}
+                onClick={() => onCopyText(`seo_caption_${activePack.id}`, activePack.caption)}
                 className="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 inline-flex items-center gap-1 cursor-pointer"
               >
-                {copiedKey === `seo_caption_${seoPack.id}` ? (
+                {copiedKey === `seo_caption_${activePack.id}` ? (
                   <Check className="w-3 h-3 text-teal-600 dark:text-teal-400" />
                 ) : (
                   <Copy className="w-3 h-3" />
                 )}
                 <span>
-                  {copiedKey === `seo_caption_${seoPack.id}` ? t.studio.copied : st.copyCaptionBtn}
+                  {copiedKey === `seo_caption_${activePack.id}` ? t.studio.copied : st.copyCaptionBtn}
                 </span>
               </button>
             </div>
@@ -584,11 +692,11 @@ export function TikTokSeoPackSection({
               className="rounded-lg bg-teal-50/40 dark:bg-teal-950/20 border border-teal-200/70 dark:border-teal-900/50 p-3.5 sm:p-4"
             >
               <p className="text-xs sm:text-sm text-slate-900 dark:text-slate-100 leading-relaxed whitespace-pre-wrap select-text">
-                {seoPack.caption}
+                {activePack.caption}
               </p>
             </div>
 
-            <SeoBilingualText value={seoPack.captionMeaning} />
+            <SeoBilingualText value={activePack.captionMeaning} />
           </div>
 
           {/* 03. 3-Tier Strategic Hashtags */}
@@ -603,51 +711,51 @@ export function TikTokSeoPackSection({
               {allHashtags.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => onCopyText(`seo_tags_${seoPack.id}`, allHashtags.join(' '))}
+                  onClick={() => onCopyText(`seo_tags_${activePack.id}`, allHashtags.join(' '))}
                   className="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 inline-flex items-center gap-1 cursor-pointer"
                 >
-                  {copiedKey === `seo_tags_${seoPack.id}` ? (
+                  {copiedKey === `seo_tags_${activePack.id}` ? (
                     <Check className="w-3 h-3 text-teal-600 dark:text-teal-400" />
                   ) : (
                     <Hash className="w-3 h-3" />
                   )}
                   <span>
-                    {copiedKey === `seo_tags_${seoPack.id}` ? t.studio.copied : st.copyHashtagsBtn}
+                    {copiedKey === `seo_tags_${activePack.id}` ? t.studio.copied : st.copyHashtagsBtn}
                   </span>
                 </button>
               )}
             </div>
 
             <div className="space-y-2.5 text-xs sm:text-sm">
-              {seoPack.hashtags.broad.length > 0 && (
+              {activePack.hashtags.broad.length > 0 && (
                 <div>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     {st.hashtagsBroadLabel}
                   </p>
                   <p className="mt-0.5 text-teal-700 dark:text-teal-300 font-medium leading-relaxed select-text">
-                    {seoPack.hashtags.broad.join('  ')}
+                    {activePack.hashtags.broad.join('  ')}
                   </p>
                 </div>
               )}
 
-              {seoPack.hashtags.niche.length > 0 && (
+              {activePack.hashtags.niche.length > 0 && (
                 <div>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     {st.hashtagsNicheLabel}
                   </p>
                   <p className="mt-0.5 text-teal-700 dark:text-teal-300 font-medium leading-relaxed select-text">
-                    {seoPack.hashtags.niche.join('  ')}
+                    {activePack.hashtags.niche.join('  ')}
                   </p>
                 </div>
               )}
 
-              {seoPack.hashtags.buyerIntent.length > 0 && (
+              {activePack.hashtags.buyerIntent.length > 0 && (
                 <div>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     {st.hashtagsBuyerIntentLabel}
                   </p>
                   <p className="mt-0.5 text-teal-700 dark:text-teal-300 font-medium leading-relaxed select-text">
-                    {seoPack.hashtags.buyerIntent.join('  ')}
+                    {activePack.hashtags.buyerIntent.join('  ')}
                   </p>
                 </div>
               )}
@@ -667,45 +775,45 @@ export function TikTokSeoPackSection({
                 type="button"
                 onClick={() =>
                   onCopyText(
-                    `seo_kw_${seoPack.id}`,
+                    `seo_kw_${activePack.id}`,
                     [
-                      ...seoPack.searchKeywords.primary,
-                      ...seoPack.searchKeywords.longTailQueries,
+                      ...activePack.searchKeywords.primary,
+                      ...activePack.searchKeywords.longTailQueries,
                     ].join(', ')
                   )
                 }
                 className="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 inline-flex items-center gap-1 cursor-pointer"
               >
-                {copiedKey === `seo_kw_${seoPack.id}` ? (
+                {copiedKey === `seo_kw_${activePack.id}` ? (
                   <Check className="w-3 h-3 text-teal-600 dark:text-teal-400" />
                 ) : (
                   <Copy className="w-3 h-3" />
                 )}
                 <span>
-                  {copiedKey === `seo_kw_${seoPack.id}` ? t.studio.copied : st.copyKeywordsBtn}
+                  {copiedKey === `seo_kw_${activePack.id}` ? t.studio.copied : st.copyKeywordsBtn}
                 </span>
               </button>
             </div>
 
             <div className="space-y-2.5 text-xs sm:text-sm">
-              {seoPack.searchKeywords.primary.length > 0 && (
+              {activePack.searchKeywords.primary.length > 0 && (
                 <div>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     {st.primaryKeywordsLabel}
                   </p>
                   <p className="mt-0.5 text-slate-800 dark:text-slate-200 leading-relaxed select-text">
-                    {seoPack.searchKeywords.primary.join(' · ')}
+                    {activePack.searchKeywords.primary.join(' · ')}
                   </p>
                 </div>
               )}
 
-              {seoPack.searchKeywords.longTailQueries.length > 0 && (
+              {activePack.searchKeywords.longTailQueries.length > 0 && (
                 <div>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     {st.longTailQueriesLabel}
                   </p>
                   <ul className="mt-1 space-y-1 text-slate-700 dark:text-slate-300 list-disc pl-4 leading-relaxed select-text">
-                    {seoPack.searchKeywords.longTailQueries.map((query, i) => (
+                    {activePack.searchKeywords.longTailQueries.map((query, i) => (
                       <li key={i}>{query}</li>
                     ))}
                   </ul>
@@ -724,31 +832,31 @@ export function TikTokSeoPackSection({
             </h3>
 
             <div className="space-y-3 text-xs sm:text-sm">
-              {seoPack.algorithmSignals.coverTextOptions.length > 0 && (
+              {activePack.algorithmSignals.coverTextOptions.length > 0 && (
                 <div>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     {st.coverTextLabel}
                   </p>
                   <ul className="mt-1 space-y-1 text-slate-800 dark:text-slate-200 list-disc pl-4 leading-relaxed select-text">
-                    {seoPack.algorithmSignals.coverTextOptions.map((line, i) => (
+                    {activePack.algorithmSignals.coverTextOptions.map((line, i) => (
                       <li key={i}>{line}</li>
                     ))}
                   </ul>
                 </div>
               )}
 
-              {seoPack.algorithmSignals.spokenKeywords.length > 0 && (
+              {activePack.algorithmSignals.spokenKeywords.length > 0 && (
                 <div>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     {st.spokenKeywordsLabel}
                   </p>
                   <p className="mt-0.5 text-slate-800 dark:text-slate-200 leading-relaxed select-text">
-                    {seoPack.algorithmSignals.spokenKeywords.join(' · ')}
+                    {activePack.algorithmSignals.spokenKeywords.join(' · ')}
                   </p>
                 </div>
               )}
 
-              {seoPack.algorithmSignals.pinnedComment && (
+              {activePack.algorithmSignals.pinnedComment && (
                 <div className="rounded-lg bg-slate-50/80 dark:bg-slate-900/45 border border-slate-200/75 dark:border-slate-800 p-3 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -758,36 +866,36 @@ export function TikTokSeoPackSection({
                       type="button"
                       onClick={() =>
                         onCopyText(
-                          `seo_pin_${seoPack.id}`,
-                          seoPack.algorithmSignals.pinnedComment
+                          `seo_pin_${activePack.id}`,
+                          activePack.algorithmSignals.pinnedComment
                         )
                       }
                       className="h-6 px-2 rounded border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer"
                     >
-                      {copiedKey === `seo_pin_${seoPack.id}` ? (
+                      {copiedKey === `seo_pin_${activePack.id}` ? (
                         <Check className="w-3 h-3 text-teal-600 dark:text-teal-400" />
                       ) : (
                         <Copy className="w-3 h-3" />
                       )}
                       <span>
-                        {copiedKey === `seo_pin_${seoPack.id}` ? t.studio.copied : t.studio.copy}
+                        {copiedKey === `seo_pin_${activePack.id}` ? t.studio.copied : t.studio.copy}
                       </span>
                     </button>
                   </div>
                   <p className="text-xs sm:text-sm text-slate-900 dark:text-slate-100 leading-relaxed select-text">
-                    {seoPack.algorithmSignals.pinnedComment}
+                    {activePack.algorithmSignals.pinnedComment}
                   </p>
                 </div>
               )}
 
-              {(seoPack.algorithmSignals.postingTip.my?.trim() ||
-                seoPack.algorithmSignals.postingTip.en?.trim()) && (
+              {(activePack.algorithmSignals.postingTip.my?.trim() ||
+                activePack.algorithmSignals.postingTip.en?.trim()) && (
                 <div className="pt-1 border-t border-slate-100 dark:border-slate-800/80">
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     {st.postingTipLabel}
                   </p>
                   <SeoBilingualText
-                    value={seoPack.algorithmSignals.postingTip}
+                    value={activePack.algorithmSignals.postingTip}
                     primaryClassName="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed select-text"
                     secondaryClassName="mt-1 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed select-text"
                   />

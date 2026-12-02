@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUpRight,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -22,15 +23,21 @@ import type {
   ProductEnrichOptions,
   ProductItem,
   ProductStylePromptsMap,
+  ProductVoiceoverScriptsMap,
   SavedStylePromptEntry,
+  SavedVoiceoverScriptEntry,
   ScoreGrade,
   SeoLanguagePreference,
   VideoAdPlan,
   VideoIdeaIndex,
-  VideoProductionMode,
   VisualReferenceImageMode,
 } from '../types';
-import type { PromptStyleId } from '../lib/promptStyleLibrary';
+import {
+  generateReadyStylePrompt,
+  getProductPromptSuggestions,
+  getValidProductReferenceImages,
+  type PromptStyleId,
+} from '../lib/promptStyleLibrary';
 import { ensureProductV2Intelligence } from '../lib/productIntelligenceView.ts';
 import { TranslatableProductName } from './ProductNameTooltip';
 import {
@@ -44,9 +51,11 @@ import { PromptGeneratorSection } from './PromptGeneratorSection';
 import { ScoreRing } from './ScoreRing';
 import { TikTokSeoPackSection } from './TikTokSeoPackSection';
 import { VideoIdeasSection } from './VideoIdeasSection';
+import { VoiceoverSection } from './VoiceoverSection';
+import { getSavedSeoPacks, getVoiceoverScriptsForProduct } from '../lib/storage';
 import { useBackHistoryLayer } from '../lib/backHistory';
 
-export type StudioSubpage = 'data' | 'ideas' | 'seo' | 'prompt_generator';
+export type StudioSubpage = 'data' | 'ideas' | 'seo' | 'prompt_generator' | 'voiceover';
 export type StudioIdeasTab = 'idea_0' | 'idea_1' | 'idea_2' | 'summary' | 'seo';
 export type StudioIdeaPlanSection = 'script' | 'prompts' | 'seo';
 
@@ -75,25 +84,28 @@ interface VideoStudioViewProps {
   initialIdeasTab?: StudioIdeasTab;
   initialPlanSection?: StudioIdeaPlanSection;
   savedStylePrompts?: ProductStylePromptsMap;
+  savedVoiceoverScripts?: ProductVoiceoverScriptsMap;
   t: Translations;
   onBack: () => void;
   onSubpageChange?: (subpage: StudioSubpage) => void;
   onSaveStylePrompt?: (styleId: PromptStyleId, entry: SavedStylePromptEntry) => void;
+  onDeleteStylePromptVersion?: (styleId: PromptStyleId, versionId: string) => void;
+  onSaveVoiceoverScript?: (styleId: string, entry: SavedVoiceoverScriptEntry) => void;
+  onDeleteVoiceoverScriptVersion?: (styleId: string, versionId: string) => void;
   onToggleSave: (product: ProductItem) => void;
   onGenerateIdeaPlan: (ideaIndex: VideoIdeaIndex, forceFresh: boolean) => void | Promise<void>;
   onFetchDeepInsights: (options: ProductEnrichOptions) => Promise<void>;
-  onAnalyzeProduct: (
-    userHint?: string,
-    productionMode?: VideoProductionMode
-  ) => Promise<void>;
+  onAnalyzeProduct: (userHint?: string) => Promise<void>;
   onGenerateVisualPrompts?: (
     idea: DeepVideoIdeaBlueprint,
     options?: { referenceImageMode?: VisualReferenceImageMode; userHint?: string }
   ) => Promise<void>;
+  onDeleteVisualProductionSheetVersion?: (ideaId: string, sheetId: string) => void;
   onGenerateSeoPack?: (options?: {
     languagePreference?: SeoLanguagePreference;
     userHint?: string;
   }) => Promise<void>;
+  onDeleteSavedSeoPack?: (packId: string) => void;
   onToggleSaveIdea?: (idea: DeepVideoIdeaBlueprint) => void;
   onDeleteSavedIdea?: (ideaId: string) => void;
   onOpenScoreDetails: (product: ProductItem) => void;
@@ -147,15 +159,21 @@ export function VideoStudioView({
   isBottomNavHidden = false,
   initialSubpage,
   savedStylePrompts,
+  savedVoiceoverScripts,
   t,
   onBack,
   onSubpageChange,
   onSaveStylePrompt,
+  onDeleteStylePromptVersion,
+  onSaveVoiceoverScript,
+  onDeleteVoiceoverScriptVersion,
   onToggleSave,
   onFetchDeepInsights,
   onAnalyzeProduct,
   onGenerateVisualPrompts,
+  onDeleteVisualProductionSheetVersion,
   onGenerateSeoPack,
+  onDeleteSavedSeoPack,
   onToggleSaveIdea,
   onDeleteSavedIdea,
   onOpenScoreDetails,
@@ -172,11 +190,19 @@ export function VideoStudioView({
   const analysis = product.aiAnalysis;
   const currentIdea = analysis?.currentIdea ?? null;
   const savedIdeas = Array.isArray(analysis?.savedIdeas) ? analysis.savedIdeas : [];
-  const tiktokSeoPack = analysis?.tiktokSeoPack ?? null;
+  const savedSeoPacks = getSavedSeoPacks(analysis);
+  const tiktokSeoPack = savedSeoPacks[0] ?? analysis?.tiktokSeoPack ?? null;
   const hasAnyDeepIdea = Boolean(currentIdea || savedIdeas.length > 0);
-  const hasSeoPack = Boolean(tiktokSeoPack);
+  const hasSeoPack = savedSeoPacks.length > 0;
   const hasSavedStylePrompts = Boolean(
     savedStylePrompts && Object.keys(savedStylePrompts).length > 0
+  );
+  const [voiceoverSavedRevision, setVoiceoverSavedRevision] = useState(0);
+  const hasSavedVoiceoverScripts = useMemo(
+    () =>
+      Boolean(savedVoiceoverScripts && Object.keys(savedVoiceoverScripts).length > 0) ||
+      Object.keys(getVoiceoverScriptsForProduct(product.id)).length > 0,
+    [product.id, savedVoiceoverScripts, voiceoverSavedRevision]
   );
   const tiktokShopUrl = getTikTokShopProductUrl(product);
   const kalodataProductUrl = getKalodataProductUrl(product.id);
@@ -226,6 +252,16 @@ export function VideoStudioView({
   const [activeSubpage, setActiveSubpage] = useState<StudioSubpage>(
     () => initialSubpage ?? (hasAnyDeepIdea ? 'ideas' : 'data')
   );
+  const [requestedPromptStyleId, setRequestedPromptStyleId] = useState<PromptStyleId | null>(null);
+
+  const overviewPromptSuggestions = useMemo(
+    () => getProductPromptSuggestions(product, 4),
+    [product]
+  );
+  const hasReferenceProductPhoto = useMemo(
+    () => getValidProductReferenceImages(product).length > 0,
+    [product]
+  );
 
   const [isDeepPanelOpen, setIsDeepPanelOpen] = useState<boolean>(() => !hasAnyDeepDataInitial);
   const [isDescExpanded, setIsDescExpanded] = useState(false);
@@ -240,6 +276,7 @@ export function VideoStudioView({
     setIsDescExpanded(false);
     setCopiedKey(null);
     setShowLeaveConfirm(false);
+    setRequestedPromptStyleId(null);
     setIsDeepPanelOpen(!hasAnyDeepDataInitial);
     const nextSubpage = initialSubpage ?? (hasAnyDeepIdea ? 'ideas' : 'data');
     setActiveSubpage(nextSubpage);
@@ -626,14 +663,19 @@ export function VideoStudioView({
                   ready: hasAnyDeepIdea,
                 },
                 {
-                  key: 'seo',
-                  label: t.studio.subpages.seo,
-                  ready: hasSeoPack,
-                },
-                {
                   key: 'prompt_generator',
                   label: 'Prompt generator',
                   ready: hasSavedStylePrompts,
+                },
+                {
+                  key: 'voiceover',
+                  label: 'Voiceover',
+                  ready: hasSavedVoiceoverScripts,
+                },
+                {
+                  key: 'seo',
+                  label: t.studio.subpages.seo,
+                  ready: hasSeoPack,
                 },
               ] as Array<{ key: StudioSubpage; label: string; ready: boolean }>
             ).map((tab) => {
@@ -1263,11 +1305,124 @@ export function VideoStudioView({
             </div>
           )}
         </div>
+
+        {/* Product-Matched Prompt Suggestions Preview (1-click jump to Prompt Generator or copy) */}
+        {overviewPromptSuggestions.length > 0 && (
+          <div
+            data-testid="product-overview-prompt-suggestions"
+            className="mt-4 rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 overflow-hidden"
+          >
+            <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Prompt Suggestions
+                  </h3>
+                  <span className="text-[11px] font-medium text-teal-700 dark:text-teal-400">
+                    · {overviewPromptSuggestions[0].focus.labelMy}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  ဒီ Product နဲ့ ကိုက်ညီမဲ့ Style များကို နှိပ်ပြီး ချက်ချင်း Prompt ထုတ်နိုင်ပါသည်
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSubpage('prompt_generator');
+                  onSubpageChange?.('prompt_generator');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-teal-700 dark:text-teal-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>Open Prompt generator</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2">
+              {overviewPromptSuggestions.map((item, idx) => {
+                const { style, categoryMeta, reasonMy } = item;
+                const num = String(style.number).padStart(2, '0');
+                const copyKey = `overview-suggestion-${product.id}-${style.id}`;
+                const isCopied = copiedKey === copyKey;
+
+                const dividerClass = [
+                  idx > 0 ? 'border-t sm:border-t-0 border-slate-200/70 dark:border-slate-800/80' : '',
+                  idx >= 2 ? 'sm:border-t border-slate-200/70 dark:border-slate-800/80' : '',
+                  idx % 2 === 1 ? 'sm:border-l border-slate-200/70 dark:border-slate-800/80' : '',
+                ].join(' ');
+
+                return (
+                  <div
+                    key={style.id}
+                    className={`relative flex flex-col hover:bg-slate-50/90 dark:hover:bg-slate-800/35 transition-colors ${dividerClass}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRequestedPromptStyleId(style.id);
+                        setActiveSubpage('prompt_generator');
+                        onSubpageChange?.('prompt_generator');
+                      }}
+                      className={`text-left flex-1 px-4 py-3 ${hasReferenceProductPhoto ? 'pr-11' : ''} flex flex-col gap-0.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500`}
+                    >
+                      <div className="flex items-baseline gap-1.5 min-w-0">
+                        <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
+                          #{num}
+                        </span>
+                        <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {style.name}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-medium text-teal-700/85 dark:text-teal-400/85 truncate">
+                        {categoryMeta.labelEn}
+                      </span>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
+                        {reasonMy}
+                      </p>
+                    </button>
+
+                    {hasReferenceProductPhoto && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const generated = generateReadyStylePrompt({
+                            styleId: style.id,
+                            product,
+                            hasReferenceImage: true,
+                          });
+                          if (generated.prompt) {
+                            copyText(copyKey, generated.prompt);
+                          }
+                        }}
+                        aria-label={isCopied ? `Copied ${style.name} prompt` : `Copy ${style.name} prompt`}
+                        title={isCopied ? 'Copied' : `Copy one-line prompt (${style.name})`}
+                        className={`absolute top-2.5 right-2.5 inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors cursor-pointer ${
+                          isCopied
+                            ? 'bg-emerald-600 text-white'
+                            : 'text-slate-400 dark:text-slate-500 hover:text-teal-700 dark:hover:text-teal-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {isCopied ? (
+                          <Check className="w-3.5 h-3.5" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <AiChatPromptCard product={product} t={t} onNotifyToast={onNotifyToast} />
         </>
       )}
 
-      {/* Subpage 2: Single Deep Myanmar-Audience Video Idea (Save / Try Another + AI Visual Prompts) */}
+      {/* Subpage 2: Unified Product-Selling Video Idea Advice (AI & Self-Filming Compatible + Auto-Saved History) */}
       {activeSubpage === 'ideas' && (
         <VideoIdeasSection
           productTitle={product.thaiTitle}
@@ -1275,13 +1430,10 @@ export function VideoStudioView({
           savedIdeas={savedIdeas}
           isAnalyzingProduct={isAnalyzingProduct}
           analysisError={analysisError}
-          isGeneratingVisualPrompts={isGeneratingVisualPrompts}
-          visualPromptsError={visualPromptsError}
           isOffline={isOffline}
           copiedKey={copiedKey}
           t={t}
           onAnalyzeProduct={onAnalyzeProduct}
-          onGenerateVisualPrompts={onGenerateVisualPrompts}
           onToggleSaveIdea={onToggleSaveIdea}
           onDeleteSavedIdea={onDeleteSavedIdea}
           onCopyText={copyText}
@@ -1293,17 +1445,19 @@ export function VideoStudioView({
         <TikTokSeoPackSection
           productTitle={product.thaiTitle}
           seoPack={tiktokSeoPack}
+          savedSeoPacks={savedSeoPacks}
           isGeneratingSeoPack={isGeneratingSeoPack}
           seoPackError={seoPackError}
           isOffline={isOffline}
           copiedKey={copiedKey}
           t={t}
           onGenerateSeoPack={onGenerateSeoPack ?? (async () => {})}
+          onDeleteSavedSeoPack={onDeleteSavedSeoPack}
           onCopyText={copyText}
         />
       )}
 
-      {/* Subpage 4: Prompt generator (200 ready-made + AI custom reference-image styles) */}
+      {/* Subpage 4: Prompt generator (1100 ready-made + AI custom reference-image styles) */}
       {activeSubpage === 'prompt_generator' && (
         <PromptGeneratorSection
           product={product}
@@ -1311,6 +1465,21 @@ export function VideoStudioView({
           onCopyText={copyText}
           savedStylePrompts={savedStylePrompts}
           onSaveStylePrompt={onSaveStylePrompt}
+          onDeleteStylePromptVersion={onDeleteStylePromptVersion}
+          externalSelectedStyleId={requestedPromptStyleId}
+        />
+      )}
+
+      {/* Subpage 5: Myanmar Voiceover Script & Google AI Studio TTS Generator (100 styles) */}
+      {activeSubpage === 'voiceover' && (
+        <VoiceoverSection
+          product={product}
+          copiedKey={copiedKey}
+          onCopyText={copyText}
+          savedVoiceoverScripts={savedVoiceoverScripts}
+          onSaveVoiceoverScript={onSaveVoiceoverScript}
+          onDeleteVoiceoverScriptVersion={onDeleteVoiceoverScriptVersion}
+          onVoiceoverSaved={() => setVoiceoverSavedRevision((prev) => prev + 1)}
         />
       )}
 

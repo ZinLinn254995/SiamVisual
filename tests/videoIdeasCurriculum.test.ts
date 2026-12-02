@@ -663,6 +663,38 @@ test('Part 2 VISUAL_ARTIST_LESSONS preserves all 11 lessons and balances cleanly
   assert.ok(balancedInstruction.includes('5–7'));
 });
 
+test('VideoIdeasSection renders unified product-selling video advice without mode toggle or AI Image & Video Prompts panel', async () => {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { VideoIdeasSection } = await import('../src/components/VideoIdeasSection.tsx');
+  const { TRANSLATIONS } = await import('../src/i18n.ts');
+
+  const idea = buildSampleDeepIdea('idea_unified_1');
+  const html = renderToStaticMarkup(
+    React.createElement(VideoIdeasSection, {
+      productTitle: 'Mini Steamer Pro',
+      currentIdea: idea,
+      savedIdeas: [idea],
+      isAnalyzingProduct: false,
+      analysisError: null,
+      isOffline: false,
+      copiedKey: null,
+      t: TRANSLATIONS.my,
+      onAnalyzeProduct: async () => {},
+      onCopyText: () => {},
+    })
+  );
+
+  assert.ok(html.includes('data-testid="deep-video-idea-blueprint"'));
+  assert.ok(html.includes('data-testid="saved-ideas-bar"'));
+  assert.ok(html.includes('ကုန်ပစ္စည်းရောင်းချနည်း'));
+  assert.ok(!html.includes('data-testid="production-mode-human"'));
+  assert.ok(!html.includes('data-testid="production-mode-ai"'));
+  assert.ok(!html.includes('data-testid="visual-production-sheet-panel"'));
+  assert.ok(!html.includes('AI Image &amp; Video Prompts'));
+});
+
+
 
 
 

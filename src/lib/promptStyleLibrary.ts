@@ -33,6 +33,70 @@ import {
   ASMR_TOPUP_READY_MADE_PROMPT_STYLES,
   type AsmrTopupPromptStyleId,
 } from './promptStyleAsmrTopup';
+import {
+  LUXURY_TOPUP_READY_MADE_PROMPT_STYLES,
+  type LuxuryTopupPromptStyleId,
+} from './promptStyleLuxuryTopup';
+import {
+  CAMERA_TOPUP_READY_MADE_PROMPT_STYLES,
+  type CameraTopupPromptStyleId,
+} from './promptStyleCameraTopup';
+import {
+  NATURE_TOPUP_READY_MADE_PROMPT_STYLES,
+  type NatureTopupPromptStyleId,
+} from './promptStyleNatureTopup';
+import {
+  TECH_TOPUP_READY_MADE_PROMPT_STYLES,
+  type TechTopupPromptStyleId,
+} from './promptStyleTechTopup';
+import {
+  MAGIC_TOPUP_READY_MADE_PROMPT_STYLES,
+  type MagicTopupPromptStyleId,
+} from './promptStyleMagicTopup';
+import {
+  ART_TOPUP_READY_MADE_PROMPT_STYLES,
+  type ArtTopupPromptStyleId,
+} from './promptStyleArtTopup';
+import {
+  RETRO_TOPUP_READY_MADE_PROMPT_STYLES,
+  type RetroTopupPromptStyleId,
+} from './promptStyleRetroTopup';
+import {
+  LIFESTYLE_TOPUP_READY_MADE_PROMPT_STYLES,
+  type LifestyleTopupPromptStyleId,
+} from './promptStyleLifestyleTopup';
+import {
+  FESTIVE_TOPUP_READY_MADE_PROMPT_STYLES,
+  type FestiveTopupPromptStyleId,
+} from './promptStyleFestiveTopup';
+import {
+  IMPACT_TOPUP_READY_MADE_PROMPT_STYLES,
+  type ImpactTopupPromptStyleId,
+} from './promptStyleImpactTopup';
+import {
+  ANIMATION_STOPMOTION_READY_MADE_PROMPT_STYLES,
+  type AnimationStopmotionPromptStyleId,
+} from './promptStyleAnimationStopmotion';
+import {
+  UNBOXING_DEMO_READY_MADE_PROMPT_STYLES,
+  type UnboxingDemoPromptStyleId,
+} from './promptStyleUnboxingDemo';
+import {
+  ARCHITECTURE_READY_MADE_PROMPT_STYLES,
+  type ArchitecturePromptStyleId,
+} from './promptStyleArchitecture';
+import {
+  SPORTS_ACTION_READY_MADE_PROMPT_STYLES,
+  type SportsActionPromptStyleId,
+} from './promptStyleSportsAction';
+import {
+  FASHION_RUNWAY_READY_MADE_PROMPT_STYLES,
+  type FashionRunwayPromptStyleId,
+} from './promptStyleFashionRunway';
+import {
+  APPAREL_DISPLAY_READY_MADE_PROMPT_STYLES,
+  type ApparelDisplayPromptStyleId,
+} from './promptStyleApparelDisplay';
 
 export type ProductCategoryKey = Exclude<CategoryKey, 'all'>;
 
@@ -49,7 +113,13 @@ export type PromptStyleCategoryId =
   | 'magic_fantasy'
   | 'abstract_art'
   | 'lifestyle_scene'
-  | 'impact_reveal';
+  | 'impact_reveal'
+  | 'animation_stopmotion'
+  | 'unboxing_demo_lab'
+  | 'architecture_landmarks'
+  | 'sports_extreme_action'
+  | 'fashion_runway_lookbook'
+  | 'apparel_fabric_display';
 
 export interface PromptStyleCategoryMeta {
   id: PromptStyleCategoryId;
@@ -82,6 +152,36 @@ export const PROMPT_STYLE_CATEGORIES: PromptStyleCategoryMeta[] = [
   { id: 'lifestyle_scene', labelEn: 'Lifestyle & Worlds', labelMy: 'Lifestyle နှင့် မြင်ကွင်း' },
   { id: 'festive_seasonal', labelEn: 'Festive & Cultural', labelMy: 'ပွဲတော်နှင့် ရာသီအလိုက်' },
   { id: 'impact_reveal', labelEn: 'High-Impact Reveals', labelMy: 'ထူးခြားသော Reveal များ' },
+  {
+    id: 'animation_stopmotion',
+    labelEn: 'Stop-Motion & 3D Toy Worlds',
+    labelMy: 'Stop-Motion နှင့် 3D ကာတွန်းကမ္ဘာ',
+  },
+  {
+    id: 'unboxing_demo_lab',
+    labelEn: 'Unboxing, Flatlay & Demo Lab',
+    labelMy: 'Unboxing နှင့် Product Demo စတူဒီယို',
+  },
+  {
+    id: 'architecture_landmarks',
+    labelEn: 'Architecture & World Landmarks',
+    labelMy: 'ဗိသုကာနှင့် ကမ္ဘာ့အထင်ကရနေရာများ',
+  },
+  {
+    id: 'sports_extreme_action',
+    labelEn: 'Sports, Motorsport & Action',
+    labelMy: 'အားကစားနှင့် Extreme Action စတိုင်',
+  },
+  {
+    id: 'fashion_runway_lookbook',
+    labelEn: 'Fashion Lookbook & Runway',
+    labelMy: 'ဖက်ရှင် Lookbook နှင့် Runway ဝတ်ဆင်ပြသမှု',
+  },
+  {
+    id: 'apparel_fabric_display',
+    labelEn: 'Apparel Display & Fabric Lab',
+    labelMy: 'အဝတ်အထည် Display နှင့် အထည်သားပြသမှု',
+  },
 ];
 
 export function getPromptStyleCategoryMeta(
@@ -155,7 +255,23 @@ export type PromptStyleId =
   | ComedyPromptStyleId
   | AiFreestylePromptStyleId
   | ViralTopupPromptStyleId
-  | AsmrTopupPromptStyleId;
+  | AsmrTopupPromptStyleId
+  | LuxuryTopupPromptStyleId
+  | CameraTopupPromptStyleId
+  | NatureTopupPromptStyleId
+  | TechTopupPromptStyleId
+  | MagicTopupPromptStyleId
+  | ArtTopupPromptStyleId
+  | RetroTopupPromptStyleId
+  | LifestyleTopupPromptStyleId
+  | FestiveTopupPromptStyleId
+  | ImpactTopupPromptStyleId
+  | AnimationStopmotionPromptStyleId
+  | UnboxingDemoPromptStyleId
+  | ArchitecturePromptStyleId
+  | SportsActionPromptStyleId
+  | FashionRunwayPromptStyleId
+  | ApparelDisplayPromptStyleId;
 
 export interface ReadyMadePromptStyle {
   id: PromptStyleId;
@@ -319,6 +435,56 @@ export function detectProductPromptProfile(product: ProductItem): ProductProfile
     ])
   ) {
     return PROFILE_META.beverage_food;
+  }
+
+  if (
+    matchesAnyKeyword(combined, [
+      'dress',
+      'shirt',
+      't-shirt',
+      'blouse',
+      'hoodie',
+      'jacket',
+      'coat',
+      'blazer',
+      'pants',
+      'trousers',
+      'jeans',
+      'denim',
+      'skirt',
+      'shorts',
+      'sweater',
+      'cardigan',
+      'pajama',
+      'pyjama',
+      'loungewear',
+      'activewear',
+      'sportswear',
+      'leggings',
+      'clothing',
+      'apparel',
+      'garment',
+      'outfit',
+      'sneaker',
+      'handbag',
+      'เสื้อ',
+      'กางเกง',
+      'เดรส',
+      'กระโปรง',
+      'แจ็คเก็ต',
+      'ชุดนอน',
+      'ชุดเซ็ต',
+      'รองเท้า',
+      'กระเป๋า',
+      'အင်္ကျီ',
+      'ဘောင်းဘီ',
+      'ဂါဝန်',
+      'စကတ်',
+      'အဝတ်',
+      'ဝတ်စုံ',
+    ])
+  ) {
+    return PROFILE_META.fashion_apparel;
   }
 
   switch (product.category) {
@@ -916,6 +1082,22 @@ export const READY_MADE_PROMPT_STYLES: ReadyMadePromptStyle[] = [
   ...AI_FREESTYLE_READY_MADE_PROMPT_STYLES,
   ...VIRAL_TOPUP_READY_MADE_PROMPT_STYLES,
   ...ASMR_TOPUP_READY_MADE_PROMPT_STYLES,
+  ...LUXURY_TOPUP_READY_MADE_PROMPT_STYLES,
+  ...CAMERA_TOPUP_READY_MADE_PROMPT_STYLES,
+  ...NATURE_TOPUP_READY_MADE_PROMPT_STYLES,
+  ...TECH_TOPUP_READY_MADE_PROMPT_STYLES,
+  ...MAGIC_TOPUP_READY_MADE_PROMPT_STYLES,
+  ...ART_TOPUP_READY_MADE_PROMPT_STYLES,
+  ...RETRO_TOPUP_READY_MADE_PROMPT_STYLES,
+  ...LIFESTYLE_TOPUP_READY_MADE_PROMPT_STYLES,
+  ...FESTIVE_TOPUP_READY_MADE_PROMPT_STYLES,
+  ...IMPACT_TOPUP_READY_MADE_PROMPT_STYLES,
+  ...ANIMATION_STOPMOTION_READY_MADE_PROMPT_STYLES,
+  ...UNBOXING_DEMO_READY_MADE_PROMPT_STYLES,
+  ...ARCHITECTURE_READY_MADE_PROMPT_STYLES,
+  ...SPORTS_ACTION_READY_MADE_PROMPT_STYLES,
+  ...FASHION_RUNWAY_READY_MADE_PROMPT_STYLES,
+  ...APPAREL_DISPLAY_READY_MADE_PROMPT_STYLES,
 ];
 
 export function getReadyStyleById(styleId: PromptStyleId): ReadyMadePromptStyle {
@@ -951,6 +1133,1166 @@ export function getRecommendedPromptStyleIds(product: ProductItem): PromptStyleI
     .sort((a, b) => b.score - a.score || a.number - b.number)
     .slice(0, 15)
     .map((entry) => entry.id);
+}
+
+export type ProductPromptSubtype =
+  | 'clothing_apparel'
+  | 'footwear_sneakers'
+  | 'bags_accessories'
+  | 'skincare_makeup'
+  | 'fragrance_jewelry'
+  | 'tech_gadget'
+  | 'food_beverage'
+  | 'home_kitchen'
+  | 'wellness_fitness'
+  | 'pet_care'
+  | 'general_product';
+
+export interface ProductPromptFocusMeta {
+  subtype: ProductPromptSubtype;
+  labelMy: string;
+  labelEn: string;
+}
+
+export interface ProductPromptSuggestion {
+  style: ReadyMadePromptStyle;
+  categoryMeta: PromptStyleCategoryMeta;
+  focus: ProductPromptFocusMeta;
+  reasonMy: string;
+  score: number;
+}
+
+interface SubtypeRule {
+  subtype: ProductPromptSubtype;
+  labelMy: string;
+  labelEn: string;
+  detectKeywords: string[];
+  preferredCategories: PromptStyleCategoryId[];
+  styleKeywords: string[];
+  maxPerCategory: Partial<Record<PromptStyleCategoryId, number>>;
+}
+
+const SUBTYPE_RULES: SubtypeRule[] = [
+  {
+    subtype: 'clothing_apparel',
+    labelMy: 'အဝတ်အစားနှင့် ဖက်ရှင်',
+    labelEn: 'Clothing & Apparel',
+    detectKeywords: [
+      'dress',
+      'shirt',
+      't-shirt',
+      'tee',
+      'blouse',
+      'crop top',
+      'hoodie',
+      'jacket',
+      'coat',
+      'blazer',
+      'suit',
+      'pants',
+      'trousers',
+      'jeans',
+      'denim',
+      'skirt',
+      'shorts',
+      'sweater',
+      'cardigan',
+      'knitwear',
+      'pajama',
+      'pyjama',
+      'loungewear',
+      'activewear',
+      'sportswear',
+      'leggings',
+      'jersey',
+      'linen',
+      'cotton',
+      'silk',
+      'chiffon',
+      'satin',
+      'clothing',
+      'apparel',
+      'garment',
+      'outfit',
+      'เสื้อ',
+      'กางเกง',
+      'เดรส',
+      'ชุดเดรส',
+      'กระโปรง',
+      'แจ็คเก็ต',
+      'เสื้อคลุม',
+      'ชุดนอน',
+      'ชุดเซ็ต',
+      'ชุดออกกำลัง',
+      'ผ้าฝ้าย',
+      'ผ้าลินิน',
+      'ผ้าไหม',
+      'အင်္ကျီ',
+      'ဘောင်းဘီ',
+      'ဂါဝန်',
+      'စကတ်',
+      'အဝတ်',
+      'ဝတ်စုံ',
+    ],
+    preferredCategories: [
+      'fashion_runway_lookbook',
+      'apparel_fabric_display',
+      'character_in_use',
+      'unboxing_demo_lab',
+      'viral_tiktok_hooks',
+      'luxury_editorial',
+      'lifestyle_scene',
+    ],
+    styleKeywords: [
+      'outfit',
+      'garment',
+      'apparel',
+      'dress',
+      'fabric',
+      'linen',
+      'silk',
+      'denim',
+      'runway',
+      'catwalk',
+      'mannequin',
+      'hanger',
+      'closet',
+      'wardrobe',
+      'lookbook',
+      'try-on',
+      'mirror',
+      'streetwear',
+      'flatlay',
+      'steam',
+      'stitch',
+      'fold',
+      'ootd',
+      'fashion',
+      'knit',
+      'tailor',
+    ],
+    maxPerCategory: {
+      fashion_runway_lookbook: 5,
+      apparel_fabric_display: 5,
+      character_in_use: 3,
+      unboxing_demo_lab: 2,
+    },
+  },
+  {
+    subtype: 'footwear_sneakers',
+    labelMy: 'ဖိနပ်နှင့် Footwear',
+    labelEn: 'Footwear & Sneakers',
+    detectKeywords: [
+      'shoe',
+      'shoes',
+      'sneaker',
+      'sneakers',
+      'boot',
+      'boots',
+      'sandal',
+      'sandals',
+      'slipper',
+      'heel',
+      'heels',
+      'loafer',
+      'footwear',
+      'รองเท้า',
+      'ဖိနပ်',
+    ],
+    preferredCategories: [
+      'sports_extreme_action',
+      'character_in_use',
+      'fashion_runway_lookbook',
+      'unboxing_demo_lab',
+      'impact_reveal',
+      'cinematic_camera',
+      'viral_tiktok_hooks',
+    ],
+    styleKeywords: [
+      'shoe',
+      'sneaker',
+      'step',
+      'street',
+      'walk',
+      'run',
+      'court',
+      'asphalt',
+      'unbox',
+      'box',
+      'waterproof',
+      'sport',
+      'action',
+      'speed',
+    ],
+    maxPerCategory: {
+      sports_extreme_action: 4,
+      character_in_use: 3,
+      fashion_runway_lookbook: 3,
+    },
+  },
+  {
+    subtype: 'bags_accessories',
+    labelMy: 'အိတ်နှင့် ဖက်ရှင်အသုံးအဆောင်',
+    labelEn: 'Bags & Accessories',
+    detectKeywords: [
+      'bag',
+      'handbag',
+      'tote',
+      'backpack',
+      'crossbody',
+      'wallet',
+      'purse',
+      'clutch',
+      'luggage',
+      'sunglasses',
+      'eyewear',
+      'glasses',
+      'hat',
+      'cap',
+      'belt',
+      'scarf',
+      'กระเป๋า',
+      'แว่น',
+      'หมวก',
+      'အိတ်',
+      'မျက်မှန်',
+      'ဦးထုပ်',
+    ],
+    preferredCategories: [
+      'luxury_editorial',
+      'fashion_runway_lookbook',
+      'character_in_use',
+      'lifestyle_scene',
+      'unboxing_demo_lab',
+      'architecture_landmarks',
+      'viral_tiktok_hooks',
+    ],
+    styleKeywords: [
+      'bag',
+      'handbag',
+      'sunglasses',
+      'tote',
+      'street',
+      'cafe',
+      'paris',
+      'travel',
+      'boutique',
+      'unbox',
+      'flatlay',
+      'leather',
+      'accessory',
+      'packing',
+    ],
+    maxPerCategory: {
+      luxury_editorial: 4,
+      fashion_runway_lookbook: 4,
+      character_in_use: 3,
+    },
+  },
+  {
+    subtype: 'fragrance_jewelry',
+    labelMy: 'ရေမွှေး၊ လက်ဝတ်ရတနာနှင့် နာရီ',
+    labelEn: 'Fragrance, Jewelry & Watches',
+    detectKeywords: [
+      'perfume',
+      'parfum',
+      'cologne',
+      'fragrance',
+      'body mist',
+      'jewelry',
+      'jewellery',
+      'necklace',
+      'bracelet',
+      'ring',
+      'earring',
+      'watch',
+      'pendant',
+      'น้ำหอม',
+      'เครื่องประดับ',
+      'นาฬิกา',
+      'แหวน',
+      'สร้อย',
+      'ရေမွှေး',
+      'လက်ဝတ်',
+      'နာရီ',
+    ],
+    preferredCategories: [
+      'luxury_editorial',
+      'cinematic_camera',
+      'magic_fantasy',
+      'architecture_landmarks',
+      'nature_elements',
+      'asmr_sensory',
+      'festive_seasonal',
+    ],
+    styleKeywords: [
+      'perfume',
+      'fragrance',
+      'gold',
+      'golden',
+      'crystal',
+      'glass',
+      'mirror',
+      'velvet',
+      'marble',
+      'jewelry',
+      'watch',
+      'luxury',
+      'spotlight',
+      'mist',
+      'silk',
+      'gala',
+      'paris',
+    ],
+    maxPerCategory: {
+      luxury_editorial: 4,
+      cinematic_camera: 3,
+      magic_fantasy: 3,
+    },
+  },
+  {
+    subtype: 'skincare_makeup',
+    labelMy: 'အလှကုန်နှင့် Skincare',
+    labelEn: 'Skincare & Makeup',
+    detectKeywords: [
+      'serum',
+      'cream',
+      'lotion',
+      'toner',
+      'cleanser',
+      'sunscreen',
+      'spf',
+      'moisturizer',
+      'mask',
+      'essence',
+      'ampoule',
+      'lip',
+      'lipstick',
+      'gloss',
+      'blush',
+      'cushion',
+      'foundation',
+      'mascara',
+      'eyeliner',
+      'powder',
+      'makeup',
+      'cosmetic',
+      'skincare',
+      'acne',
+      'whitening',
+      'collagen',
+      'shampoo',
+      'conditioner',
+      'เซรั่ม',
+      'ครีม',
+      'กันแดด',
+      'โฟมล้างหน้า',
+      'ลิป',
+      'มาส์ก',
+      'เครื่องสำอาง',
+      'สกินแคร์',
+      'แชมพู',
+      'မျက်နှာ',
+      'အသားအရေ',
+      'နှုတ်ခမ်းနီ',
+      'မိတ်ကပ်',
+    ],
+    preferredCategories: [
+      'asmr_sensory',
+      'character_in_use',
+      'luxury_editorial',
+      'nature_elements',
+      'unboxing_demo_lab',
+      'viral_tiktok_hooks',
+      'cinematic_camera',
+    ],
+    styleKeywords: [
+      'serum',
+      'drop',
+      'splash',
+      'water',
+      'glow',
+      'skin',
+      'beauty',
+      'mirror',
+      'vanity',
+      'spa',
+      'glass',
+      'macro',
+      'petal',
+      'botanical',
+      'texture',
+      'tap',
+      'unbox',
+      'skincare',
+      'cosmetic',
+      'lip',
+      'makeup',
+    ],
+    maxPerCategory: {
+      asmr_sensory: 4,
+      character_in_use: 3,
+      luxury_editorial: 3,
+      nature_elements: 3,
+    },
+  },
+  {
+    subtype: 'tech_gadget',
+    labelMy: 'Tech & Gadget ပစ္စည်း',
+    labelEn: 'Tech & Smart Gadgets',
+    detectKeywords: [
+      'earbud',
+      'earphone',
+      'headphone',
+      'speaker',
+      'charger',
+      'powerbank',
+      'power bank',
+      'cable',
+      'phone',
+      'smartwatch',
+      'camera',
+      'tripod',
+      'keyboard',
+      'mouse',
+      'lamp',
+      'led',
+      'fan',
+      'vacuum',
+      'gadget',
+      'bluetooth',
+      'wireless',
+      'usb',
+      'electronic',
+      'หูฟัง',
+      'ลำโพง',
+      'พาวเวอร์แบงค์',
+      'สายชาร์จ',
+      'เคส',
+      'พัดลม',
+      'กล้อง',
+      'နားကြပ်',
+      'ဖုန်း',
+      'နည်းပညာ',
+      'ပန်ကာ',
+    ],
+    preferredCategories: [
+      'futuristic_tech',
+      'unboxing_demo_lab',
+      'cinematic_camera',
+      'impact_reveal',
+      'asmr_sensory',
+      'viral_tiktok_hooks',
+      'character_in_use',
+    ],
+    styleKeywords: [
+      'tech',
+      'neon',
+      'hologram',
+      'cyber',
+      'desk',
+      'unbox',
+      'demo',
+      'macro',
+      'orbit',
+      'snap',
+      'robot',
+      'led',
+      'gadget',
+      'bluetooth',
+      'magnetic',
+      'speed',
+      'gaming',
+    ],
+    maxPerCategory: {
+      futuristic_tech: 4,
+      unboxing_demo_lab: 4,
+      cinematic_camera: 3,
+    },
+  },
+  {
+    subtype: 'food_beverage',
+    labelMy: 'အစားအသောက်နှင့် အဖျော်ယမကာ',
+    labelEn: 'Food & Beverage',
+    detectKeywords: [
+      'drink',
+      'beverage',
+      'coffee',
+      'tea',
+      'matcha',
+      'juice',
+      'soda',
+      'snack',
+      'chocolate',
+      'candy',
+      'chili',
+      'sauce',
+      'spicy',
+      'noodle',
+      'food',
+      'cookie',
+      'cake',
+      'honey',
+      'milk',
+      'protein',
+      'กาแฟ',
+      'ชา',
+      'มัทฉะ',
+      'เครื่องดื่ม',
+      'ขนม',
+      'น้ำพริก',
+      'อาหาร',
+      'ကော်ဖီ',
+      'လက်ဖက်ရည်',
+      'အဖျော်',
+      'မုန့်',
+      'အစားအစာ',
+    ],
+    preferredCategories: [
+      'asmr_sensory',
+      'nature_elements',
+      'cinematic_camera',
+      'lifestyle_scene',
+      'viral_tiktok_hooks',
+      'animation_stopmotion',
+      'comedy_funny',
+    ],
+    styleKeywords: [
+      'splash',
+      'ice',
+      'pour',
+      'steam',
+      'cafe',
+      'kitchen',
+      'fresh',
+      'fruit',
+      'crisp',
+      'crunch',
+      'table',
+      'morning',
+      'coffee',
+      'drink',
+      'food',
+      'macro',
+      'slow',
+    ],
+    maxPerCategory: {
+      asmr_sensory: 4,
+      nature_elements: 3,
+      lifestyle_scene: 3,
+    },
+  },
+  {
+    subtype: 'home_kitchen',
+    labelMy: 'အိမ်သုံးနှင့် မီးဖိုချောင်ပစ္စည်း',
+    labelEn: 'Home, Kitchen & Living',
+    detectKeywords: [
+      'home',
+      'kitchen',
+      'cook',
+      'pan',
+      'pot',
+      'cup',
+      'mug',
+      'tumbler',
+      'bottle',
+      'candle',
+      'diffuser',
+      'pillow',
+      'bedsheet',
+      'blanket',
+      'towel',
+      'organizer',
+      'storage',
+      'rack',
+      'shelf',
+      'mop',
+      'clean',
+      'detergent',
+      'decor',
+      'vase',
+      'curtain',
+      'ของใช้ในบ้าน',
+      'ครัว',
+      'แก้ว',
+      'เทียน',
+      'หมอน',
+      'ผ้าปู',
+      'ทำความสะอาด',
+      'အိမ်သုံး',
+      'မီးဖိုချောင်',
+      'ခွက်',
+    ],
+    preferredCategories: [
+      'lifestyle_scene',
+      'unboxing_demo_lab',
+      'asmr_sensory',
+      'viral_tiktok_hooks',
+      'character_in_use',
+      'architecture_landmarks',
+      'nature_elements',
+    ],
+    styleKeywords: [
+      'home',
+      'kitchen',
+      'bedroom',
+      'living',
+      'linen',
+      'sunlit',
+      'cozy',
+      'clean',
+      'demo',
+      'organize',
+      'flatlay',
+      'table',
+      'candle',
+      'morning',
+      'scandi',
+      'minimal',
+    ],
+    maxPerCategory: {
+      lifestyle_scene: 4,
+      unboxing_demo_lab: 4,
+      asmr_sensory: 3,
+    },
+  },
+  {
+    subtype: 'wellness_fitness',
+    labelMy: 'ကျန်းမာရေးနှင့် Fitness',
+    labelEn: 'Wellness & Fitness',
+    detectKeywords: [
+      'vitamin',
+      'supplement',
+      'capsule',
+      'gummy',
+      'fiber',
+      'detox',
+      'probiotic',
+      'yoga',
+      'fitness',
+      'gym',
+      'dumbbell',
+      'resistance',
+      'massage',
+      'massager',
+      'posture',
+      'health',
+      'wellness',
+      'อาหารเสริม',
+      'วิตามิน',
+      'ไฟเบอร์',
+      'นวด',
+      'ออกกำลังกาย',
+      'ဗီတာမင်',
+      'ကျန်းမာရေး',
+      'အားကစား',
+    ],
+    preferredCategories: [
+      'sports_extreme_action',
+      'nature_elements',
+      'lifestyle_scene',
+      'character_in_use',
+      'asmr_sensory',
+      'unboxing_demo_lab',
+      'viral_tiktok_hooks',
+    ],
+    styleKeywords: [
+      'fresh',
+      'morning',
+      'green',
+      'nature',
+      'water',
+      'botanical',
+      'gym',
+      'fitness',
+      'yoga',
+      'run',
+      'energy',
+      'sunlight',
+      'wellness',
+      'clean',
+      'vitality',
+    ],
+    maxPerCategory: {
+      sports_extreme_action: 3,
+      nature_elements: 3,
+      lifestyle_scene: 3,
+    },
+  },
+  {
+    subtype: 'pet_care',
+    labelMy: 'အိမ်မွေးတိရစ္ဆာန် ပစ္စည်း',
+    labelEn: 'Pet Care & Supplies',
+    detectKeywords: [
+      'pet',
+      'dog',
+      'cat',
+      'puppy',
+      'kitten',
+      'collar',
+      'leash',
+      'litter',
+      'kibble',
+      'grooming',
+      'สัตว์เลี้ยง',
+      'หมา',
+      'แมว',
+      'สุนัข',
+      'ခွေး',
+      'ကြောင်',
+      'အိမ်မွေး',
+    ],
+    preferredCategories: [
+      'character_in_use',
+      'comedy_funny',
+      'lifestyle_scene',
+      'animation_stopmotion',
+      'viral_tiktok_hooks',
+      'unboxing_demo_lab',
+    ],
+    styleKeywords: [
+      'pet',
+      'cat',
+      'dog',
+      'cute',
+      'cozy',
+      'home',
+      'playful',
+      'funny',
+      'unbox',
+      'warm',
+      'family',
+    ],
+    maxPerCategory: {
+      character_in_use: 4,
+      comedy_funny: 3,
+      lifestyle_scene: 3,
+    },
+  },
+];
+
+const GENERAL_SUBTYPE_RULE: SubtypeRule = {
+  subtype: 'general_product',
+  labelMy: 'အထွေထွေ Product',
+  labelEn: 'General Product',
+  detectKeywords: [],
+  preferredCategories: [
+    'viral_tiktok_hooks',
+    'unboxing_demo_lab',
+    'luxury_editorial',
+    'cinematic_camera',
+    'character_in_use',
+    'asmr_sensory',
+    'lifestyle_scene',
+    'impact_reveal',
+  ],
+  styleKeywords: ['product', 'unbox', 'demo', 'spotlight', 'orbit', 'viral', 'hook', 'luxury'],
+  maxPerCategory: {
+    viral_tiktok_hooks: 3,
+    unboxing_demo_lab: 3,
+    luxury_editorial: 3,
+  },
+};
+
+function buildProductSearchHaystack(product: ProductItem): string {
+  return [
+    product.thaiTitle,
+    product.clearTitle?.en,
+    product.clearTitle?.my,
+    product.whatItIs?.en,
+    product.whatItIs?.my,
+    product.categoryLabel?.en,
+    product.categoryLabel?.my,
+    ...(product.visualTags ?? []),
+    ...(product.deepInsights?.highlights ?? []).slice(0, 4),
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+}
+
+function resolveSubtypeRule(product: ProductItem): SubtypeRule {
+  const haystack = buildProductSearchHaystack(product);
+  let bestRule: SubtypeRule | null = null;
+  let bestMatches = 0;
+
+  for (const rule of SUBTYPE_RULES) {
+    let matches = 0;
+    for (const kw of rule.detectKeywords) {
+      if (haystack.includes(kw)) {
+        matches += kw.length >= 5 ? 2 : 1;
+      }
+    }
+    if (matches > bestMatches) {
+      bestMatches = matches;
+      bestRule = rule;
+    }
+  }
+
+  if (bestRule && bestMatches > 0) {
+    return bestRule;
+  }
+
+  // Fallback based on ProductItem.category
+  switch (product.category) {
+    case 'fashion':
+      return SUBTYPE_RULES[0]; // clothing_apparel
+    case 'beauty':
+      return SUBTYPE_RULES[4]; // skincare_makeup
+    case 'gadget':
+      return SUBTYPE_RULES[5]; // tech_gadget
+    case 'home':
+      return SUBTYPE_RULES[7]; // home_kitchen
+    case 'wellness':
+      return SUBTYPE_RULES[8]; // wellness_fitness
+    case 'pet':
+      return SUBTYPE_RULES[9]; // pet_care
+    default:
+      return GENERAL_SUBTYPE_RULE;
+  }
+}
+
+export function detectProductPromptFocus(product: ProductItem): ProductPromptFocusMeta {
+  const rule = resolveSubtypeRule(product);
+  if (rule.subtype === 'general_product') {
+    const profile = detectProductPromptProfile(product);
+    return {
+      subtype: 'general_product',
+      labelMy: profile.labelMy,
+      labelEn: profile.labelEn,
+    };
+  }
+  return {
+    subtype: rule.subtype,
+    labelMy: rule.labelMy,
+    labelEn: rule.labelEn,
+  };
+}
+
+function deterministicHash(seed: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return Math.abs(hash);
+}
+
+function buildSuggestionReasonMy(
+  subtype: ProductPromptSubtype,
+  categoryId: PromptStyleCategoryId,
+): string {
+  if (subtype === 'clothing_apparel') {
+    switch (categoryId) {
+      case 'fashion_runway_lookbook':
+        return 'Model ဝတ်ဆင်ပြသပြီး ဖက်ရှင်လှပမှု ပေါ်လွင်စေရန်';
+      case 'apparel_fabric_display':
+        return 'Model မပါဘဲ အထည်သား၊ ချုပ်ရိုးနှင့် ပုံစံအတိအကျ ပြရန်';
+      case 'character_in_use':
+        return 'လက်တွေ့ Try-On ဝတ်ကြည့်ပြပြီး ဝယ်လိုအားတိုးစေရန်';
+      case 'unboxing_demo_lab':
+        return 'Unboxing / Flatlay ဖြင့် အထည်အရည်အသွေး ပြသရန်';
+      case 'viral_tiktok_hooks':
+        return 'TikTok မှာ ချက်ချင်း Scroll ရပ်ကြည့်စေမည့် Hook';
+      case 'luxury_editorial':
+        return 'Brand ဆန်ဆန် Premium Lookbook ခံစားမှု ထွက်စေရန်';
+      case 'lifestyle_scene':
+        return 'နေ့စဉ်ဝတ်ဆင်ပုံ Lifestyle Mood နှင့် ချိတ်ဆက်ပြရန်';
+      default:
+        return 'အဝတ်အစား ပုံစံနှင့် အရောင်အသွေး ပေါ်လွင်စေရန်';
+    }
+  }
+
+  if (subtype === 'skincare_makeup') {
+    switch (categoryId) {
+      case 'asmr_sensory':
+        return 'Texture နှင့် Glow အသေးစိတ်ကို အနီးကပ် ပြသရန်';
+      case 'character_in_use':
+        return 'လက်တွေ့လိမ်းပြ/သုံးပြပြီး ယုံကြည်မှုတိုးစေရန်';
+      case 'nature_elements':
+        return 'သဘာဝအေးမြမှုနှင့် အသားအရေစိုပြေမှု ပေါ်လွင်စေရန်';
+      case 'luxury_editorial':
+        return 'Premium Beauty Brand ပုံရိပ် ထွက်စေရန်';
+      case 'unboxing_demo_lab':
+        return 'Packaging နှင့် Product Demo ရှင်းရှင်းလင်းလင်း ပြရန်';
+      default:
+        return 'Skincare / အလှကုန် အာနိသင်နှင့် Glow ပေါ်လွင်စေရန်';
+    }
+  }
+
+  if (subtype === 'tech_gadget') {
+    switch (categoryId) {
+      case 'futuristic_tech':
+        return 'နည်းပညာဆန်ပြီး ခေတ်မီ Flagship Mood ထွက်စေရန်';
+      case 'unboxing_demo_lab':
+        return 'Unboxing နှင့် အသုံးပြုပုံ Demo တိတိကျကျ ပြရန်';
+      case 'cinematic_camera':
+        return 'Design နှင့် Detail ကို Dynamic Camera ဖြင့် ပြရန်';
+      case 'impact_reveal':
+        return 'စစချင်း မျက်စိဖမ်းစားမည့် High-Impact Reveal';
+      default:
+        return 'Gadget Design နှင့် Feature များ ထင်ရှားပေါ်လွင်စေရန်';
+    }
+  }
+
+  if (subtype === 'fragrance_jewelry') {
+    switch (categoryId) {
+      case 'luxury_editorial':
+        return 'ဇိမ်ခံ Boutique ဆန်ဆန် Premium အလင်းရောင် ပြရန်';
+      case 'cinematic_camera':
+        return 'ပုလင်း/လက်ဝတ်ရတနာ အလင်းပြန်မှုကို အနီးကပ် ပြရန်';
+      case 'magic_fantasy':
+        return 'ရနံ့နှင့် ဆွဲဆောင်မှုကို စိတ်ကူးယဉ်ဆန်ဆန် ဖော်ပြရန်';
+      case 'architecture_landmarks':
+        return 'နိုင်ငံတကာ Luxury Campaign Mood ဖန်တီးရန်';
+      default:
+        return 'Premium ဇိမ်ခံပစ္စည်း တန်ဖိုးပေါ်လွင်စေရန်';
+    }
+  }
+
+  if (subtype === 'food_beverage') {
+    switch (categoryId) {
+      case 'asmr_sensory':
+        return 'စားချင်စဖွယ် Texture နှင့် ASMR Mood ဖန်တီးရန်';
+      case 'nature_elements':
+        return 'လတ်ဆတ်မှုနှင့် ရေစက်/ရေခဲ အအေးဓာတ် ပေါ်လွင်စေရန်';
+      case 'lifestyle_scene':
+        return 'နေ့စဉ်သောက်သုံး/စားသုံးချင်စရာ Vibe ဖန်တီးရန်';
+      default:
+        return 'အရသာနှင့် လတ်ဆတ်မှု မျက်စိထဲပေါ်လွင်စေရန်';
+    }
+  }
+
+  if (subtype === 'footwear_sneakers') {
+    switch (categoryId) {
+      case 'sports_extreme_action':
+        return 'လှုပ်ရှားမှုအားကောင်းပြီး Street/Sport Energy ပြရန်';
+      case 'character_in_use':
+        return 'ခြေထောက်တွင် ဝတ်ဆင်လမ်းလျှောက်ပုံ လက်တွေ့ပြရန်';
+      case 'fashion_runway_lookbook':
+        return 'Outfit နှင့် တွဲဖက်လိုက်ဖက်ပုံ Lookbook ပြရန်';
+      default:
+        return 'ဖိနပ်ဒီဇိုင်းနှင့် ခိုင်ခံ့မှု ပေါ်လွင်စေရန်';
+    }
+  }
+
+  if (subtype === 'bags_accessories') {
+    switch (categoryId) {
+      case 'luxury_editorial':
+        return 'Boutique ဆန်ဆန် Luxury Accessory Look ဖန်တီးရန်';
+      case 'fashion_runway_lookbook':
+        return 'Model လွယ်/ကိုင်ပြပြီး Size နှင့် Style ပေါ်လွင်စေရန်';
+      case 'lifestyle_scene':
+        return 'နေ့စဉ်အပြင်ထွက်/ခရီးသွား Styling နှင့် တွဲပြရန်';
+      default:
+        return 'အိတ်/အသုံးအဆောင် ဒီဇိုင်းနှင့် အသေးစိတ် ပေါ်လွင်စေရန်';
+    }
+  }
+
+  if (subtype === 'home_kitchen') {
+    switch (categoryId) {
+      case 'lifestyle_scene':
+        return 'အိမ်ခန်း/မီးဖိုချောင် အပြင်အဆင်နှင့် လိုက်ဖက်ပုံ ပြရန်';
+      case 'unboxing_demo_lab':
+        return 'အသုံးဝင်ပုံနှင့် လက်တွေ့ Demo ရှင်းရှင်းလင်းလင်း ပြရန်';
+      case 'asmr_sensory':
+        return 'သပ်ရပ်သန့်ရှင်းပြီး စိတ်အေးချမ်းဖွယ် Visual ပြရန်';
+      default:
+        return 'အိမ်သုံးပစ္စည်း အသုံးဝင်ပုံ ထင်ရှားပေါ်လွင်စေရန်';
+    }
+  }
+
+  if (subtype === 'pet_care') {
+    switch (categoryId) {
+      case 'character_in_use':
+        return 'အိမ်မွေးတိရစ္ဆာန်နှင့် လက်တွေ့အသုံးပြုပုံ ချစ်စဖွယ်ပြရန်';
+      case 'comedy_funny':
+        return 'ချစ်စရာ ဟာသ Twist ဖြင့် Share များစေရန်';
+      default:
+        return 'Pet Parent များ သဘောကျမည့် နွေးထွေးသော Mood ပြရန်';
+    }
+  }
+
+  switch (categoryId) {
+    case 'viral_tiktok_hooks':
+      return 'TikTok မှာ ချက်ချင်း Scroll ရပ်ကြည့်စေမည့် Hook';
+    case 'unboxing_demo_lab':
+      return 'Unboxing / Product Demo ရှင်းရှင်းလင်းလင်း ပြရန်';
+    case 'luxury_editorial':
+      return 'Brand ဆန်ဆန် Premium Editorial Look ဖန်တီးရန်';
+    case 'cinematic_camera':
+      return 'Product အသေးစိတ်ကို Cinematic Camera ဖြင့် ပြရန်';
+    case 'character_in_use':
+      return 'လက်တွေ့သုံးပြပြီး ဝယ်သူယုံကြည်မှု တိုးစေရန်';
+    case 'asmr_sensory':
+      return 'ASMR အနီးကပ် Texture နှင့် Detail ပေါ်လွင်စေရန်';
+    case 'lifestyle_scene':
+      return 'နေ့စဉ်ဘဝ Lifestyle Mood နှင့် ချိတ်ဆက်ပြရန်';
+    case 'impact_reveal':
+      return 'အစကတည်းက မျက်စိဖမ်းစားမည့် High-Impact Reveal';
+    case 'fashion_runway_lookbook':
+      return 'Model ဝတ်ဆင်ပြသပြီး Lookbook ပုံစံ ဖန်တီးရန်';
+    case 'apparel_fabric_display':
+      return 'Model မပါဘဲ Product အသေးစိတ် တိတိကျကျ ပြရန်';
+    default:
+      return 'ဒီ Product အတွက် ထူးခြားဆွဲဆောင်မှုရှိမည့် Visual Angle';
+  }
+}
+
+/**
+ * Returns a smart, category-diversified list of product-matched prompt style suggestions
+ * drawn from the entire 1,100-style library.
+ */
+export function getProductPromptSuggestions(
+  product: ProductItem,
+  limit = 18,
+): ProductPromptSuggestion[] {
+  const profileMeta = detectProductPromptProfile(product);
+  const rule = resolveSubtypeRule(product);
+  const focus = detectProductPromptFocus(product);
+  const productHaystack = buildProductSearchHaystack(product);
+
+  // Extract meaningful English product tokens (length >= 4) for direct keyword matching
+  const productTokens = Array.from(
+    new Set(
+      productHaystack
+        .split(/[^a-z0-9]+/)
+        .filter((token) => token.length >= 4 && token !== 'with' && token !== 'from' && token !== 'pack'),
+    ),
+  );
+
+  const preferredBoosts = [42, 36, 28, 22, 17, 13, 10, 7];
+
+  const scored = READY_MADE_PROMPT_STYLES.map((style) => {
+    let score = 0;
+
+    // 1. Subtype preferred category affinity
+    const prefIdx = rule.preferredCategories.indexOf(style.styleCategory);
+    if (prefIdx !== -1) {
+      score += preferredBoosts[prefIdx] ?? 6;
+    }
+
+    // 2. Product profile & catalog category match
+    const profileRank = style.bestForProfiles.indexOf(profileMeta.profile);
+    if (profileRank !== -1) {
+      const specificity = style.bestForProfiles.length <= 4 ? 10 : 4;
+      score += 24 + specificity - Math.min(profileRank * 2, 12);
+    }
+
+    const categoryRank = style.bestForCategories.indexOf(product.category);
+    if (categoryRank !== -1) {
+      score += 12 - Math.min(categoryRank * 2, 6);
+    }
+
+    // 3. Keyword relevance against style name / bestFor / description
+    const styleHaystack =
+      `${style.name} ${style.bestForLabelEn} ${style.bestForLabelMy} ${style.descMy}`.toLowerCase();
+
+    let styleKeywordHits = 0;
+    for (const kw of rule.styleKeywords) {
+      if (styleHaystack.includes(kw)) {
+        styleKeywordHits += 1;
+        if (styleKeywordHits >= 4) break;
+      }
+    }
+    score += styleKeywordHits * 6;
+
+    // 4. Direct token match between product title and style metadata
+    let directHits = 0;
+    for (const token of productTokens) {
+      if (styleHaystack.includes(token)) {
+        directHits += 1;
+        if (directHits >= 2) break;
+      }
+    }
+    score += directHits * 10;
+
+    // 5. Deterministic product-seeded tie-breaker (0..5) for natural variety without randomness
+    const tieBreaker = deterministicHash(`${product.id}:${style.id}`) % 6;
+
+    return {
+      style,
+      score: score + tieBreaker,
+      tieBreaker,
+    };
+  });
+
+  scored.sort((a, b) => b.score - a.score || b.tieBreaker - a.tieBreaker || a.style.number - b.style.number);
+
+  // Group into per-category buckets so we diversify across complementary creative angles
+  const buckets = new Map<PromptStyleCategoryId, typeof scored>();
+  for (const item of scored) {
+    const cat = item.style.styleCategory;
+    const list = buckets.get(cat);
+    if (list) {
+      if (list.length < 8) list.push(item);
+    } else {
+      buckets.set(cat, [item]);
+    }
+  }
+
+  // Order categories by preferred rank first (if present), then peak score
+  const orderedCategories = Array.from(buckets.keys()).sort((catA, catB) => {
+    const prefA = rule.preferredCategories.indexOf(catA);
+    const prefB = rule.preferredCategories.indexOf(catB);
+    const topA = buckets.get(catA)?.[0]?.score ?? 0;
+    const topB = buckets.get(catB)?.[0]?.score ?? 0;
+    if (prefA !== -1 && prefB !== -1) {
+      if (Math.abs(topA - topB) >= 18) return topB - topA;
+      return prefA - prefB;
+    }
+    if (prefA !== -1) return -1;
+    if (prefB !== -1) return 1;
+    return topB - topA;
+  });
+
+  const selected: ProductPromptSuggestion[] = [];
+  const usedIds = new Set<PromptStyleId>();
+  const pickedPerCategory = new Map<PromptStyleCategoryId, number>();
+
+  // Multi-pass round-robin across top matching categories so every page of 6 has rich angle variety
+  const maxPasses = 5;
+  for (let pass = 0; pass < maxPasses && selected.length < limit; pass += 1) {
+    for (const catId of orderedCategories) {
+      if (selected.length >= limit) break;
+      const cap = rule.maxPerCategory[catId] ?? 2;
+      const alreadyPicked = pickedPerCategory.get(catId) ?? 0;
+      if (alreadyPicked >= cap) continue;
+
+      const bucket = buckets.get(catId);
+      if (!bucket) continue;
+      const nextCandidate = bucket.find((entry) => !usedIds.has(entry.style.id));
+      if (!nextCandidate) continue;
+
+      usedIds.add(nextCandidate.style.id);
+      pickedPerCategory.set(catId, alreadyPicked + 1);
+      selected.push({
+        style: nextCandidate.style,
+        categoryMeta: getPromptStyleCategoryMeta(catId),
+        focus,
+        reasonMy: buildSuggestionReasonMy(rule.subtype, catId),
+        score: nextCandidate.score,
+      });
+    }
+  }
+
+  // Safety backfill if limit is larger than diversified caps
+  if (selected.length < limit) {
+    for (const item of scored) {
+      if (selected.length >= limit) break;
+      if (usedIds.has(item.style.id)) continue;
+      usedIds.add(item.style.id);
+      selected.push({
+        style: item.style,
+        categoryMeta: getPromptStyleCategoryMeta(item.style.styleCategory),
+        focus,
+        reasonMy: buildSuggestionReasonMy(rule.subtype, item.style.styleCategory),
+        score: item.score,
+      });
+    }
+  }
+
+  return selected;
 }
 
 /**

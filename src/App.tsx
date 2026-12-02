@@ -73,9 +73,13 @@ import {
   compactRankBoardSnapshotForStorage,
   compactRecentSearchEntryForStorage,
   type CreatorRankUpdatePatch,
+  deleteStylePromptVersionForProduct,
+  deleteVoiceoverScriptVersionForProduct,
   exportHistoryBackup,
   getCreatorDetailCacheKey,
   getIdeaPlansForProduct,
+  getSavedSeoPacks,
+  getVisualProductionSheetVersions,
   hydrateProductFromStorage,
   hydrateProductsFromStorage,
   loadAllCreatorRankBoardSnapshots,
@@ -105,6 +109,7 @@ import {
   loadStudioSession,
   loadStylePromptsCache,
   loadThemePreference,
+  loadVoiceoverScriptsCache,
   mergeIdeaPlansCaches,
   mergeKalodataMetrics,
   mergeProductAnalysisRecords,
@@ -113,12 +118,14 @@ import {
   mergeRestoredSavedCreators,
   mergeStylePromptsCaches,
   mergeValidatedMetricsSnapshots,
+  mergeVoiceoverScriptsCaches,
   parseBackupFile,
   persistDeepInsightsCache,
   persistIdeaPlansCache,
   persistProductAnalysisCache,
   persistRecentSearches,
   persistStylePromptsCache,
+  persistVoiceoverScriptsCache,
   type RecentSearchTombstones,
   removeCreatorSearchHistory,
   removeHistoryEntry,
@@ -139,6 +146,7 @@ import {
   saveStudioSession,
   saveStylePromptForProduct,
   saveThemePreference,
+  saveVoiceoverScriptForProduct,
   syncCreatorSearchHistoryRank,
   syncProductInSavedHistory,
   syncSavedCreatorDetail,
@@ -172,6 +180,7 @@ import type {
   ProductStylePromptsMap,
   ProductTikTokSeoPack,
   ProductValidatedMetrics,
+  ProductVoiceoverScriptsMap,
   RankBoardCreatorItem,
   RankBoardEntityMode,
   RankBoardSnapshot,
@@ -180,12 +189,12 @@ import type {
   SavedCreatorEntry,
   SavedHistoryEntry,
   SavedStylePromptEntry,
+  SavedVoiceoverScriptEntry,
   SearchDateRange,
   SeoLanguagePreference,
   Theme,
   VideoAdPlan,
   VideoIdeaIndex,
-  VideoProductionMode,
   VisualReferenceImageMode,
 } from './types';
 
@@ -445,6 +454,9 @@ export default function App() {
   >(() => loadStylePromptsCache());
   const stylePromptsCacheRef = useRef(stylePromptsCache);
   stylePromptsCacheRef.current = stylePromptsCache;
+  const [voiceoverScriptsCache, setVoiceoverScriptsCache] = useState<
+    Record<string, ProductVoiceoverScriptsMap>
+  >(() => loadVoiceoverScriptsCache());
   const [activeIdeaPlans, setActiveIdeaPlans] = useState<Partial<Record<VideoIdeaIndex, VideoAdPlan>>>(
     () => (initialStudioSession ? getIdeaPlansForProduct(initialStudioSession.product.id) : {})
   );
@@ -1051,11 +1063,13 @@ export default function App() {
       const localAnalysis = loadProductAnalysisCache();
       const localPlans = loadIdeaPlansCache();
       const localStyles = loadStylePromptsCache();
+      const localVoiceovers = loadVoiceoverScriptsCache();
 
       let idbData = {
         productAnalysisCache: {} as Record<string, ProductAiAnalysis>,
         ideaPlansCache: {} as Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>,
         stylePromptsCache: {} as Record<string, ProductStylePromptsMap>,
+        voiceoverScriptsCache: {} as Record<string, ProductVoiceoverScriptsMap>,
       };
       try {
         idbData = await loadStudioPromptsFromIdb();
@@ -1066,6 +1080,7 @@ export default function App() {
       let serverAnalysis: Record<string, ProductAiAnalysis> = {};
       let serverPlans: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>> = {};
       let serverStyles: Record<string, ProductStylePromptsMap> = {};
+      let serverVoiceovers: Record<string, ProductVoiceoverScriptsMap> = {};
       let serverReachable = false;
 
       try {
@@ -1076,6 +1091,7 @@ export default function App() {
             productAnalysisCache?: Record<string, ProductAiAnalysis>;
             ideaPlansCache?: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
             stylePromptsCache?: Record<string, ProductStylePromptsMap>;
+            voiceoverScriptsCache?: Record<string, ProductVoiceoverScriptsMap>;
           };
           if (data?.productAnalysisCache && typeof data.productAnalysisCache === 'object') {
             serverAnalysis = data.productAnalysisCache;
@@ -1085,6 +1101,9 @@ export default function App() {
           }
           if (data?.stylePromptsCache && typeof data.stylePromptsCache === 'object') {
             serverStyles = data.stylePromptsCache;
+          }
+          if (data?.voiceoverScriptsCache && typeof data.voiceoverScriptsCache === 'object') {
+            serverVoiceovers = data.voiceoverScriptsCache;
           }
         }
       } catch {
@@ -1105,6 +1124,10 @@ export default function App() {
         mergeStylePromptsCaches(localStyles, idbData.stylePromptsCache),
         serverStyles
       );
+      const mergedVoiceovers = mergeVoiceoverScriptsCaches(
+        mergeVoiceoverScriptsCaches(localVoiceovers, idbData.voiceoverScriptsCache),
+        serverVoiceovers
+      );
 
       if (Object.keys(mergedAnalysis).length > 0) {
         persistProductAnalysisCache(mergedAnalysis);
@@ -1115,6 +1138,10 @@ export default function App() {
       if (Object.keys(mergedStyles).length > 0) {
         persistStylePromptsCache(mergedStyles);
         setStylePromptsCache(mergedStyles);
+      }
+      if (Object.keys(mergedVoiceovers).length > 0) {
+        persistVoiceoverScriptsCache(mergedVoiceovers);
+        setVoiceoverScriptsCache(mergedVoiceovers);
       }
 
       // Immediately refresh active Studio product, lists & Rank Board with recovered prompts
@@ -1173,14 +1200,17 @@ export default function App() {
       const hasAnyData =
         Object.keys(mergedAnalysis).length > 0 ||
         Object.keys(mergedPlans).length > 0 ||
-        Object.keys(mergedStyles).length > 0;
+        Object.keys(mergedStyles).length > 0 ||
+        Object.keys(mergedVoiceovers).length > 0;
       if (serverReachable && hasAnyData) {
         const needsUpload =
           Object.keys(mergedAnalysis).length > Object.keys(serverAnalysis).length ||
           Object.keys(mergedPlans).length > Object.keys(serverPlans).length ||
           Object.keys(mergedStyles).length > Object.keys(serverStyles).length ||
+          Object.keys(mergedVoiceovers).length > Object.keys(serverVoiceovers).length ||
           JSON.stringify(mergedAnalysis) !== JSON.stringify(serverAnalysis) ||
-          JSON.stringify(mergedStyles) !== JSON.stringify(serverStyles);
+          JSON.stringify(mergedStyles) !== JSON.stringify(serverStyles) ||
+          JSON.stringify(mergedVoiceovers) !== JSON.stringify(serverVoiceovers);
         if (needsUpload) {
           void fetch('/api/studio-prompts/sync', {
             method: 'PUT',
@@ -1189,6 +1219,7 @@ export default function App() {
               productAnalysisCache: mergedAnalysis,
               ideaPlansCache: mergedPlans,
               stylePromptsCache: mergedStyles,
+              voiceoverScriptsCache: mergedVoiceovers,
             }),
             keepalive: true,
           }).catch(() => {});
@@ -3335,11 +3366,8 @@ export default function App() {
     }
   }
 
-  // Build ONE deeply engineered Myanmar-audience Video Idea (excludes previous & saved angles)
-  async function handleAnalyzeProduct(
-    userHint?: string,
-    productionMode: VideoProductionMode = 'human_filming'
-  ) {
+  // Build ONE deeply engineered Myanmar-audience Product-Selling Video Idea (excludes previous & saved angles)
+  async function handleAnalyzeProduct(userHint?: string) {
     if (!selectedProduct || isAnalyzingProduct) return;
     if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
       setAnalysisError(t.kalodata.offlineNotice);
@@ -3349,8 +3377,6 @@ export default function App() {
     const targetProduct = selectedProduct;
     const targetProductId = targetProduct.id;
     const cleanUserHint = typeof userHint === 'string' ? userHint.trim().slice(0, 800) : '';
-    const resolvedMode: VideoProductionMode =
-      productionMode === 'ai_production' ? 'ai_production' : 'human_filming';
     const existingSavedIdeas = Array.isArray(targetProduct.aiAnalysis?.savedIdeas)
       ? targetProduct.aiAnalysis.savedIdeas
       : [];
@@ -3384,7 +3410,6 @@ export default function App() {
         body: JSON.stringify({
           product: targetProduct,
           excludeIdeas,
-          productionMode: resolvedMode,
           ...(cleanUserHint ? { userHint: cleanUserHint } : {}),
         }),
         signal: controller.signal,
@@ -3397,11 +3422,29 @@ export default function App() {
         throw new Error('Unable to generate video idea right now.');
       }
 
+      const autoSavedCandidates: DeepVideoIdeaBlueprint[] = [
+        ...(data.analysis.currentIdea ? [data.analysis.currentIdea] : []),
+        ...(targetProduct.aiAnalysis?.currentIdea ? [targetProduct.aiAnalysis.currentIdea] : []),
+        ...existingSavedIdeas,
+      ];
+      const seenAutoIds = new Set<string>();
+      const nextSavedIdeas = autoSavedCandidates
+        .filter((item) => {
+          if (!item?.id || seenAutoIds.has(item.id)) return false;
+          seenAutoIds.add(item.id);
+          return true;
+        })
+        .slice(0, 30);
+      const existingSeoPacks = getSavedSeoPacks(targetProduct.aiAnalysis);
+
       const mergedAnalysis: ProductAiAnalysis = {
         ...data.analysis,
-        savedIdeas: existingSavedIdeas,
-        ...(targetProduct.aiAnalysis?.tiktokSeoPack
-          ? { tiktokSeoPack: targetProduct.aiAnalysis.tiktokSeoPack }
+        savedIdeas: nextSavedIdeas,
+        ...(existingSeoPacks.length > 0
+          ? {
+              tiktokSeoPack: existingSeoPacks[0],
+              savedSeoPacks: existingSeoPacks,
+            }
           : {}),
       };
 
@@ -3483,22 +3526,37 @@ export default function App() {
       }
 
       const sheet = data.productionSheet;
-      const attachSheet = (item: DeepVideoIdeaBlueprint): DeepVideoIdeaBlueprint =>
-        item.id === idea.id ? { ...item, visualProductionSheet: sheet } : item;
+      const attachSheet = (item: DeepVideoIdeaBlueprint): DeepVideoIdeaBlueprint => {
+        if (item.id !== idea.id) return item;
+        const mergedSheets = [
+          sheet,
+          ...getVisualProductionSheetVersions(item).filter((existing) => existing.id !== sheet.id),
+        ].slice(0, 30);
+        return {
+          ...item,
+          visualProductionSheet: mergedSheets[0],
+          visualProductionSheetHistory: mergedSheets,
+        };
+      };
 
       const existingAnalysis = targetProduct.aiAnalysis;
       if (!existingAnalysis) {
         return;
       }
 
+      const existingSaved = Array.isArray(existingAnalysis.savedIdeas)
+        ? existingAnalysis.savedIdeas
+        : [];
+      const updatedSaved = existingSaved.some((item) => item.id === idea.id)
+        ? existingSaved.map(attachSheet)
+        : [attachSheet(idea), ...existingSaved].slice(0, 30);
+
       const nextAnalysis: ProductAiAnalysis = {
         ...existingAnalysis,
         ...(existingAnalysis.currentIdea
           ? { currentIdea: attachSheet(existingAnalysis.currentIdea) }
           : {}),
-        ...(Array.isArray(existingAnalysis.savedIdeas)
-          ? { savedIdeas: existingAnalysis.savedIdeas.map(attachSheet) }
-          : {}),
+        savedIdeas: updatedSaved,
       };
 
       saveProductAnalysisForProduct(targetProductId, nextAnalysis);
@@ -3539,6 +3597,12 @@ export default function App() {
     plan?: VideoAdPlan;
     styleId?: string;
     stylePrompt?: SavedStylePromptEntry;
+    productStylePrompts?: ProductStylePromptsMap;
+    replaceProductStylePrompts?: boolean;
+    voiceoverStyleId?: string;
+    voiceoverScript?: SavedVoiceoverScriptEntry;
+    productVoiceoverScripts?: ProductVoiceoverScriptsMap;
+    replaceProductVoiceoverScripts?: boolean;
   }) {
     if (!payload.productId) return;
     void fetch('/api/studio-prompts/upsert', {
@@ -3589,24 +3653,79 @@ export default function App() {
     syncStudioPromptToServer({
       productId: targetProductId,
       styleId,
-      stylePrompt: entry,
+      stylePrompt: nextForProduct[styleId] ?? entry,
     });
   }
 
-  function persistUpdatedSavedIdeas(
+  function handleDeleteStylePromptVersion(styleId: PromptStyleId, versionId: string) {
+    const targetProductId = selectedProductIdRef.current;
+    if (!targetProductId) return;
+    const nextForProduct = deleteStylePromptVersionForProduct(targetProductId, styleId, versionId);
+    setStylePromptsCache((prev) => {
+      const next = { ...prev };
+      if (Object.keys(nextForProduct).length === 0) {
+        delete next[targetProductId];
+      } else {
+        next[targetProductId] = nextForProduct;
+      }
+      return next;
+    });
+    syncStudioPromptToServer({
+      productId: targetProductId,
+      productStylePrompts: nextForProduct,
+      replaceProductStylePrompts: true,
+    });
+  }
+
+  function handleSaveVoiceoverScript(styleId: string, entry: SavedVoiceoverScriptEntry) {
+    const targetProductId = selectedProductIdRef.current;
+    if (!targetProductId) return;
+    const nextForProduct = saveVoiceoverScriptForProduct(targetProductId, styleId, entry);
+    setVoiceoverScriptsCache((prev) => ({
+      ...prev,
+      [targetProductId]: nextForProduct,
+    }));
+    syncStudioPromptToServer({
+      productId: targetProductId,
+      voiceoverStyleId: styleId,
+      voiceoverScript: nextForProduct[styleId] ?? entry,
+    });
+  }
+
+  function handleDeleteVoiceoverScriptVersion(styleId: string, versionId: string) {
+    const targetProductId = selectedProductIdRef.current;
+    if (!targetProductId) return;
+    const nextForProduct = deleteVoiceoverScriptVersionForProduct(
+      targetProductId,
+      styleId,
+      versionId
+    );
+    setVoiceoverScriptsCache((prev) => {
+      const next = { ...prev };
+      if (Object.keys(nextForProduct).length === 0) {
+        delete next[targetProductId];
+      } else {
+        next[targetProductId] = nextForProduct;
+      }
+      return next;
+    });
+    syncStudioPromptToServer({
+      productId: targetProductId,
+      productVoiceoverScripts: nextForProduct,
+      replaceProductVoiceoverScripts: true,
+    });
+  }
+
+  function persistUpdatedAnalysis(
     targetProduct: ProductItem,
-    nextSavedIdeas: NonNullable<ProductAiAnalysis['savedIdeas']>
+    nextAnalysis: ProductAiAnalysis,
+    replaceAnalysis = true
   ) {
-    if (!targetProduct.aiAnalysis) return;
-    const nextAnalysis: ProductAiAnalysis = {
-      ...targetProduct.aiAnalysis,
-      savedIdeas: nextSavedIdeas,
-    };
     saveProductAnalysisForProduct(targetProduct.id, nextAnalysis);
     syncStudioPromptToServer({
       productId: targetProduct.id,
       analysis: nextAnalysis,
-      replaceAnalysis: true,
+      replaceAnalysis,
     });
     const updatedProduct: ProductItem = {
       ...targetProduct,
@@ -3626,8 +3745,20 @@ export default function App() {
     const alreadySaved = existing.some((item) => item.id === idea.id);
     const nextSaved = alreadySaved
       ? existing.filter((item) => item.id !== idea.id)
-      : [idea, ...existing];
-    persistUpdatedSavedIdeas(selectedProduct, nextSaved);
+      : [idea, ...existing].slice(0, 30);
+    const nextCurrent =
+      alreadySaved && selectedProduct.aiAnalysis.currentIdea?.id === idea.id
+        ? nextSaved[0]
+        : selectedProduct.aiAnalysis.currentIdea;
+    const nextAnalysis: ProductAiAnalysis = {
+      ...selectedProduct.aiAnalysis,
+      savedIdeas: nextSaved,
+      ...(nextCurrent ? { currentIdea: nextCurrent } : {}),
+    };
+    if (!nextCurrent) {
+      delete nextAnalysis.currentIdea;
+    }
+    persistUpdatedAnalysis(selectedProduct, nextAnalysis, true);
     showToast(
       alreadySaved ? t.studio.videoIdeas.ideaRemovedToast : t.studio.videoIdeas.ideaSavedToast
     );
@@ -3639,8 +3770,61 @@ export default function App() {
       ? selectedProduct.aiAnalysis.savedIdeas
       : [];
     const nextSaved = existing.filter((item) => item.id !== ideaId);
-    persistUpdatedSavedIdeas(selectedProduct, nextSaved);
+    const nextCurrent =
+      selectedProduct.aiAnalysis.currentIdea?.id === ideaId
+        ? nextSaved[0]
+        : selectedProduct.aiAnalysis.currentIdea;
+    const nextAnalysis: ProductAiAnalysis = {
+      ...selectedProduct.aiAnalysis,
+      savedIdeas: nextSaved,
+      ...(nextCurrent ? { currentIdea: nextCurrent } : {}),
+    };
+    if (!nextCurrent) {
+      delete nextAnalysis.currentIdea;
+    }
+    persistUpdatedAnalysis(selectedProduct, nextAnalysis, true);
     showToast(t.studio.videoIdeas.ideaRemovedToast);
+  }
+
+  function handleDeleteVisualProductionSheetVersion(ideaId: string, sheetId: string) {
+    if (!selectedProduct || !selectedProduct.aiAnalysis) return;
+    const removeSheet = (item: DeepVideoIdeaBlueprint): DeepVideoIdeaBlueprint => {
+      if (item.id !== ideaId) return item;
+      const remaining = getVisualProductionSheetVersions(item).filter((s) => s.id !== sheetId);
+      const nextItem: DeepVideoIdeaBlueprint = { ...item };
+      if (remaining.length > 0) {
+        nextItem.visualProductionSheet = remaining[0];
+        nextItem.visualProductionSheetHistory = remaining;
+      } else {
+        delete nextItem.visualProductionSheet;
+        delete nextItem.visualProductionSheetHistory;
+      }
+      return nextItem;
+    };
+    const nextAnalysis: ProductAiAnalysis = {
+      ...selectedProduct.aiAnalysis,
+      ...(selectedProduct.aiAnalysis.currentIdea
+        ? { currentIdea: removeSheet(selectedProduct.aiAnalysis.currentIdea) }
+        : {}),
+      ...(Array.isArray(selectedProduct.aiAnalysis.savedIdeas)
+        ? { savedIdeas: selectedProduct.aiAnalysis.savedIdeas.map(removeSheet) }
+        : {}),
+    };
+    persistUpdatedAnalysis(selectedProduct, nextAnalysis, true);
+  }
+
+  function handleDeleteSavedSeoPack(packId: string) {
+    if (!selectedProduct || !selectedProduct.aiAnalysis) return;
+    const remaining = getSavedSeoPacks(selectedProduct.aiAnalysis).filter((p) => p.id !== packId);
+    const nextAnalysis: ProductAiAnalysis = { ...selectedProduct.aiAnalysis };
+    if (remaining.length > 0) {
+      nextAnalysis.tiktokSeoPack = remaining[0];
+      nextAnalysis.savedSeoPacks = remaining;
+    } else {
+      delete nextAnalysis.tiktokSeoPack;
+      delete nextAnalysis.savedSeoPacks;
+    }
+    persistUpdatedAnalysis(selectedProduct, nextAnalysis, true);
   }
 
   async function handleGenerateSeoPack(options?: {
@@ -3712,9 +3896,15 @@ export default function App() {
         bottomLine: emptyBilingual,
       };
 
+      const mergedSeoPacks = [
+        data.seoPack,
+        ...getSavedSeoPacks(baseAnalysis).filter((existing) => existing.id !== data.seoPack!.id),
+      ].slice(0, 30);
+
       const nextAnalysis: ProductAiAnalysis = {
         ...baseAnalysis,
         tiktokSeoPack: data.seoPack,
+        savedSeoPacks: mergedSeoPacks,
       };
 
       saveProductAnalysisForProduct(targetProductId, nextAnalysis);
@@ -3937,10 +4127,9 @@ export default function App() {
           if (importedIds.has(id)) filteredAnalysis[id] = rec;
         }
         if (Object.keys(filteredAnalysis).length > 0) {
-          persistProductAnalysisCache({
-            ...loadProductAnalysisCache(),
-            ...filteredAnalysis,
-          });
+          persistProductAnalysisCache(
+            mergeProductAnalysisRecords(loadProductAnalysisCache(), filteredAnalysis)
+          );
           cachesRestored = true;
         }
       }
@@ -3983,6 +4172,22 @@ export default function App() {
           cachesRestored = true;
         }
       }
+      if (parsed.voiceoverScriptsCache) {
+        const filteredVoiceovers: Record<string, ProductVoiceoverScriptsMap> = {};
+        for (const [productId, voiceMap] of Object.entries(parsed.voiceoverScriptsCache)) {
+          if (!importedIds.has(productId)) continue;
+          filteredVoiceovers[productId] = voiceMap;
+        }
+        if (Object.keys(filteredVoiceovers).length > 0) {
+          const mergedVoiceovers = mergeVoiceoverScriptsCaches(
+            loadVoiceoverScriptsCache(),
+            filteredVoiceovers
+          );
+          persistVoiceoverScriptsCache(mergedVoiceovers);
+          setVoiceoverScriptsCache(mergedVoiceovers);
+          cachesRestored = true;
+        }
+      }
       if (cachesRestored) {
         void fetch('/api/studio-prompts/sync', {
           method: 'PUT',
@@ -3991,6 +4196,7 @@ export default function App() {
             productAnalysisCache: loadProductAnalysisCache(),
             ideaPlansCache: loadIdeaPlansCache(),
             stylePromptsCache: loadStylePromptsCache(),
+            voiceoverScriptsCache: loadVoiceoverScriptsCache(),
           }),
           keepalive: true,
         }).catch(() => {});
@@ -5266,9 +5472,13 @@ export default function App() {
                 isBottomNavHidden={isBottomNavHidden}
                 initialSubpage={studioSubpage}
                 savedStylePrompts={stylePromptsCache[selectedProduct.id]}
+                savedVoiceoverScripts={voiceoverScriptsCache[selectedProduct.id]}
                 t={t}
                 onSubpageChange={setStudioSubpage}
                 onSaveStylePrompt={handleSaveStylePrompt}
+                onDeleteStylePromptVersion={handleDeleteStylePromptVersion}
+                onSaveVoiceoverScript={handleSaveVoiceoverScript}
+                onDeleteVoiceoverScriptVersion={handleDeleteVoiceoverScriptVersion}
                 onBack={() => {
                   clearStudioSession();
                   pendingTabScrollRestoreRef.current = studioReturnTab;
@@ -5287,7 +5497,9 @@ export default function App() {
                 onFetchDeepInsights={requestFetchProductDeepInsights}
                 onAnalyzeProduct={handleAnalyzeProduct}
                 onGenerateVisualPrompts={handleGenerateVisualPrompts}
+                onDeleteVisualProductionSheetVersion={handleDeleteVisualProductionSheetVersion}
                 onGenerateSeoPack={handleGenerateSeoPack}
+                onDeleteSavedSeoPack={handleDeleteSavedSeoPack}
                 onToggleSaveIdea={handleToggleSaveVideoIdea}
                 onDeleteSavedIdea={handleDeleteSavedVideoIdea}
                 onOpenScoreDetails={setScoreDialogProduct}

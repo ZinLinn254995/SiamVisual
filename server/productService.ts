@@ -41,7 +41,6 @@ import {
 } from './gemini.ts';
 import { buildVideoIdeasSystemInstruction } from './videoIdeasCurriculum.ts';
 import {
-  buildAiProductionBalancedSystemInstruction,
   buildVisualArtistSystemInstruction,
 } from './visualArtistCurriculum.ts';
 import {
@@ -1394,9 +1393,6 @@ export async function analyzeProductWithAi(
   options?: AnalyzeProductOptions
 ): Promise<ProductAiAnalysis> {
   const kalodataCtx = buildKalodataContextPayload(product);
-  const productionMode: VideoProductionMode =
-    options?.productionMode === 'ai_production' ? 'ai_production' : 'human_filming';
-  const isAiProduction = productionMode === 'ai_production';
   const excluded = Array.isArray(options?.excludeIdeas)
     ? options!.excludeIdeas
         .filter((item) => item && typeof item.title === 'string' && item.title.trim())
@@ -1411,7 +1407,7 @@ export async function analyzeProductWithAi(
 
   const exclusionBlock =
     excluded.length > 0
-      ? `\nPREVIOUSLY GENERATED / SAVED IDEAS FOR THIS PRODUCT (DO NOT REPEAT ANY OF THESE — PICK A COMPLETELY DIFFERENT ANGLE, TARGET MYANMAR SEGMENT, HOOK STYLE, AND FORMAT):\n${excluded
+      ? `\nPREVIOUSLY GENERATED / SAVED IDEAS FOR THIS PRODUCT (DO NOT REPEAT ANY OF THESE — PICK A COMPLETELY DIFFERENT SELLING ANGLE, TARGET MYANMAR SEGMENT, HOOK STYLE, AND FORMAT):\n${excluded
           .map(
             (item, idx) =>
               `${idx + 1}. Title: ${item.title}${item.creativeAngle ? ` | Angle: ${item.creativeAngle}` : ''}${item.targetAudience ? ` | Audience: ${item.targetAudience}` : ''}`
@@ -1419,22 +1415,14 @@ export async function analyzeProductWithAi(
           .join('\n')}\n`
       : '';
 
-  const productionModeBlock = isAiProduction
-    ? `SELECTED PRODUCTION MODE: **AI VIDEO & IMAGE GENERATION (AI ဖြင့် ဗီဒီယိုဖန်တီးမည်)**
-- Balance Part 1 (13 Ad Strategy Lessons) + Part 2 (11 AI Visual Artist Lessons) equally.
-- Engineer a crisp **12–15 second (5–7 shots, 1.5–3.0s per beat)** 9:16 vertical micro-arc built specifically to be rendered as AI Keyframe Images + Image-to-Video clips with zero talking-head presenter clichés.
-- In \`hookStrategy.visualHook\`: specify a Frame 0.1s mid-action pattern interrupt using 1 of the 5 Visual Hook Archetypes (Kinetic Impact, Extreme Macro Curiosity, Unexpected Camera Perspective, Instant Visual Contrast, or Sensory/ASMR Trigger) in the 9:16 central 60% safe zone.
-- In \`videoFlow.bodyAndVisualProof\`: map strictly ONE clear physical micro-action & clean sensory state change per shot with shot-scale alternation (Macro/ECU -> POV -> CU -> Low-Angle Hero CTA) and Zero Visual Friction.
-- In \`fullSpokenScript\`: write a punchy ~35–55 word natural everyday spoken Burmese voiceover broken cleanly across 5–7 timed [Shot 1 · 0.0–2.0s ...] to [Shot 6 · 11.5–15.0s ...] cues so each shot translates directly into 1 Keyframe Image Prompt + 1 I2V Motion Prompt!
-- In \`productionAndTesting\`: specify the 60-30-10 color direction, texture-matched light direction, consistency anchor priorities, One-Plus-One I2V stability cautions, and dry Foley/ASMR sound cues tucked beneath the Burmese VO.`
-    : `SELECTED PRODUCTION MODE: **HUMAN FILMING / LIVE-ACTION (လူကိုယ်တိုင် ရိုက်ကူးမည်)**
-- Apply Part 1 (All 13 Ad Strategy Lessons) for a real human creator filming with a phone/camera in an authentic Myanmar-relatable everyday environment.
-- \`recommendedDuration\`: practical live-action pacing (typically 25–40s).
-- \`fullSpokenScript\`: complete word-for-word natural everyday spoken Burmese script (~60–110 words) with concise [Visual / Camera action] cues so a creator can film directly from this script.`;
+  const prompt = `Design ONE practical, deeply engineered Product-Selling Video Idea & Sales Advice Blueprint for the product below — tailored 100% for a MYANMAR (Burmese) audience ONLY.
 
-  const prompt = `Design ONE deeply engineered, comprehensive, ready-to-produce TikTok Video Idea Blueprint for the product below — tailored 100% for a MYANMAR (Burmese) audience ONLY.
-
-${productionModeBlock}
+UNIFIED PRODUCT-SELLING VIDEO PHILOSOPHY (AI & SELF-FILMING READY):
+- Video Ideas are actionable **advice on HOW TO SELL this product through video** — what selling angle to take, why Myanmar buyers will want to buy it, what visual proof convinces them, what to say, and how to close the sale.
+- Every single idea MUST work smoothly **whether the creator creates the video with AI tools OR films it themselves with a phone/camera**:
+  * Focus on clear, adaptable visual scenes, product-in-action proof, and buyer persuasion rather than locking the creator to studio-only filming gear or AI-only prompt jargon.
+  * Keep \`recommendedDuration\` crisp and practical for TikTok Shop (typically 15–35s).
+  * Include explicit, concrete **product-selling advice** (how to frame value/price, how to build trust, what selling points to emphasize, and how to turn viewers into buyers).
 
 REAL PRODUCT & KALODATA DATA (JSON):
 ${JSON.stringify(kalodataCtx.payload)}
@@ -1444,31 +1432,28 @@ MANDATORY EXECUTION RULES:
    - Target strictly Myanmar (Burmese) viewers/buyers (e.g., Myanmar people living/working in Thailand or Burmese-speaking TikTok Shop buyers).
    - NEVER use Thai words like "ตะกร้าเหลือง", "พิกัด", Thai captions, Thai on-screen text, or Thai hashtags anywhere. Refer to the shopping basket in natural Burmese ("အောက်ကခြင်းတောင်းဝါလေး" / "အောက်ကလင့်ခ်လေး").
    - Only if referring to the exact product item name, keep "${product.thaiTitle}" untouched.
-2. DEEP, THOROUGH, PRACTICAL DEPTH — NEVER SHALLOW 2-LINE SUMMARIES:
-   - Focus 100% of your depth on this ONE Video Idea so a Myanmar creator can immediately execute it step by step:
-     * conceptAndStrategy (3–4 rich sentences): Explain the core creative angle, why it fits this product's real Kalodata numbers/category playbook, and the single clearest USP (Feature -> Functional Benefit -> Emotional Benefit).
-     * audiencePsychology (3–4 rich sentences): Pinpoint the exact Myanmar viewer segment, their Pain Point Ladder (Surface Pain -> Deep Pain -> Core Desire), and the #1 skepticism/doubt we must dissolve.
+2. DEEP, THOROUGH, PRACTICAL PRODUCT-SELLING ADVICE — NEVER SHALLOW 2-LINE SUMMARIES:
+   - Focus 100% of your depth on this ONE Video Idea so a Myanmar seller/creator knows exactly HOW to sell this product via video (using either AI video tools or self-filming):
+     * conceptAndStrategy (3–4 rich sentences): Give clear advice on HOW TO SELL this product in video — explain the core selling angle, why it fits this product's real Kalodata numbers/category playbook, how to frame its price/value, and the single clearest USP (Feature -> Functional Benefit -> Emotional Benefit).
+     * audiencePsychology (3–4 rich sentences): Pinpoint the exact Myanmar buyer segment, their Pain Point Ladder (Surface Pain -> Deep Pain -> Core Desire), what makes them decide to buy, and the #1 skepticism/doubt we must dissolve to close the sale.
      * hookStrategy:
-       - hookType: Exact hook style (Lesson 5${isAiProduction ? ' + Visual Hook Archetype from Visual Lesson 3' : ''}).
-       - visualHook: Specific 0–1s opening camera shot & physical action (2 concrete sentences).
+       - hookType: Exact hook style (Lesson 5).
+       - visualHook: Specific 0–1s opening visual scene & product action that works clearly whether filmed with a phone or generated with AI (2 concrete sentences).
        - verbalHook: Natural, warm, friend-to-friend spoken Burmese opener (zero stiff announcer greetings).
        - textHook: Punchy Burmese on-screen hook caption (3–7 words, ZERO Thai).
        - extraHooks: 2 genuinely different alternative Burmese spoken hooks (1 Body, 3 Hooks — Lesson 13).
      * videoFlow:
        - bridgeHold: How to smoothly lock attention right after the hook without losing pacing.
-       - bodyAndVisualProof: Exact concrete visual demonstration shot(s) that prove the product works before viewers' eyes (Show, Don't Tell).
-       - objectionHandling: How to neutralize the buyer's biggest worry naturally inside the video.
+       - bodyAndVisualProof: Exact concrete visual demonstration beat(s) that prove the product works before viewers' eyes (Show, Don't Tell) — described clearly so it can be either self-filmed or made with AI visuals.
+       - objectionHandling: Practical selling advice on how to neutralize the buyer's biggest worry naturally inside the video.
        - closingCta: Natural spoken Burmese closing call-to-action + clear reason why to tap the basket now (ZERO Thai).
-       - muteTestNote: Why a viewer watching on mute still instantly understands the benefit.
-     * fullSpokenScript: Complete, ready-to-read natural everyday spoken Burmese script with concise [Visual / Shot] cues in square brackets.
-     * productionAndTesting (3–4 concise practical sentences): Exact lighting/framing/production guidance, 1–2 pitfalls to avoid, and next testing/comment-reply iteration.
+       - muteTestNote: Why a viewer watching on mute still instantly understands what the product sells and why it's worth buying.
+     * fullSpokenScript: Complete, ready-to-use natural everyday spoken Burmese selling script (~50–95 words) with concise [Visual] scene cues in square brackets — directly usable whether speaking on camera or pairing with AI video + voiceover.
+     * productionAndTesting (3–4 concise practical sentences): Concrete selling tips (value framing, trust signals, comment-to-sale replies), quick execution pointers for BOTH self-filming and AI creation, 1–2 selling pitfalls to avoid, and next test iteration.
 3. REAL KALODATA GROUNDING ONLY:
    - Never fabricate unverified FDA claims, fake percentages, fake warranties, or fake discounts.`;
 
-  const part1SystemInstruction = buildVideoIdeasSystemInstruction();
-  const systemInstruction = isAiProduction
-    ? buildAiProductionBalancedSystemInstruction(part1SystemInstruction)
-    : part1SystemInstruction;
+  const systemInstruction = buildVideoIdeasSystemInstruction();
 
   const parsed = await generateStructuredJsonStream<RawDeepVideoIdeaResponse>({
     contents: prompt,
@@ -1480,9 +1465,7 @@ MANDATORY EXECUTION RULES:
     },
     timeoutMs: 65000,
     retries: 1,
-    label: isAiProduction
-      ? 'DEEP_SINGLE_VIDEO_IDEA_AI_MODE'
-      : 'DEEP_SINGLE_VIDEO_IDEA_HUMAN_MODE',
+    label: 'DEEP_SINGLE_VIDEO_IDEA_UNIFIED',
     onProgress,
   });
 
@@ -1493,7 +1476,6 @@ MANDATORY EXECUTION RULES:
   const currentIdea: DeepVideoIdeaBlueprint = {
     id: ideaId,
     createdAt: nowIso,
-    productionMode,
     title: cleanBilingual(parsed.title),
     creativeAngle: cleanBilingual(parsed.creativeAngle),
     targetMyanmarAudience: cleanBilingual(parsed.targetMyanmarAudience),
@@ -1503,9 +1485,7 @@ MANDATORY EXECUTION RULES:
     recommendedDuration:
       typeof parsed.recommendedDuration === 'string' && parsed.recommendedDuration.trim()
         ? parsed.recommendedDuration.trim()
-        : isAiProduction
-          ? '12–15s (6 AI Shots)'
-          : '25–35s',
+        : '20–30s',
     blueprint: {
       conceptAndStrategy: cleanBilingual(bp?.conceptAndStrategy),
       audiencePsychology: cleanBilingual(bp?.audiencePsychology),

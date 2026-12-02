@@ -17,17 +17,21 @@ import {
 import {
   PROMPT_STYLE_CATEGORIES,
   READY_MADE_PROMPT_STYLES,
+  detectProductPromptFocus,
   detectProductPromptProfile,
   generateReadyStylePrompt,
+  getProductPromptSuggestions,
   getPromptStyleCategoryMeta,
-  getRecommendedPromptStyleIds,
   getValidProductReferenceImages,
   type PromptStyleCategoryId,
   type PromptStyleId,
 } from '../lib/promptStyleLibrary';
 import {
+  deleteStylePromptVersionForProduct,
+  getStylePromptVersions,
   getStylePromptsForProduct,
   loadPromptGeneratorUiState,
+  mergeStylePromptEntries,
   savePromptGeneratorUiState,
   saveStylePromptForProduct,
 } from '../lib/storage';
@@ -43,15 +47,42 @@ export interface PromptGeneratorSectionProps {
   onCopyText: (key: string, text: string) => void;
   savedStylePrompts?: ProductStylePromptsMap;
   onSaveStylePrompt?: (styleId: PromptStyleId, entry: SavedStylePromptEntry) => void;
+  onDeleteStylePromptVersion?: (styleId: PromptStyleId, versionId: string) => void;
+  externalSelectedStyleId?: PromptStyleId | null;
 }
 
-type StyleFilterMode = 'all' | 'recommended';
-
 const VALID_STYLE_ID_SET = new Set<string>(READY_MADE_PROMPT_STYLES.map((s) => s.id));
+const STYLE_BY_ID_MAP = new Map(READY_MADE_PROMPT_STYLES.map((s) => [s.id, s]));
 
 function resolveValidStyleId(candidate?: string | null): PromptStyleId | null {
   if (!candidate || typeof candidate !== 'string') return null;
   return VALID_STYLE_ID_SET.has(candidate) ? (candidate as PromptStyleId) : null;
+}
+
+function mergeStylePromptMaps(
+  base?: ProductStylePromptsMap | null,
+  incoming?: ProductStylePromptsMap | null,
+): Partial<Record<PromptStyleId, SavedStylePromptEntry>> {
+  const result: Partial<Record<PromptStyleId, SavedStylePromptEntry>> = {};
+  for (const source of [base, incoming]) {
+    if (!source) continue;
+    for (const [key, entry] of Object.entries(source)) {
+      const validId = resolveValidStyleId(key);
+      if (!validId || !entry) continue;
+      const merged = mergeStylePromptEntries(result[validId], entry);
+      if (merged) {
+        result[validId] = merged;
+      }
+    }
+  }
+  return result;
+}
+
+function formatShortPromptTime(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 function pickLatestSavedStyleId(
@@ -105,17 +136,13 @@ export function PromptGeneratorSection({
   onCopyText,
   savedStylePrompts,
   onSaveStylePrompt,
+  onDeleteStylePromptVersion,
+  externalSelectedStyleId,
 }: PromptGeneratorSectionProps) {
   const productImages = useMemo(() => getValidProductReferenceImages(product), [product]);
   const productProfile = useMemo(() => detectProductPromptProfile(product), [product]);
-  const recommendedStyleIds = useMemo(
-    () => getRecommendedPromptStyleIds(product),
-    [product],
-  );
-  const recommendedSet = useMemo(
-    () => new Set<PromptStyleId>(recommendedStyleIds),
-    [recommendedStyleIds],
-  );
+  const productFocus = useMemo(() => detectProductPromptFocus(product), [product]);
+  const productSuggestions = useMemo(() => getProductPromptSuggestions(product, 18), [product]);
 
   const [selectedProductImageIdx, setSelectedProductImageIdx] = useState<number>(
     () => loadPromptGeneratorUiState(product.id)?.selectedProductImageIdx ?? 0,
@@ -126,16 +153,17 @@ export function PromptGeneratorSection({
   const [selectedStyleId, setSelectedStyleId] = useState<PromptStyleId>(() => {
     const savedUi = loadPromptGeneratorUiState(product.id);
     return (
+      resolveValidStyleId(externalSelectedStyleId) ??
       resolveValidStyleId(savedUi?.selectedStyleId) ??
-      pickLatestSavedStyleId({
-        ...getStylePromptsForProduct(product.id),
-        ...(savedStylePrompts ?? {}),
-      }) ??
-      recommendedStyleIds[0] ??
+      pickLatestSavedStyleId(
+        mergeStylePromptMaps(getStylePromptsForProduct(product.id), savedStylePrompts) as ProductStylePromptsMap,
+      ) ??
+      productSuggestions[0]?.style.id ??
       'cinematic_luxury_reveal'
     );
   });
-  const [filterMode, setFilterMode] = useState<StyleFilterMode>('all');
+  const [selectedAiVersionId, setSelectedAiVersionId] = useState<string | null>(null);
+  const [suggestionPage, setSuggestionPage] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState<'all' | PromptStyleCategoryId>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
@@ -143,12 +171,7 @@ export function PromptGeneratorSection({
   // AI Custom Prompt state (hydrated from persistent storage + App synced cache per product.id)
   const [aiPromptsByStyle, setAiPromptsByStyle] = useState<
     Partial<Record<PromptStyleId, SavedStylePromptEntry>>
-  >(() => ({
-    ...(getStylePromptsForProduct(product.id) as Partial<
-      Record<PromptStyleId, SavedStylePromptEntry>
-    >),
-    ...((savedStylePrompts ?? {}) as Partial<Record<PromptStyleId, SavedStylePromptEntry>>),
-  }));
+  >(() => mergeStylePromptMaps(getStylePromptsForProduct(product.id), savedStylePrompts));
   const [customNote, setCustomNote] = useState(
     () => loadPromptGeneratorUiState(product.id)?.customNote ?? '',
   );
@@ -166,32 +189,40 @@ export function PromptGeneratorSection({
     lastProductIdRef.current = product.id;
     aiRequestSeqRef.current += 1;
     const savedUi = loadPromptGeneratorUiState(product.id);
+    const mergedForProduct = mergeStylePromptMaps(
+      getStylePromptsForProduct(product.id),
+      savedStylePrompts,
+    );
     setSelectedProductImageIdx(savedUi?.selectedProductImageIdx ?? 0);
     setBrokenUrls(new Set());
     setUploadedImage(null);
     setIsImageCleared(false);
     setUploadNotice(null);
-    setAiPromptsByStyle({
-      ...(getStylePromptsForProduct(product.id) as Partial<
-        Record<PromptStyleId, SavedStylePromptEntry>
-      >),
-      ...((savedStylePrompts ?? {}) as Partial<Record<PromptStyleId, SavedStylePromptEntry>>),
-    });
+    setAiPromptsByStyle(mergedForProduct);
+    setSelectedAiVersionId(null);
     setCustomNote(savedUi?.customNote ?? '');
     setIsGeneratingAi(false);
     setAiError(null);
+    setSuggestionPage(0);
     setSelectedStyleId(
-      resolveValidStyleId(savedUi?.selectedStyleId) ??
-        pickLatestSavedStyleId({
-          ...getStylePromptsForProduct(product.id),
-          ...(savedStylePrompts ?? {}),
-        }) ??
-        recommendedStyleIds[0] ??
+      resolveValidStyleId(externalSelectedStyleId) ??
+        resolveValidStyleId(savedUi?.selectedStyleId) ??
+        pickLatestSavedStyleId(mergedForProduct as ProductStylePromptsMap) ??
+        productSuggestions[0]?.style.id ??
         'cinematic_luxury_reveal',
     );
-  }, [product.id, recommendedStyleIds, savedStylePrompts]);
+  }, [product.id, savedStylePrompts, externalSelectedStyleId, productSuggestions]);
 
-  // Merge asynchronously hydrated prompts (IndexedDB / server disk cache) when they arrive
+  useEffect(() => {
+    const validExternal = resolveValidStyleId(externalSelectedStyleId);
+    if (validExternal) {
+      setSelectedStyleId(validExternal);
+      setSelectedAiVersionId(null);
+      setAiError(null);
+    }
+  }, [externalSelectedStyleId]);
+
+  // Merge asynchronously hydrated prompts (IndexedDB / server disk cache) non-destructively when they arrive
   useEffect(() => {
     if (!savedStylePrompts || Object.keys(savedStylePrompts).length === 0) return;
     setAiPromptsByStyle((prev) => {
@@ -201,10 +232,9 @@ export function PromptGeneratorSection({
         const validId = resolveValidStyleId(styleKey);
         if (!validId || !entry) continue;
         const existing = next[validId];
-        const existingMs = existing ? Date.parse(existing.generatedAt) || 0 : 0;
-        const incomingMs = Date.parse(entry.generatedAt) || 0;
-        if (!existing || incomingMs > existingMs) {
-          next[validId] = entry;
+        const merged = mergeStylePromptEntries(existing, entry);
+        if (merged && JSON.stringify(merged) !== JSON.stringify(existing)) {
+          next[validId] = merged;
           changed = true;
         }
       }
@@ -249,16 +279,57 @@ export function PromptGeneratorSection({
   const aiEntryForActiveStyle = hasReferenceImage
     ? (aiPromptsByStyle[selectedStyleId] ?? null)
     : null;
+  const activeAiVersions = useMemo(
+    () => getStylePromptVersions(aiEntryForActiveStyle),
+    [aiEntryForActiveStyle],
+  );
+  const latestAiVersionId = activeAiVersions[0]?.id ?? null;
+
+  useEffect(() => {
+    setSelectedAiVersionId(null);
+  }, [selectedStyleId, latestAiVersionId]);
+
+  const activeAiVersion =
+    (selectedAiVersionId
+      ? activeAiVersions.find((item) => item.id === selectedAiVersionId)
+      : null) ??
+    activeAiVersions[0] ??
+    null;
+
+  const savedAiStylesSummary = useMemo(() => {
+    const items: Array<{
+      styleId: PromptStyleId;
+      styleName: string;
+      styleNumber: number;
+      versionCount: number;
+      latestMs: number;
+    }> = [];
+    for (const [key, entry] of Object.entries(aiPromptsByStyle)) {
+      const validId = resolveValidStyleId(key);
+      if (!validId || !entry) continue;
+      const versions = getStylePromptVersions(entry);
+      if (versions.length === 0) continue;
+      const styleMeta = STYLE_BY_ID_MAP.get(validId);
+      if (!styleMeta) continue;
+      items.push({
+        styleId: validId,
+        styleName: styleMeta.name,
+        styleNumber: styleMeta.number,
+        versionCount: versions.length,
+        latestMs: Date.parse(versions[0].generatedAt) || 0,
+      });
+    }
+    return items.sort((a, b) => b.latestMs - a.latestMs);
+  }, [aiPromptsByStyle]);
+
+  const totalSavedAiVersions = useMemo(
+    () => savedAiStylesSummary.reduce((sum, item) => sum + item.versionCount, 0),
+    [savedAiStylesSummary],
+  );
+
   const readyPromptText = hasReferenceImage ? readyResult.prompt : null;
 
-  const basePoolStyles = useMemo(() => {
-    if (filterMode === 'recommended') {
-      return recommendedStyleIds
-        .map((id) => READY_MADE_PROMPT_STYLES.find((item) => item.id === id))
-        .filter((item): item is (typeof READY_MADE_PROMPT_STYLES)[number] => Boolean(item));
-    }
-    return READY_MADE_PROMPT_STYLES;
-  }, [filterMode, recommendedStyleIds]);
+  const basePoolStyles = READY_MADE_PROMPT_STYLES;
 
   const categoryCounts = useMemo(() => {
     const counts: Record<PromptStyleCategoryId, number> = {
@@ -278,6 +349,12 @@ export function PromptGeneratorSection({
       lifestyle_scene: 0,
       festive_seasonal: 0,
       impact_reveal: 0,
+      animation_stopmotion: 0,
+      unboxing_demo_lab: 0,
+      architecture_landmarks: 0,
+      sports_extreme_action: 0,
+      fashion_runway_lookbook: 0,
+      apparel_fabric_display: 0,
     };
     for (const style of basePoolStyles) {
       counts[style.styleCategory] += 1;
@@ -405,6 +482,7 @@ export function PromptGeneratorSection({
       }
 
       const savedEntry: SavedStylePromptEntry = {
+        id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         prompt: payload.prompt!,
         fitNoteMy: payload.fitNoteMy || readyResult.fitNoteMy,
         angleLabel: payload.angleLabel || 'AI Tailored',
@@ -412,13 +490,15 @@ export function PromptGeneratorSection({
         ...(customNote.trim() ? { customNote: customNote.trim() } : {}),
       };
 
-      saveStylePromptForProduct(product.id, targetStyleId, savedEntry);
-      onSaveStylePrompt?.(targetStyleId, savedEntry);
+      const nextForProduct = saveStylePromptForProduct(product.id, targetStyleId, savedEntry);
+      const mergedEntry = nextForProduct[targetStyleId] ?? savedEntry;
+      onSaveStylePrompt?.(targetStyleId, mergedEntry);
 
       setAiPromptsByStyle((prev) => ({
         ...prev,
-        [targetStyleId]: savedEntry,
+        [targetStyleId]: mergedEntry,
       }));
+      setSelectedAiVersionId(null);
     } catch (err) {
       if (aiRequestSeqRef.current !== requestId) return;
       const msg =
@@ -433,8 +513,19 @@ export function PromptGeneratorSection({
     }
   };
 
+  const handleDeleteAiVersion = (styleId: PromptStyleId, versionId: string) => {
+    const nextForProduct = deleteStylePromptVersionForProduct(product.id, styleId, versionId);
+    setAiPromptsByStyle(
+      nextForProduct as Partial<Record<PromptStyleId, SavedStylePromptEntry>>,
+    );
+    if (selectedAiVersionId === versionId) {
+      setSelectedAiVersionId(null);
+    }
+    onDeleteStylePromptVersion?.(styleId, versionId);
+  };
+
   const readyCopyKey = `prompt-gen-${readyResult.style.id}-ready`;
-  const aiCopyKey = `prompt-gen-${readyResult.style.id}-ai`;
+  const aiCopyKey = `prompt-gen-${readyResult.style.id}-ai-${activeAiVersion?.id ?? 'latest'}`;
   const isReadyCopied = copiedKey === readyCopyKey;
   const isAiCopied = copiedKey === aiCopyKey;
   const formattedNumber = String(readyResult.style.number).padStart(2, '0');
@@ -606,14 +697,6 @@ export function PromptGeneratorSection({
               <span className="text-xs text-slate-500 dark:text-slate-400">
                 {activeStyleCategoryMeta.labelEn}
               </span>
-              {readyResult.isRecommendedForProduct && (
-                <>
-                  <span className="text-slate-300 dark:text-slate-700">·</span>
-                  <span className="text-xs font-medium text-teal-700 dark:text-teal-400">
-                    Best match for this product
-                  </span>
-                </>
-              )}
             </div>
             <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
               {readyResult.style.descMy}
@@ -665,47 +748,149 @@ export function PromptGeneratorSection({
 
               {/* Dedicated AI Custom Prompt section (AI output sits separately above the input) */}
               <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800/80 space-y-2.5">
-                {aiEntryForActiveStyle && (
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-teal-700 dark:text-teal-300">
-                        AI Custom Prompt · {aiEntryForActiveStyle.angleLabel}
+                {savedAiStylesSummary.length > 0 && (
+                  <div
+                    data-testid="saved-ai-prompts-summary"
+                    className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D131A]/70 px-3 py-2 space-y-1.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                        Saved AI Prompts ({totalSavedAiVersions})
                       </span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        AI tailored for {productProfile.labelMy}
+                      <span className="text-slate-400 dark:text-slate-500">
+                        အသစ်ထုတ်တိုင်း အဟောင်းများကိုပါ အလိုအလျောက်သိမ်းပေးထားသည်
                       </span>
                     </div>
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                      {savedAiStylesSummary.map((item) => {
+                        const isCurrent = item.styleId === selectedStyleId;
+                        return (
+                          <button
+                            key={item.styleId}
+                            type="button"
+                            onClick={() => handleSelectStyle(item.styleId)}
+                            className={`h-7 px-2.5 rounded-md text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                              isCurrent
+                                ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
+                                : 'bg-white dark:bg-[#131B24] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-teal-400 dark:hover:border-teal-600'
+                            }`}
+                          >
+                            <span className="font-mono tabular-nums opacity-75">
+                              #{String(item.styleNumber).padStart(2, '0')}
+                            </span>
+                            <span className="max-w-[140px] truncate">{item.styleName}</span>
+                            {item.versionCount > 1 && (
+                              <span className="font-mono tabular-nums opacity-80">
+                                · {item.versionCount}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
-                    <div className="relative rounded-lg bg-teal-50/45 dark:bg-teal-950/20 border border-teal-200/80 dark:border-teal-800/60 px-3.5 py-3 pr-11">
-                      <p
-                        data-testid="generated-ai-custom-prompt"
-                        className="text-[13.5px] leading-relaxed text-slate-900 dark:text-slate-100 select-all"
+                {activeAiVersion && (
+                  <div className="space-y-2">
+                    {activeAiVersions.length > 0 && (
+                      <div
+                        data-testid="ai-style-prompt-versions-bar"
+                        className="flex flex-wrap items-center justify-between gap-2"
                       >
-                        {aiEntryForActiveStyle.prompt}
+                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 tabular-nums">
+                            Auto-saved ({activeAiVersions.length})
+                          </span>
+                          {activeAiVersions.map((ver, idx) => {
+                            const isSelectedVer = activeAiVersion.id === ver.id;
+                            const num = String(idx + 1).padStart(2, '0');
+                            const timeStr = formatShortPromptTime(ver.generatedAt);
+                            return (
+                              <div
+                                key={ver.id}
+                                className={`h-7 pl-2 pr-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                                  isSelectedVer
+                                    ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
+                                    : 'bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedAiVersionId(ver.id)}
+                                  className="inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <span className="font-mono tabular-nums opacity-80">#{num}</span>
+                                  <span>{idx === 0 ? 'Latest' : ver.angleLabel}</span>
+                                  {timeStr && (
+                                    <span className="font-mono tabular-nums opacity-75">
+                                      · {timeStr}
+                                    </span>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Delete saved AI prompt version ${num}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteAiVersion(selectedStyleId, ver.id);
+                                  }}
+                                  className={`w-5 h-5 rounded inline-flex items-center justify-center cursor-pointer transition-colors ${
+                                    isSelectedVer
+                                      ? 'hover:bg-white/20 text-white dark:text-slate-950'
+                                      : 'hover:bg-slate-200/80 dark:hover:bg-slate-800 text-slate-400 hover:text-rose-500'
+                                  }`}
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-teal-700 dark:text-teal-300">
+                          AI Custom Prompt · {activeAiVersion.angleLabel}
+                        </span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          AI tailored for {productProfile.labelMy}
+                        </span>
+                      </div>
+
+                      <div className="relative rounded-lg bg-teal-50/45 dark:bg-teal-950/20 border border-teal-200/80 dark:border-teal-800/60 px-3.5 py-3 pr-11">
+                        <p
+                          data-testid="generated-ai-custom-prompt"
+                          className="text-[13.5px] leading-relaxed text-slate-900 dark:text-slate-100 select-all"
+                        >
+                          {activeAiVersion.prompt}
+                        </p>
+                        <button
+                          type="button"
+                          data-testid="copy-ai-custom-prompt-btn"
+                          onClick={() => onCopyText(aiCopyKey, activeAiVersion.prompt)}
+                          aria-label={isAiCopied ? 'Copied AI Custom Prompt' : 'Copy AI Custom Prompt'}
+                          title={isAiCopied ? 'Copied' : 'Copy AI Custom Prompt'}
+                          className={`absolute top-2.5 right-2.5 inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
+                            isAiCopied
+                              ? 'bg-emerald-600 text-white'
+                              : 'text-teal-700/80 dark:text-teal-300/80 hover:text-teal-800 dark:hover:text-teal-200 hover:bg-teal-100/80 dark:hover:bg-teal-900/50'
+                          }`}
+                        >
+                          {isAiCopied ? (
+                            <Check className="w-3.5 h-3.5" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {activeAiVersion.fitNoteMy}
                       </p>
-                      <button
-                        type="button"
-                        data-testid="copy-ai-custom-prompt-btn"
-                        onClick={() => onCopyText(aiCopyKey, aiEntryForActiveStyle.prompt)}
-                        aria-label={isAiCopied ? 'Copied AI Custom Prompt' : 'Copy AI Custom Prompt'}
-                        title={isAiCopied ? 'Copied' : 'Copy AI Custom Prompt'}
-                        className={`absolute top-2.5 right-2.5 inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
-                          isAiCopied
-                            ? 'bg-emerald-600 text-white'
-                            : 'text-teal-700/80 dark:text-teal-300/80 hover:text-teal-800 dark:hover:text-teal-200 hover:bg-teal-100/80 dark:hover:bg-teal-900/50'
-                        }`}
-                      >
-                        {isAiCopied ? (
-                          <Check className="w-3.5 h-3.5" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
                     </div>
-
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {aiEntryForActiveStyle.fitNoteMy}
-                    </p>
                   </div>
                 )}
 
@@ -807,15 +992,163 @@ export function PromptGeneratorSection({
         </div>
       </div>
 
-      {/* 2. Ready-Made Styles Selector (100 Categorized Styles) */}
+      {/* 2. Product-Matched Prompt Suggestions */}
+      {productSuggestions.length > 0 && (() => {
+        const pageSize = 6;
+        const totalPages = Math.max(1, Math.ceil(productSuggestions.length / pageSize));
+        const safePage = suggestionPage % totalPages;
+        const startIdx = safePage * pageSize;
+        const pageItems = productSuggestions.slice(startIdx, startIdx + pageSize);
+        const endIdx = startIdx + pageItems.length;
+
+        return (
+          <div
+            data-testid="product-prompt-suggestions"
+            className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 overflow-hidden"
+          >
+            <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Prompt Suggestions
+                  </h3>
+                  <span className="text-[11px] text-teal-700 dark:text-teal-400 font-medium">
+                    · {productFocus.labelMy}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  ဒီ Product အမျိုးအစားနဲ့ အကိုက်ညီဆုံး Visual Style များကို ရွေးထုတ်အကြံပြုပေးထားပါသည်
+                </p>
+              </div>
+
+              {totalPages > 1 && (
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
+                    {startIdx + 1}–{endIdx} / {productSuggestions.length}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="cycle-prompt-suggestions-btn"
+                    onClick={() => setSuggestionPage((prev) => (prev + 1) % totalPages)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <RefreshCw className="w-3 h-3 text-teal-600 dark:text-teal-400" />
+                    More ideas
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+              {pageItems.map((suggestion, index) => {
+                const { style, categoryMeta, reasonMy } = suggestion;
+                const isSelected = style.id === selectedStyleId;
+                const num = String(style.number).padStart(2, '0');
+                const quickCopyKey = `suggestion-prompt-${product.id}-${style.id}`;
+                const isQuickCopied = copiedKey === quickCopyKey;
+
+                const borderClasses = [
+                  index > 0 ? 'border-t sm:border-t-0 border-slate-200/70 dark:border-slate-800/80' : '',
+                  index >= 2 ? 'sm:border-t lg:border-t-0 border-slate-200/70 dark:border-slate-800/80' : '',
+                  index >= 3 ? 'lg:border-t border-slate-200/70 dark:border-slate-800/80' : '',
+                  index % 2 === 1 ? 'sm:border-l lg:border-l-0 border-slate-200/70 dark:border-slate-800/80' : '',
+                  index % 3 !== 0 ? 'lg:border-l border-slate-200/70 dark:border-slate-800/80' : '',
+                ].join(' ');
+
+                return (
+                  <div
+                    key={style.id}
+                    className={`relative flex flex-col transition-colors ${borderClasses} ${
+                      isSelected
+                        ? 'bg-teal-50/75 dark:bg-teal-950/30'
+                        : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/35'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSelectStyle(style.id)}
+                      aria-pressed={isSelected}
+                      className={`text-left flex-1 px-4 py-3.5 ${hasReferenceImage ? 'pr-11' : ''} flex flex-col gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500`}
+                    >
+                      <div className="flex items-baseline gap-1.5 min-w-0">
+                        <span
+                          className={`font-mono text-[11px] font-semibold tabular-nums shrink-0 ${
+                            isSelected
+                              ? 'text-teal-700 dark:text-teal-400'
+                              : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                        >
+                          #{num}
+                        </span>
+                        <span
+                          className={`text-[13px] font-semibold truncate ${
+                            isSelected
+                              ? 'text-teal-900 dark:text-teal-200'
+                              : 'text-slate-900 dark:text-slate-100'
+                          }`}
+                        >
+                          {style.name}
+                        </span>
+                      </div>
+
+                      <span className="text-[11px] font-medium text-teal-700/85 dark:text-teal-400/85 truncate">
+                        {categoryMeta.labelEn}
+                      </span>
+
+                      <p className="text-xs text-slate-700 dark:text-slate-200 leading-snug">
+                        {reasonMy}
+                      </p>
+
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug line-clamp-2">
+                        {style.descMy}
+                      </p>
+                    </button>
+
+                    {hasReferenceImage && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const quick = generateReadyStylePrompt({
+                            styleId: style.id,
+                            product,
+                            hasReferenceImage: true,
+                          });
+                          if (quick.prompt) {
+                            onCopyText(quickCopyKey, quick.prompt);
+                          }
+                        }}
+                        aria-label={isQuickCopied ? `Copied ${style.name} prompt` : `Copy ${style.name} prompt`}
+                        title={isQuickCopied ? 'Copied' : `Copy one-line prompt (${style.name})`}
+                        className={`absolute top-3 right-3 inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
+                          isQuickCopied
+                            ? 'bg-emerald-600 text-white'
+                            : 'text-slate-400 dark:text-slate-500 hover:text-teal-700 dark:hover:text-teal-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {isQuickCopied ? (
+                          <Check className="w-3.5 h-3.5" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 3. Ready-Made Styles Selector (1100 Categorized Styles) */}
       <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
               <div>
-                <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                  Ready-Made Prompt Styles
+                <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                  Ready-Made Prompt Styles ({READY_MADE_PROMPT_STYLES.length})
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   Detected product type: {productProfile.labelMy} ({productProfile.labelEn})
@@ -824,43 +1157,7 @@ export function PromptGeneratorSection({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div
-                role="tablist"
-                aria-label="Filter prompt styles"
-                className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-[#0D131A] border border-slate-200/80 dark:border-slate-800"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={filterMode === 'all'}
-                  onClick={() => setFilterMode('all')}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
-                    filterMode === 'all'
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  All {READY_MADE_PROMPT_STYLES.length} Styles
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={filterMode === 'recommended'}
-                  onClick={() => {
-                    setFilterMode('recommended');
-                    setSelectedCategory('all');
-                  }}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
-                    filterMode === 'recommended'
-                      ? 'bg-white dark:bg-slate-800 text-teal-700 dark:text-teal-300 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  Best for This Product ({recommendedStyleIds.length})
-                </button>
-              </div>
-
-              <div className="relative flex-1 sm:flex-initial sm:w-48 min-w-[160px]">
+              <div className="relative flex-1 sm:flex-initial sm:w-56 min-w-[180px]">
                 <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
@@ -937,7 +1234,6 @@ export function PromptGeneratorSection({
               type="button"
               onClick={() => {
                 setSelectedCategory('all');
-                setFilterMode('all');
                 setSearchQuery('');
               }}
               className="mt-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
@@ -949,8 +1245,7 @@ export function PromptGeneratorSection({
           <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 divide-slate-200/70 dark:divide-slate-800/80">
             {visibleStyles.map((style, index) => {
               const isSelected = style.id === selectedStyleId;
-              const isRecommended = recommendedSet.has(style.id);
-              const hasAiSaved = Boolean(aiPromptsByStyle[style.id]);
+              const savedCount = getStylePromptVersions(aiPromptsByStyle[style.id]).length;
               const catMeta = getPromptStyleCategoryMeta(style.styleCategory);
               const num = String(style.number).padStart(2, '0');
               const isRightCol = index % 2 === 1;
@@ -998,14 +1293,10 @@ export function PromptGeneratorSection({
                         {style.name}
                       </span>
                     </div>
-                    <span className="text-[11px] shrink-0 whitespace-nowrap">
-                      {hasAiSaved || isRecommended ? (
+                    <span className="text-[11px] shrink-0 whitespace-nowrap tabular-nums">
+                      {savedCount > 0 ? (
                         <span className="font-medium text-teal-700 dark:text-teal-400">
-                          {hasAiSaved && isRecommended
-                            ? 'AI ready · Best match'
-                            : hasAiSaved
-                              ? 'AI ready'
-                              : 'Best match'}
+                          {savedCount > 1 ? `Saved · ${savedCount}` : 'AI saved'}
                         </span>
                       ) : (
                         <span className="text-slate-400 dark:text-slate-500">

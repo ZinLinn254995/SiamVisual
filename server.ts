@@ -4,15 +4,21 @@ import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type {
+  AiVisualProductionSheet,
   CreatorRankBoardSnapshot,
   DeepVideoIdeaBlueprint,
   KalodataCategoryItem,
   ProductAiAnalysis,
   ProductItem,
   ProductStylePromptsMap,
+  ProductTikTokSeoPack,
+  ProductVoiceoverScriptsMap,
   RankBoardSnapshot,
   RecentSearchEntry,
   SavedStylePromptEntry,
+  SavedStylePromptVersion,
+  SavedVoiceoverScriptEntry,
+  SavedVoiceoverScriptVersion,
   VideoAdPlan,
   VideoIdeaConcept,
   VideoIdeaIndex,
@@ -43,6 +49,11 @@ import {
   translateProductTitle,
 } from './server/productService.ts';
 import { sanitizeProductPayloadForAi } from './server/productSanitizer.ts';
+import {
+  generateVoiceoverScriptWithAi,
+  isValidVoiceoverDuration,
+  isValidVoiceoverStyleId,
+} from './server/voiceoverScriptService.ts';
 import {
   generateCustomStylePromptWithAi,
   isValidPromptStyleId,
@@ -493,16 +504,114 @@ interface ServerStudioPromptsCacheFile {
   productAnalysisCache: Record<string, ProductAiAnalysis>;
   ideaPlansCache: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
   stylePromptsCache: Record<string, ProductStylePromptsMap>;
+  voiceoverScriptsCache: Record<string, ProductVoiceoverScriptsMap>;
   updatedAt: string;
 }
 
 const STUDIO_PROMPTS_CACHE_FILE = path.join(RANK_BOARD_CACHE_DIR, 'studio-prompts.json');
+const MAX_SERVER_SAVED_VERSIONS = 30;
 let studioPromptsServerCache: ServerStudioPromptsCacheFile | null = null;
 
 function parseServerIsoMs(value?: string | null): number {
   if (!value || typeof value !== 'string') return 0;
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? ms : 0;
+}
+
+function buildServerStyleVersionId(version: {
+  id?: string;
+  generatedAt: string;
+  prompt: string;
+}): string {
+  if (typeof version.id === 'string' && version.id.trim()) {
+    return version.id.trim().slice(0, 80);
+  }
+  return `sp_${version.generatedAt}_${version.prompt.slice(0, 24)}`;
+}
+
+function sanitizeServerStylePromptVersion(raw: unknown): SavedStylePromptVersion | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  if (
+    typeof obj.prompt !== 'string' ||
+    !obj.prompt.trim() ||
+    typeof obj.fitNoteMy !== 'string' ||
+    typeof obj.angleLabel !== 'string' ||
+    typeof obj.generatedAt !== 'string'
+  ) {
+    return null;
+  }
+  const prompt = obj.prompt.trim().slice(0, 1600);
+  const generatedAt = obj.generatedAt.slice(0, 64);
+  return {
+    id: buildServerStyleVersionId({
+      id: typeof obj.id === 'string' ? obj.id : undefined,
+      generatedAt,
+      prompt,
+    }),
+    prompt,
+    fitNoteMy: obj.fitNoteMy.slice(0, 400),
+    angleLabel: obj.angleLabel.slice(0, 120),
+    generatedAt,
+    ...(typeof obj.customNote === 'string' && obj.customNote.trim()
+      ? { customNote: obj.customNote.trim().slice(0, 240) }
+      : {}),
+  };
+}
+
+function getServerStylePromptVersions(
+  entry?: SavedStylePromptEntry | null
+): SavedStylePromptVersion[] {
+  if (!entry || !entry.prompt?.trim()) return [];
+  const rawList: SavedStylePromptVersion[] = [
+    {
+      id: buildServerStyleVersionId(entry),
+      prompt: entry.prompt,
+      fitNoteMy: entry.fitNoteMy,
+      angleLabel: entry.angleLabel,
+      generatedAt: entry.generatedAt,
+      ...(entry.customNote ? { customNote: entry.customNote } : {}),
+    },
+    ...(Array.isArray(entry.previousVersions) ? entry.previousVersions : []),
+  ];
+  const dedup = new Map<string, SavedStylePromptVersion>();
+  for (const item of rawList) {
+    if (!item?.prompt?.trim()) continue;
+    const id = buildServerStyleVersionId(item);
+    const dedupKey = `${item.generatedAt}::${item.prompt.trim()}`;
+    if (!dedup.has(dedupKey)) {
+      dedup.set(dedupKey, { ...item, id });
+    }
+  }
+  return Array.from(dedup.values())
+    .sort((a, b) => parseServerIsoMs(b.generatedAt) - parseServerIsoMs(a.generatedAt))
+    .slice(0, MAX_SERVER_SAVED_VERSIONS);
+}
+
+function mergeServerStylePromptEntries(
+  existing?: SavedStylePromptEntry | null,
+  incoming?: SavedStylePromptEntry | null
+): SavedStylePromptEntry | undefined {
+  const combined = [
+    ...getServerStylePromptVersions(existing),
+    ...getServerStylePromptVersions(incoming),
+  ];
+  if (combined.length === 0) return undefined;
+  const dedup = new Map<string, SavedStylePromptVersion>();
+  for (const item of combined) {
+    const dedupKey = `${item.generatedAt}::${item.prompt.trim()}`;
+    if (!dedup.has(dedupKey)) {
+      dedup.set(dedupKey, item);
+    }
+  }
+  const sorted = Array.from(dedup.values())
+    .sort((a, b) => parseServerIsoMs(b.generatedAt) - parseServerIsoMs(a.generatedAt))
+    .slice(0, MAX_SERVER_SAVED_VERSIONS);
+  const [latest, ...rest] = sorted;
+  return {
+    ...latest,
+    ...(rest.length > 0 ? { previousVersions: rest } : {}),
+  };
 }
 
 function sanitizeServerStylePromptsCache(
@@ -519,31 +628,241 @@ function sanitizeServerStylePromptsCache(
     for (const [styleId, entry] of Object.entries(styleMap as Record<string, unknown>)) {
       const cleanStyleId = typeof styleId === 'string' ? styleId.trim().slice(0, 100) : '';
       if (!cleanStyleId || !entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const latest = sanitizeServerStylePromptVersion(entry);
+      if (!latest) continue;
       const obj = entry as Record<string, unknown>;
-      if (
-        typeof obj.prompt !== 'string' ||
-        !obj.prompt.trim() ||
-        typeof obj.fitNoteMy !== 'string' ||
-        typeof obj.angleLabel !== 'string' ||
-        typeof obj.generatedAt !== 'string'
-      ) {
-        continue;
+      const rawPrev = Array.isArray(obj.previousVersions) ? obj.previousVersions : [];
+      const prev = rawPrev
+        .map((item) => sanitizeServerStylePromptVersion(item))
+        .filter((item): item is SavedStylePromptVersion => Boolean(item));
+      const merged = mergeServerStylePromptEntries(
+        { ...latest, ...(prev.length > 0 ? { previousVersions: prev } : {}) },
+        undefined
+      );
+      if (merged) {
+        cleanStyles[cleanStyleId] = merged;
       }
-      cleanStyles[cleanStyleId] = {
-        prompt: obj.prompt.trim().slice(0, 1600),
-        fitNoteMy: obj.fitNoteMy.slice(0, 400),
-        angleLabel: obj.angleLabel.slice(0, 120),
-        generatedAt: obj.generatedAt.slice(0, 64),
-        ...(typeof obj.customNote === 'string' && obj.customNote.trim()
-          ? { customNote: obj.customNote.trim().slice(0, 240) }
-          : {}),
-      };
     }
     if (Object.keys(cleanStyles).length > 0) {
       result[cleanProductId] = cleanStyles;
     }
   }
   return result;
+}
+
+function buildServerVoiceoverVersionId(version: {
+  id?: string;
+  generatedAt: string;
+  scriptMy: string;
+}): string {
+  if (typeof version.id === 'string' && version.id.trim()) {
+    return version.id.trim().slice(0, 80);
+  }
+  return `vo_${version.generatedAt}_${version.scriptMy.slice(0, 24)}`;
+}
+
+function sanitizeServerVoiceoverVersion(raw: unknown): SavedVoiceoverScriptVersion | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  if (
+    typeof obj.styleId !== 'string' ||
+    !obj.styleId.trim() ||
+    typeof obj.scriptMy !== 'string' ||
+    !obj.scriptMy.trim() ||
+    typeof obj.generatedAt !== 'string'
+  ) {
+    return null;
+  }
+  const duration: 'short_10s' | 'standard_15s' | 'full_30s' =
+    obj.duration === 'short_10s' || obj.duration === 'full_30s' ? obj.duration : 'standard_15s';
+  const scriptMy = obj.scriptMy.trim().slice(0, 3500);
+  const generatedAt = obj.generatedAt.slice(0, 64);
+  return {
+    id: buildServerVoiceoverVersionId({
+      id: typeof obj.id === 'string' ? obj.id : undefined,
+      generatedAt,
+      scriptMy,
+    }),
+    styleId: obj.styleId.trim().slice(0, 100),
+    styleName: typeof obj.styleName === 'string' ? obj.styleName.slice(0, 160) : '',
+    duration,
+    scriptMy,
+    ttsStyleInstruction:
+      typeof obj.ttsStyleInstruction === 'string' ? obj.ttsStyleInstruction.slice(0, 1200) : '',
+    suggestedVoiceName:
+      typeof obj.suggestedVoiceName === 'string' ? obj.suggestedVoiceName.slice(0, 80) : 'Kore',
+    suggestedVoiceCharacterEn:
+      typeof obj.suggestedVoiceCharacterEn === 'string'
+        ? obj.suggestedVoiceCharacterEn.slice(0, 120)
+        : '',
+    suggestedVoiceReasonMy:
+      typeof obj.suggestedVoiceReasonMy === 'string'
+        ? obj.suggestedVoiceReasonMy.slice(0, 400)
+        : '',
+    alternativeVoiceName:
+      typeof obj.alternativeVoiceName === 'string'
+        ? obj.alternativeVoiceName.slice(0, 80)
+        : 'Aoede',
+    alternativeVoiceCharacterEn:
+      typeof obj.alternativeVoiceCharacterEn === 'string'
+        ? obj.alternativeVoiceCharacterEn.slice(0, 120)
+        : '',
+    suggestedTemperature:
+      typeof obj.suggestedTemperature === 'number' && Number.isFinite(obj.suggestedTemperature)
+        ? obj.suggestedTemperature
+        : 1.0,
+    expressionNotesMy:
+      typeof obj.expressionNotesMy === 'string' ? obj.expressionNotesMy.slice(0, 600) : '',
+    estimatedSeconds:
+      typeof obj.estimatedSeconds === 'number' && Number.isFinite(obj.estimatedSeconds)
+        ? Math.max(5, Math.min(90, Math.round(obj.estimatedSeconds)))
+        : 15,
+    generatedAt,
+    ...(typeof obj.customNote === 'string' && obj.customNote.trim()
+      ? { customNote: obj.customNote.trim().slice(0, 240) }
+      : {}),
+  };
+}
+
+function getServerVoiceoverScriptVersions(
+  entry?: SavedVoiceoverScriptEntry | null
+): SavedVoiceoverScriptVersion[] {
+  if (!entry || !entry.scriptMy?.trim()) return [];
+  const rawList: SavedVoiceoverScriptVersion[] = [
+    {
+      id: buildServerVoiceoverVersionId(entry),
+      styleId: entry.styleId,
+      styleName: entry.styleName,
+      duration: entry.duration,
+      scriptMy: entry.scriptMy,
+      ttsStyleInstruction: entry.ttsStyleInstruction,
+      suggestedVoiceName: entry.suggestedVoiceName,
+      suggestedVoiceCharacterEn: entry.suggestedVoiceCharacterEn,
+      suggestedVoiceReasonMy: entry.suggestedVoiceReasonMy,
+      alternativeVoiceName: entry.alternativeVoiceName,
+      alternativeVoiceCharacterEn: entry.alternativeVoiceCharacterEn,
+      suggestedTemperature: entry.suggestedTemperature,
+      expressionNotesMy: entry.expressionNotesMy,
+      estimatedSeconds: entry.estimatedSeconds,
+      generatedAt: entry.generatedAt,
+      ...(entry.customNote ? { customNote: entry.customNote } : {}),
+    },
+    ...(Array.isArray(entry.previousVersions) ? entry.previousVersions : []),
+  ];
+  const dedup = new Map<string, SavedVoiceoverScriptVersion>();
+  for (const item of rawList) {
+    if (!item?.scriptMy?.trim()) continue;
+    const id = buildServerVoiceoverVersionId(item);
+    const dedupKey = `${item.generatedAt}::${item.scriptMy.trim()}`;
+    if (!dedup.has(dedupKey)) {
+      dedup.set(dedupKey, { ...item, id });
+    }
+  }
+  return Array.from(dedup.values())
+    .sort((a, b) => parseServerIsoMs(b.generatedAt) - parseServerIsoMs(a.generatedAt))
+    .slice(0, MAX_SERVER_SAVED_VERSIONS);
+}
+
+function mergeServerVoiceoverScriptEntries(
+  existing?: SavedVoiceoverScriptEntry | null,
+  incoming?: SavedVoiceoverScriptEntry | null
+): SavedVoiceoverScriptEntry | undefined {
+  const combined = [
+    ...getServerVoiceoverScriptVersions(existing),
+    ...getServerVoiceoverScriptVersions(incoming),
+  ];
+  if (combined.length === 0) return undefined;
+  const dedup = new Map<string, SavedVoiceoverScriptVersion>();
+  for (const item of combined) {
+    const dedupKey = `${item.generatedAt}::${item.scriptMy.trim()}`;
+    if (!dedup.has(dedupKey)) {
+      dedup.set(dedupKey, item);
+    }
+  }
+  const sorted = Array.from(dedup.values())
+    .sort((a, b) => parseServerIsoMs(b.generatedAt) - parseServerIsoMs(a.generatedAt))
+    .slice(0, MAX_SERVER_SAVED_VERSIONS);
+  const [latest, ...rest] = sorted;
+  return {
+    ...latest,
+    ...(rest.length > 0 ? { previousVersions: rest } : {}),
+  };
+}
+
+function sanitizeServerVoiceoverScriptsCache(
+  raw: unknown
+): Record<string, ProductVoiceoverScriptsMap> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, ProductVoiceoverScriptsMap> = {};
+  for (const [productId, styleMap] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanProductId = typeof productId === 'string' ? productId.trim().slice(0, 120) : '';
+    if (!cleanProductId || !styleMap || typeof styleMap !== 'object' || Array.isArray(styleMap)) {
+      continue;
+    }
+    const cleanStyles: ProductVoiceoverScriptsMap = {};
+    for (const [styleId, entry] of Object.entries(styleMap as Record<string, unknown>)) {
+      const cleanStyleId = typeof styleId === 'string' ? styleId.trim().slice(0, 100) : '';
+      if (!cleanStyleId || !entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const latest = sanitizeServerVoiceoverVersion(entry);
+      if (!latest) continue;
+      const obj = entry as Record<string, unknown>;
+      const rawPrev = Array.isArray(obj.previousVersions) ? obj.previousVersions : [];
+      const prev = rawPrev
+        .map((item) => sanitizeServerVoiceoverVersion(item))
+        .filter((item): item is SavedVoiceoverScriptVersion => Boolean(item));
+      const merged = mergeServerVoiceoverScriptEntries(
+        { ...latest, ...(prev.length > 0 ? { previousVersions: prev } : {}) },
+        undefined
+      );
+      if (merged) {
+        cleanStyles[cleanStyleId] = merged;
+      }
+    }
+    if (Object.keys(cleanStyles).length > 0) {
+      result[cleanProductId] = cleanStyles;
+    }
+  }
+  return result;
+}
+
+function getServerVisualSheetVersions(
+  idea?: DeepVideoIdeaBlueprint | null
+): AiVisualProductionSheet[] {
+  if (!idea) return [];
+  const rawList: AiVisualProductionSheet[] = [
+    ...(idea.visualProductionSheet ? [idea.visualProductionSheet] : []),
+    ...(Array.isArray(idea.visualProductionSheetHistory)
+      ? idea.visualProductionSheetHistory
+      : []),
+  ];
+  const byId = new Map<string, AiVisualProductionSheet>();
+  for (const sheet of rawList) {
+    if (!sheet?.id) continue;
+    if (!byId.has(sheet.id)) {
+      byId.set(sheet.id, sheet);
+    }
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => parseServerIsoMs(b.generatedAt) - parseServerIsoMs(a.generatedAt))
+    .slice(0, MAX_SERVER_SAVED_VERSIONS);
+}
+
+function getServerSavedSeoPacks(analysis?: ProductAiAnalysis | null): ProductTikTokSeoPack[] {
+  if (!analysis) return [];
+  const rawList: ProductTikTokSeoPack[] = [
+    ...(analysis.tiktokSeoPack ? [analysis.tiktokSeoPack] : []),
+    ...(Array.isArray(analysis.savedSeoPacks) ? analysis.savedSeoPacks : []),
+  ];
+  const byId = new Map<string, ProductTikTokSeoPack>();
+  for (const pack of rawList) {
+    if (!pack?.id) continue;
+    if (!byId.has(pack.id)) {
+      byId.set(pack.id, pack);
+    }
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => parseServerIsoMs(b.generatedAt) - parseServerIsoMs(a.generatedAt))
+    .slice(0, MAX_SERVER_SAVED_VERSIONS);
 }
 
 function mergeServerDeepIdea(
@@ -553,16 +872,26 @@ function mergeServerDeepIdea(
   if (!a) return b;
   if (!b) return a;
   if (a.id === b.id) {
-    const sheetA = a.visualProductionSheet;
-    const sheetB = b.visualProductionSheet;
-    const bestSheet =
-      sheetA && sheetB
-        ? parseServerIsoMs(sheetB.generatedAt) > parseServerIsoMs(sheetA.generatedAt)
-          ? sheetB
-          : sheetA
-        : sheetA ?? sheetB;
+    const sheetsById = new Map<string, AiVisualProductionSheet>();
+    for (const sheet of [
+      ...getServerVisualSheetVersions(a),
+      ...getServerVisualSheetVersions(b),
+    ]) {
+      if (!sheet?.id) continue;
+      if (!sheetsById.has(sheet.id)) {
+        sheetsById.set(sheet.id, sheet);
+      }
+    }
+    const mergedSheets = Array.from(sheetsById.values())
+      .sort((x, y) => parseServerIsoMs(y.generatedAt) - parseServerIsoMs(x.generatedAt))
+      .slice(0, MAX_SERVER_SAVED_VERSIONS);
     const base = parseServerIsoMs(b.createdAt) > parseServerIsoMs(a.createdAt) ? b : a;
-    return bestSheet ? { ...base, visualProductionSheet: bestSheet } : base;
+    if (mergedSheets.length === 0) return base;
+    return {
+      ...base,
+      visualProductionSheet: mergedSheets[0],
+      visualProductionSheetHistory: mergedSheets,
+    };
   }
   const msA = Math.max(
     parseServerIsoMs(a.createdAt),
@@ -589,29 +918,39 @@ function mergeServerSingleAnalysis(
   const currentIdea = mergeServerDeepIdea(local.currentIdea, incoming.currentIdea);
 
   const savedById = new Map<string, DeepVideoIdeaBlueprint>();
-  for (const idea of [...(local.savedIdeas ?? []), ...(incoming.savedIdeas ?? [])]) {
+  const allIdeaCandidates = [
+    ...(local.currentIdea ? [local.currentIdea] : []),
+    ...(incoming.currentIdea ? [incoming.currentIdea] : []),
+    ...(local.savedIdeas ?? []),
+    ...(incoming.savedIdeas ?? []),
+  ];
+  for (const idea of allIdeaCandidates) {
     if (!idea?.id) continue;
     const existing = savedById.get(idea.id);
     savedById.set(idea.id, mergeServerDeepIdea(existing, idea) ?? idea);
   }
-  const mergedSavedIdeas = Array.from(savedById.values()).sort(
-    (x, y) => parseServerIsoMs(y.createdAt) - parseServerIsoMs(x.createdAt)
-  );
+  const mergedSavedIdeas = Array.from(savedById.values())
+    .sort((x, y) => parseServerIsoMs(y.createdAt) - parseServerIsoMs(x.createdAt))
+    .slice(0, MAX_SERVER_SAVED_VERSIONS);
 
-  const seoA = local.tiktokSeoPack;
-  const seoB = incoming.tiktokSeoPack;
-  const tiktokSeoPack =
-    seoA && seoB
-      ? parseServerIsoMs(seoB.generatedAt) > parseServerIsoMs(seoA.generatedAt)
-        ? seoB
-        : seoA
-      : seoA ?? seoB;
+  const seoById = new Map<string, ProductTikTokSeoPack>();
+  for (const pack of [...getServerSavedSeoPacks(local), ...getServerSavedSeoPacks(incoming)]) {
+    if (!pack?.id) continue;
+    if (!seoById.has(pack.id)) {
+      seoById.set(pack.id, pack);
+    }
+  }
+  const mergedSeoPacks = Array.from(seoById.values())
+    .sort((x, y) => parseServerIsoMs(y.generatedAt) - parseServerIsoMs(x.generatedAt))
+    .slice(0, MAX_SERVER_SAVED_VERSIONS);
+  const tiktokSeoPack = mergedSeoPacks[0];
 
   return {
     ...base,
     ...(currentIdea ? { currentIdea } : {}),
     ...(mergedSavedIdeas.length > 0 ? { savedIdeas: mergedSavedIdeas } : {}),
     ...(tiktokSeoPack ? { tiktokSeoPack } : {}),
+    ...(mergedSeoPacks.length > 0 ? { savedSeoPacks: mergedSeoPacks } : {}),
   };
 }
 
@@ -635,6 +974,7 @@ async function readServerStudioPromptsCache(): Promise<ServerStudioPromptsCacheF
             ? parsed.ideaPlansCache
             : {},
         stylePromptsCache: sanitizeServerStylePromptsCache(parsed.stylePromptsCache),
+        voiceoverScriptsCache: sanitizeServerVoiceoverScriptsCache(parsed.voiceoverScriptsCache),
         updatedAt:
           typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
       };
@@ -647,6 +987,7 @@ async function readServerStudioPromptsCache(): Promise<ServerStudioPromptsCacheF
     productAnalysisCache: {},
     ideaPlansCache: {},
     stylePromptsCache: {},
+    voiceoverScriptsCache: {},
     updatedAt: new Date(0).toISOString(),
   };
   return studioPromptsServerCache;
@@ -670,6 +1011,7 @@ function mergeServerStudioPromptsData(
     productAnalysisCache: Record<string, ProductAiAnalysis>;
     ideaPlansCache: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
     stylePromptsCache: Record<string, ProductStylePromptsMap>;
+    voiceoverScriptsCache: Record<string, ProductVoiceoverScriptsMap>;
   }>
 ): ServerStudioPromptsCacheFile {
   const nextAnalysis: Record<string, ProductAiAnalysis> = { ...current.productAnalysisCache };
@@ -717,12 +1059,9 @@ function mergeServerStudioPromptsData(
   for (const [productId, styles] of Object.entries(cleanIncomingStyles)) {
     const cur = { ...(nextStyles[productId] ?? {}) };
     for (const [styleId, entry] of Object.entries(styles)) {
-      const existing = cur[styleId];
-      if (
-        !existing ||
-        parseServerIsoMs(entry.generatedAt) > parseServerIsoMs(existing.generatedAt)
-      ) {
-        cur[styleId] = entry;
+      const merged = mergeServerStylePromptEntries(cur[styleId], entry);
+      if (merged) {
+        cur[styleId] = merged;
       }
     }
     if (Object.keys(cur).length > 0) {
@@ -730,10 +1069,30 @@ function mergeServerStudioPromptsData(
     }
   }
 
+  const nextVoiceovers: Record<string, ProductVoiceoverScriptsMap> = {
+    ...current.voiceoverScriptsCache,
+  };
+  const cleanIncomingVoiceovers = sanitizeServerVoiceoverScriptsCache(
+    incoming.voiceoverScriptsCache
+  );
+  for (const [productId, scripts] of Object.entries(cleanIncomingVoiceovers)) {
+    const cur = { ...(nextVoiceovers[productId] ?? {}) };
+    for (const [styleId, entry] of Object.entries(scripts)) {
+      const merged = mergeServerVoiceoverScriptEntries(cur[styleId], entry);
+      if (merged) {
+        cur[styleId] = merged;
+      }
+    }
+    if (Object.keys(cur).length > 0) {
+      nextVoiceovers[productId] = cur;
+    }
+  }
+
   return {
     productAnalysisCache: nextAnalysis,
     ideaPlansCache: nextPlans,
     stylePromptsCache: nextStyles,
+    voiceoverScriptsCache: nextVoiceovers,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -1483,6 +1842,7 @@ async function startServer() {
         productAnalysisCache: {},
         ideaPlansCache: {},
         stylePromptsCache: {},
+        voiceoverScriptsCache: {},
         updatedAt: new Date(0).toISOString(),
       });
     }
@@ -1508,6 +1868,10 @@ async function startServer() {
           body?.stylePromptsCache && typeof body.stylePromptsCache === 'object'
             ? (body.stylePromptsCache as Record<string, ProductStylePromptsMap>)
             : undefined,
+        voiceoverScriptsCache:
+          body?.voiceoverScriptsCache && typeof body.voiceoverScriptsCache === 'object'
+            ? (body.voiceoverScriptsCache as Record<string, ProductVoiceoverScriptsMap>)
+            : undefined,
       });
       await writeServerStudioPromptsCache(merged);
       res.json(merged);
@@ -1530,11 +1894,12 @@ async function startServer() {
         productAnalysisCache: { ...current.productAnalysisCache },
         ideaPlansCache: { ...current.ideaPlansCache },
         stylePromptsCache: { ...current.stylePromptsCache },
+        voiceoverScriptsCache: { ...current.voiceoverScriptsCache },
         updatedAt: new Date().toISOString(),
       };
 
       if (body?.analysis && typeof body.analysis === 'object' && !Array.isArray(body.analysis)) {
-        // Explicit replace when client explicitly saves/deletes savedIdeas, or merge otherwise
+        // Explicit replace when client explicitly deletes saved items, or non-destructive merge otherwise
         if (body.replaceAnalysis === true) {
           next.productAnalysisCache[productId] = body.analysis as ProductAiAnalysis;
         } else {
@@ -1561,18 +1926,73 @@ async function startServer() {
       }
 
       if (
+        body?.replaceProductStylePrompts === true &&
+        body?.productStylePrompts &&
+        typeof body.productStylePrompts === 'object' &&
+        !Array.isArray(body.productStylePrompts)
+      ) {
+        const cleanStyleMap = sanitizeServerStylePromptsCache({
+          [productId]: body.productStylePrompts,
+        });
+        if (cleanStyleMap[productId] && Object.keys(cleanStyleMap[productId]).length > 0) {
+          next.stylePromptsCache[productId] = cleanStyleMap[productId];
+        } else {
+          delete next.stylePromptsCache[productId];
+        }
+      } else if (
         typeof body?.styleId === 'string' &&
         body.styleId.trim() &&
         body?.stylePrompt &&
         typeof body.stylePrompt === 'object'
       ) {
+        const cleanStyleId = body.styleId.trim().slice(0, 100);
         const cleanStyleMap = sanitizeServerStylePromptsCache({
-          [productId]: { [body.styleId.trim()]: body.stylePrompt },
+          [productId]: { [cleanStyleId]: body.stylePrompt },
         });
-        if (cleanStyleMap[productId]) {
+        const incomingEntry = cleanStyleMap[productId]?.[cleanStyleId];
+        if (incomingEntry) {
+          const existingEntry = next.stylePromptsCache[productId]?.[cleanStyleId];
+          const mergedEntry =
+            mergeServerStylePromptEntries(existingEntry, incomingEntry) ?? incomingEntry;
           next.stylePromptsCache[productId] = {
             ...(next.stylePromptsCache[productId] ?? {}),
-            ...cleanStyleMap[productId],
+            [cleanStyleId]: mergedEntry,
+          };
+        }
+      }
+
+      if (
+        body?.replaceProductVoiceoverScripts === true &&
+        body?.productVoiceoverScripts &&
+        typeof body.productVoiceoverScripts === 'object' &&
+        !Array.isArray(body.productVoiceoverScripts)
+      ) {
+        const cleanVoiceMap = sanitizeServerVoiceoverScriptsCache({
+          [productId]: body.productVoiceoverScripts,
+        });
+        if (cleanVoiceMap[productId] && Object.keys(cleanVoiceMap[productId]).length > 0) {
+          next.voiceoverScriptsCache[productId] = cleanVoiceMap[productId];
+        } else {
+          delete next.voiceoverScriptsCache[productId];
+        }
+      } else if (
+        typeof body?.voiceoverStyleId === 'string' &&
+        body.voiceoverStyleId.trim() &&
+        body?.voiceoverScript &&
+        typeof body.voiceoverScript === 'object'
+      ) {
+        const cleanStyleId = body.voiceoverStyleId.trim().slice(0, 100);
+        const cleanVoiceMap = sanitizeServerVoiceoverScriptsCache({
+          [productId]: { [cleanStyleId]: body.voiceoverScript },
+        });
+        const incomingEntry = cleanVoiceMap[productId]?.[cleanStyleId];
+        if (incomingEntry) {
+          const existingEntry = next.voiceoverScriptsCache[productId]?.[cleanStyleId];
+          const mergedEntry =
+            mergeServerVoiceoverScriptEntries(existingEntry, incomingEntry) ?? incomingEntry;
+          next.voiceoverScriptsCache[productId] = {
+            ...(next.voiceoverScriptsCache[productId] ?? {}),
+            [cleanStyleId]: mergedEntry,
           };
         }
       }
@@ -1754,14 +2174,11 @@ async function startServer() {
 
       const userHint =
         typeof body?.userHint === 'string' ? body.userHint.trim().slice(0, 800) : '';
-      const productionMode =
-        body?.productionMode === 'ai_production' ? 'ai_production' : 'human_filming';
 
       await streamNdjsonAction(req, res, async (onProgress) => {
         const analysis = await analyzeProductWithAi(safeProduct, onProgress, {
           excludeIdeas,
           userHint: userHint || undefined,
-          productionMode,
         });
         return { analysis };
       });
@@ -1944,6 +2361,58 @@ async function startServer() {
           // Non-fatal: client also persists to localStorage & IndexedDB
         }
       }
+
+      res.json(result);
+    } catch (err) {
+      const mapped = mapApiError(err);
+      res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
+    }
+  });
+
+  // AI Myanmar Voiceover Script + Google AI Studio TTS Expression & Voice Settings generator (0 Kalodata credits)
+  app.post('/api/products/voiceover-script', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const product = body?.product as ProductItem | undefined;
+      const styleId = body?.styleId;
+      const duration = body?.duration ?? 'standard_15s';
+      const includePrice = body?.includePrice !== false;
+      const customNote =
+        typeof body?.customNote === 'string' ? body.customNote.trim().slice(0, 240) : undefined;
+      const previousScript =
+        typeof body?.previousScript === 'string'
+          ? body.previousScript.trim().slice(0, 1200)
+          : undefined;
+
+      if (
+        !product ||
+        typeof product !== 'object' ||
+        typeof product.thaiTitle !== 'string' ||
+        !product.thaiTitle.trim()
+      ) {
+        res.status(400).json({ error: 'Valid product details are required.' });
+        return;
+      }
+
+      if (!isValidVoiceoverStyleId(styleId)) {
+        res.status(400).json({ error: 'Valid voiceover script style ID is required.' });
+        return;
+      }
+
+      if (!isValidVoiceoverDuration(duration)) {
+        res.status(400).json({ error: 'Valid voiceover duration is required.' });
+        return;
+      }
+
+      const safeProduct = sanitizeProductPayloadForAi(product, { forVideoPlan: true });
+      const result = await generateVoiceoverScriptWithAi({
+        product: safeProduct,
+        styleId,
+        duration,
+        includePrice,
+        customNote,
+        previousScript,
+      });
 
       res.json(result);
     } catch (err) {

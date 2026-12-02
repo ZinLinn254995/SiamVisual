@@ -1,16 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Check,
-  CheckCircle2,
   Copy,
   Film,
   Image as ImageIcon,
   Loader2,
   RefreshCw,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react';
 import type { Translations } from '../i18n';
+import { getVisualProductionSheetVersions } from '../lib/storage';
 import type {
   AiVisualProductionSheet,
   DeepVideoIdeaBlueprint,
@@ -77,6 +78,15 @@ function buildAnchorSheetCopyText(sheet: AiVisualProductionSheet): string {
   ].join('\n');
 }
 
+function formatShortSavedTime(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
 interface VisualProductionSheetPanelProps {
   idea: DeepVideoIdeaBlueprint;
   productTitle: string;
@@ -89,6 +99,7 @@ interface VisualProductionSheetPanelProps {
     idea: DeepVideoIdeaBlueprint,
     options?: { referenceImageMode?: VisualReferenceImageMode; userHint?: string }
   ) => Promise<void>;
+  onDeleteVisualProductionSheetVersion?: (ideaId: string, sheetId: string) => void;
   onCopyText: (key: string, text: string) => void;
 }
 
@@ -101,9 +112,22 @@ export function VisualProductionSheetPanel({
   copiedKey,
   t,
   onGenerateVisualPrompts,
+  onDeleteVisualProductionSheetVersion,
   onCopyText,
 }: VisualProductionSheetPanelProps) {
-  const sheet = idea.visualProductionSheet ?? null;
+  const sheetVersions = getVisualProductionSheetVersions(idea);
+  const latestSheetId = sheetVersions[0]?.id ?? null;
+  const [selectedSheetId, setSelectedSheetId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedSheetId(null);
+  }, [idea.id, latestSheetId]);
+
+  const sheet =
+    (selectedSheetId ? sheetVersions.find((item) => item.id === selectedSheetId) : null) ??
+    sheetVersions[0] ??
+    null;
+
   const [referenceImageMode, setReferenceImageMode] = useState<VisualReferenceImageMode>(
     () => sheet?.referenceImageMode ?? 'product_reference_attached'
   );
@@ -293,6 +317,72 @@ export function VisualProductionSheetPanel({
           >
             {t.discover.retry}
           </button>
+        </div>
+      )}
+
+      {/* Auto-Saved Production Sheet Versions Switcher */}
+      {!isGeneratingVisualPrompts && sheetVersions.length > 0 && (
+        <div
+          data-testid="visual-sheet-versions-bar"
+          className="rounded-lg border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-[#131B24] px-3 py-2.5 space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+              Auto-saved Versions ({sheetVersions.length})
+            </span>
+            <span className="text-slate-400 dark:text-slate-500">
+              အသစ်ထုတ်တိုင်း အဟောင်းများကိုပါ အလိုအလျောက်သိမ်းပေးထားသည်
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x pb-0.5">
+            {sheetVersions.map((ver, idx) => {
+              const isSelected = sheet?.id === ver.id;
+              const num = String(idx + 1).padStart(2, '0');
+              const modeShort =
+                ver.referenceImageMode === 'pure_concept' ? 'Concept' : 'Ref';
+              const timeStr = formatShortSavedTime(ver.generatedAt);
+              return (
+                <div
+                  key={ver.id}
+                  className={`h-7 pl-2.5 pr-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                    isSelected
+                      ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
+                      : 'bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSheetId(ver.id)}
+                    className="inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <span className="font-mono tabular-nums opacity-80">#{num}</span>
+                    <span>{idx === 0 ? 'Latest' : modeShort}</span>
+                    {timeStr && (
+                      <span className="font-mono tabular-nums opacity-75">· {timeStr}</span>
+                    )}
+                  </button>
+                  {onDeleteVisualProductionSheetVersion && (
+                    <button
+                      type="button"
+                      aria-label={`Delete visual sheet version ${num}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (selectedSheetId === ver.id) setSelectedSheetId(null);
+                        onDeleteVisualProductionSheetVersion(idea.id, ver.id);
+                      }}
+                      className={`w-5 h-5 rounded inline-flex items-center justify-center cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'hover:bg-white/20 text-white dark:text-slate-950'
+                          : 'hover:bg-slate-200/80 dark:hover:bg-slate-800 text-slate-400 hover:text-red-500'
+                      }`}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

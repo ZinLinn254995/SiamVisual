@@ -5,8 +5,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import {
   PROMPT_STYLE_CATEGORIES,
   READY_MADE_PROMPT_STYLES,
+  detectProductPromptFocus,
   detectProductPromptProfile,
   generateReadyStylePrompt,
+  getProductPromptSuggestions,
   getRecommendedPromptStyleIds,
   getValidProductReferenceImages,
 } from '../src/lib/promptStyleLibrary';
@@ -41,8 +43,8 @@ function makeProduct(overrides: Partial<ProductItem> = {}): ProductItem {
   };
 }
 
-test('contains all 425 unique categorized ready-made styles in exact order across 16 categories', () => {
-  assert.equal(READY_MADE_PROMPT_STYLES.length, 425);
+test('contains all 1100 unique categorized ready-made styles in exact order across 22 categories', () => {
+  assert.equal(READY_MADE_PROMPT_STYLES.length, 1100);
   const first40Expected = [
     'Cinematic Luxury Reveal',
     'Magical Transformation',
@@ -109,31 +111,55 @@ test('contains all 425 unique categorized ready-made styles in exact order acros
   assert.equal(READY_MADE_PROMPT_STYLES[386].name, 'Holy-Grail Halo Spotlight');
   assert.equal(READY_MADE_PROMPT_STYLES[387].name, 'Crisp Fingernail Tap Macro');
   assert.equal(READY_MADE_PROMPT_STYLES[424].name, 'Zen River Stone Spa Stillness');
+  assert.equal(READY_MADE_PROMPT_STYLES[425].name, 'Travertine Sunlit Steps');
+  assert.equal(READY_MADE_PROMPT_STYLES[459].name, 'Red Carpet Gala Prestige');
+  assert.equal(READY_MADE_PROMPT_STYLES[460].name, 'Bolt Robot Snap Zoom');
+  assert.equal(READY_MADE_PROMPT_STYLES[494].name, 'Grand Cinema Pullback Finale');
+  assert.equal(READY_MADE_PROMPT_STYLES[495].name, 'Emerald Waterfall Mist');
+  assert.equal(READY_MADE_PROMPT_STYLES[528].name, 'Radiant Sunrise Horizon Glow');
+  assert.equal(READY_MADE_PROMPT_STYLES[529].name, 'Tokyo Neon Crossing Glow');
+  assert.equal(READY_MADE_PROMPT_STYLES[564].name, 'Luminous Singularity Ring');
+  assert.equal(READY_MADE_PROMPT_STYLES[565].name, 'Bioluminescent Fairy Glade');
+  assert.equal(READY_MADE_PROMPT_STYLES[603].name, 'Starlit Mirror Dimension Lake');
+  assert.equal(READY_MADE_PROMPT_STYLES[604].name, 'Impasto Oil Brushwork');
+  assert.equal(READY_MADE_PROMPT_STYLES[642].name, 'Kinetic Light & Shadow Gallery');
+  assert.equal(READY_MADE_PROMPT_STYLES[643].name, 'Kodachrome 60s Sun Gold');
+  assert.equal(READY_MADE_PROMPT_STYLES[679].name, 'Golden Age Cinema Marquee');
+  assert.equal(READY_MADE_PROMPT_STYLES[680].name, 'Scandi Sunlit Linen Bedroom');
+  assert.equal(READY_MADE_PROMPT_STYLES[722].name, 'Aesthetic Travel Packing Lay');
+  assert.equal(READY_MADE_PROMPT_STYLES[723].name, 'Thadingyut Festival of Lights');
+  assert.equal(READY_MADE_PROMPT_STYLES[760].name, 'Grand Anniversary Fireworks Stage');
+  assert.equal(READY_MADE_PROMPT_STYLES[761].name, 'Meteor Impact Crater Reveal');
+  assert.equal(READY_MADE_PROMPT_STYLES[799].name, 'Ultimate Grand Finale Crown Reveal');
+  assert.equal(READY_MADE_PROMPT_STYLES[800].name, 'Handmade Claymation Studio');
+  assert.equal(READY_MADE_PROMPT_STYLES[849].name, 'Stop-Motion Toybox Grand Finale');
+  assert.equal(READY_MADE_PROMPT_STYLES[850].name, 'Magnetic Rigid Box Unbox');
+  assert.equal(READY_MADE_PROMPT_STYLES[899].name, '5-Star Customer Favorite Showcase');
+  assert.equal(READY_MADE_PROMPT_STYLES[900].name, 'Paris Eiffel Haussmann Balcony');
+  assert.equal(READY_MADE_PROMPT_STYLES[949].name, 'Rose-Red Carved Canyon Treasury');
+  assert.equal(READY_MADE_PROMPT_STYLES[950].name, 'Night Race Pit-Lane Asphalt');
+  assert.equal(READY_MADE_PROMPT_STYLES[999].name, 'Hall of Legends #1000 Grand Edition');
+  assert.equal(READY_MADE_PROMPT_STYLES[1000].name, 'Paris Fashion Week Catwalk');
+  assert.equal(READY_MADE_PROMPT_STYLES[1049].name, 'Global Flagship Campaign Finale');
+  assert.equal(READY_MADE_PROMPT_STYLES[1050].name, 'Invisible Ghost Mannequin 360°');
+  assert.equal(READY_MADE_PROMPT_STYLES[1099].name, 'Signature Fashion House #1100 Finale');
   assert.deepEqual(
     READY_MADE_PROMPT_STYLES.map((s) => s.number),
-    Array.from({ length: 425 }, (_, i) => i + 1),
+    Array.from({ length: 1100 }, (_, i) => i + 1),
   );
 
   // Unique IDs and unique names
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 425);
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 425);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 1100);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 1100);
 
-  // Completed 50-style categories
-  const full50Categories = [
-    'character_showcase',
-    'character_in_use',
-    'comedy_funny',
-    'ai_freestyle',
-    'viral_tiktok_hooks',
-    'asmr_sensory',
-  ] as const;
-  for (const catId of full50Categories) {
-    const catCount = READY_MADE_PROMPT_STYLES.filter((s) => s.styleCategory === catId).length;
-    assert.equal(catCount, 50, `Expected ${catId} to have 50 styles`);
+  // All 22 categories completed at 50 styles each (22 * 50 = 1100)
+  for (const category of PROMPT_STYLE_CATEGORIES) {
+    const catCount = READY_MADE_PROMPT_STYLES.filter((s) => s.styleCategory === category.id).length;
+    assert.equal(catCount, 50, `Expected ${category.id} to have 50 styles`);
   }
 
-  // Every style belongs to one of the 16 defined categories, and every category is populated
-  assert.equal(PROMPT_STYLE_CATEGORIES.length, 16);
+  // Every style belongs to one of the 22 defined categories, and every category is populated
+  assert.equal(PROMPT_STYLE_CATEGORIES.length, 22);
   const validCategoryIds = new Set(PROMPT_STYLE_CATEGORIES.map((c) => c.id));
   const usedCategoryIds = new Set<string>();
 
@@ -229,6 +255,66 @@ test('recommends category-appropriate styles for different products', () => {
   assert.ok(perfumeRecs.includes('golden_particle_luxury'));
 });
 
+test('generates diversified product-matched prompt suggestions across clothing, skincare, and gadget products', () => {
+  const dressProduct = makeProduct({
+    id: 'prod-dress-1',
+    category: 'fashion',
+    thaiTitle: 'ชุดเดรสผ้าลินินผู้หญิง แขนสั้น สไตล์เกาหลี',
+    clearTitle: { my: 'ကိုရီးယားစတိုင် Linen ဂါဝန်', en: 'Korean Linen Summer Dress' },
+    whatItIs: { my: 'ပေါ့ပါးသော Linen ဂါဝန်', en: 'Breathable linen summer dress' },
+    visualTags: ['dress', 'linen', 'fashion'],
+  });
+
+  const dressFocus = detectProductPromptFocus(dressProduct);
+  assert.equal(dressFocus.subtype, 'clothing_apparel');
+
+  const dressSuggestions = getProductPromptSuggestions(dressProduct, 18);
+  assert.equal(dressSuggestions.length, 18);
+  assert.equal(new Set(dressSuggestions.map((s) => s.style.id)).size, 18);
+
+  const dressTop6Categories = new Set(dressSuggestions.slice(0, 6).map((s) => s.style.styleCategory));
+  assert.ok(
+    dressTop6Categories.has('fashion_runway_lookbook'),
+    'Expected fashion_runway_lookbook in top 6 dress suggestions',
+  );
+  assert.ok(
+    dressTop6Categories.has('apparel_fabric_display'),
+    'Expected apparel_fabric_display in top 6 dress suggestions',
+  );
+  assert.ok(dressTop6Categories.size >= 4, 'Expected diverse creative angles in top 6');
+  for (const item of dressSuggestions) {
+    assert.ok(item.reasonMy.trim().length > 0);
+  }
+
+  // Deterministic across repeated calls (safe for SSR + hydration)
+  assert.deepEqual(
+    getProductPromptSuggestions(dressProduct, 18).map((s) => s.style.id),
+    dressSuggestions.map((s) => s.style.id),
+  );
+
+  // Skincare serum product
+  const serumProduct = makeProduct({ id: 'prod-serum-2' });
+  assert.equal(detectProductPromptFocus(serumProduct).subtype, 'skincare_makeup');
+  const serumSuggestions = getProductPromptSuggestions(serumProduct, 12);
+  const serumTop6Categories = new Set(serumSuggestions.slice(0, 6).map((s) => s.style.styleCategory));
+  assert.ok(serumTop6Categories.has('asmr_sensory') || serumTop6Categories.has('character_in_use'));
+  assert.ok(!serumTop6Categories.has('apparel_fabric_display'));
+
+  // Tech gadget earbuds product
+  const gadgetProduct = makeProduct({
+    id: 'prod-gadget-3',
+    category: 'gadget',
+    thaiTitle: 'หูฟังบลูทูธไร้สาย ตัดเสียงรบกวน',
+    clearTitle: { my: 'Wireless Earbuds', en: 'Wireless Bluetooth ANC Earbuds' },
+    visualTags: ['earbuds', 'bluetooth', 'gadget'],
+  });
+  assert.equal(detectProductPromptFocus(gadgetProduct).subtype, 'tech_gadget');
+  const gadgetSuggestions = getProductPromptSuggestions(gadgetProduct, 12);
+  const gadgetTop6Categories = new Set(gadgetSuggestions.slice(0, 6).map((s) => s.style.styleCategory));
+  assert.ok(gadgetTop6Categories.has('futuristic_tech'));
+  assert.ok(gadgetTop6Categories.has('unboxing_demo_lab'));
+});
+
 test('SSR renders generated one-line prompt when product image exists, and blocks with upload gate when missing', () => {
   const withImageHtml = renderToStaticMarkup(
     React.createElement(PromptGeneratorSection, {
@@ -240,11 +326,16 @@ test('SSR renders generated one-line prompt when product image exists, and block
 
   assert.ok(withImageHtml.includes('data-testid="generated-one-line-prompt"'));
   assert.ok(withImageHtml.includes('data-testid="copy-ready-made-prompt-btn"'));
+  assert.ok(withImageHtml.includes('data-testid="product-prompt-suggestions"'));
+  assert.ok(withImageHtml.includes('Prompt Suggestions'));
+  assert.ok(withImageHtml.includes('More ideas'));
   assert.ok(withImageHtml.includes('Ready-Made Prompt'));
   assert.ok(withImageHtml.includes('data-testid="ai-custom-generate-btn"'));
   assert.ok(withImageHtml.includes('AI Custom Generate'));
-  assert.ok(withImageHtml.includes('All 425 Styles'));
-  assert.ok(withImageHtml.includes('All Categories (425)'));
+  assert.ok(withImageHtml.includes('Ready-Made Prompt Styles (1100)'));
+  assert.ok(withImageHtml.includes('All Categories (1100)'));
+  assert.ok(!withImageHtml.includes('Best for This Product'));
+  assert.ok(!withImageHtml.includes('Best match for this product'));
   assert.ok(withImageHtml.includes('AI Creative Freedom'));
   assert.ok(withImageHtml.includes('Comedy &amp; Funny'));
   assert.ok(withImageHtml.includes('Characters &amp; Models'));
@@ -253,6 +344,12 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('ASMR &amp; Sensory'));
   assert.ok(withImageHtml.includes('Retro &amp; Film Cinema'));
   assert.ok(withImageHtml.includes('Festive &amp; Cultural'));
+  assert.ok(withImageHtml.includes('Stop-Motion &amp; 3D Toy Worlds'));
+  assert.ok(withImageHtml.includes('Unboxing, Flatlay &amp; Demo Lab'));
+  assert.ok(withImageHtml.includes('Architecture &amp; World Landmarks'));
+  assert.ok(withImageHtml.includes('Sports, Motorsport &amp; Action'));
+  assert.ok(withImageHtml.includes('Fashion Lookbook &amp; Runway'));
+  assert.ok(withImageHtml.includes('Apparel Display &amp; Fabric Lab'));
   assert.ok(withImageHtml.includes('Giant Billboard Illusion'));
   assert.ok(withImageHtml.includes('Midnight Champagne Countdown'));
   assert.ok(withImageHtml.includes('Outfit Mirror Try-On'));
@@ -265,6 +362,38 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('Holy-Grail Halo Spotlight'));
   assert.ok(withImageHtml.includes('Crisp Fingernail Tap Macro'));
   assert.ok(withImageHtml.includes('Zen River Stone Spa Stillness'));
+  assert.ok(withImageHtml.includes('Travertine Sunlit Steps'));
+  assert.ok(withImageHtml.includes('Red Carpet Gala Prestige'));
+  assert.ok(withImageHtml.includes('Bolt Robot Snap Zoom'));
+  assert.ok(withImageHtml.includes('Grand Cinema Pullback Finale'));
+  assert.ok(withImageHtml.includes('Emerald Waterfall Mist'));
+  assert.ok(withImageHtml.includes('Radiant Sunrise Horizon Glow'));
+  assert.ok(withImageHtml.includes('Tokyo Neon Crossing Glow'));
+  assert.ok(withImageHtml.includes('Luminous Singularity Ring'));
+  assert.ok(withImageHtml.includes('Bioluminescent Fairy Glade'));
+  assert.ok(withImageHtml.includes('Starlit Mirror Dimension Lake'));
+  assert.ok(withImageHtml.includes('Impasto Oil Brushwork'));
+  assert.ok(withImageHtml.includes('Kinetic Light &amp; Shadow Gallery'));
+  assert.ok(withImageHtml.includes('Kodachrome 60s Sun Gold'));
+  assert.ok(withImageHtml.includes('Golden Age Cinema Marquee'));
+  assert.ok(withImageHtml.includes('Scandi Sunlit Linen Bedroom'));
+  assert.ok(withImageHtml.includes('Aesthetic Travel Packing Lay'));
+  assert.ok(withImageHtml.includes('Thadingyut Festival of Lights'));
+  assert.ok(withImageHtml.includes('Grand Anniversary Fireworks Stage'));
+  assert.ok(withImageHtml.includes('Meteor Impact Crater Reveal'));
+  assert.ok(withImageHtml.includes('Ultimate Grand Finale Crown Reveal'));
+  assert.ok(withImageHtml.includes('Handmade Claymation Studio'));
+  assert.ok(withImageHtml.includes('Stop-Motion Toybox Grand Finale'));
+  assert.ok(withImageHtml.includes('Magnetic Rigid Box Unbox'));
+  assert.ok(withImageHtml.includes('5-Star Customer Favorite Showcase'));
+  assert.ok(withImageHtml.includes('Paris Eiffel Haussmann Balcony'));
+  assert.ok(withImageHtml.includes('Rose-Red Carved Canyon Treasury'));
+  assert.ok(withImageHtml.includes('Night Race Pit-Lane Asphalt'));
+  assert.ok(withImageHtml.includes('Hall of Legends #1000 Grand Edition'));
+  assert.ok(withImageHtml.includes('Paris Fashion Week Catwalk'));
+  assert.ok(withImageHtml.includes('Global Flagship Campaign Finale'));
+  assert.ok(withImageHtml.includes('Invisible Ghost Mannequin 360°'));
+  assert.ok(withImageHtml.includes('Signature Fashion House #1100 Finale'));
 
   const withoutImageHtml = renderToStaticMarkup(
     React.createElement(PromptGeneratorSection, {
@@ -280,7 +409,7 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withoutImageHtml.includes('Upload Product Image'));
 });
 
-test('server AI style prompt service validates all 425 style IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
+test('server AI style prompt service validates all 1100 style IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
   assert.equal(isValidPromptStyleId('cinematic_luxury_reveal'), true);
   assert.equal(isValidPromptStyleId('velvet_curtain_reveal'), true);
   assert.equal(isValidPromptStyleId('fashion_model_runway_hold'), true);
@@ -299,6 +428,38 @@ test('server AI style prompt service validates all 425 style IDs, normalizes one
   assert.equal(isValidPromptStyleId('tiktok_floating_halo_musthave'), true);
   assert.equal(isValidPromptStyleId('asmr_fingernail_tap_macro'), true);
   assert.equal(isValidPromptStyleId('asmr_moss_stone_spa_stillness'), true);
+  assert.equal(isValidPromptStyleId('lux_travertine_sun_steps'), true);
+  assert.equal(isValidPromptStyleId('lux_red_carpet_paparazzi_glow'), true);
+  assert.equal(isValidPromptStyleId('cam_bolt_robot_snap_zoom'), true);
+  assert.equal(isValidPromptStyleId('cam_epic_pullback_grand_finale'), true);
+  assert.equal(isValidPromptStyleId('nat_waterfall_mist_cliff'), true);
+  assert.equal(isValidPromptStyleId('nat_solar_flare_horizon_rise'), true);
+  assert.equal(isValidPromptStyleId('tech_shibuya_neon_crossing'), true);
+  assert.equal(isValidPromptStyleId('tech_singularity_horizon_ring'), true);
+  assert.equal(isValidPromptStyleId('mag_glowing_mushroom_glade'), true);
+  assert.equal(isValidPromptStyleId('mag_whispering_mirror_lake'), true);
+  assert.equal(isValidPromptStyleId('art_impasto_oil_strokes'), true);
+  assert.equal(isValidPromptStyleId('art_light_shadow_sculpture'), true);
+  assert.equal(isValidPromptStyleId('retro_kodachrome_60s_gold'), true);
+  assert.equal(isValidPromptStyleId('retro_golden_age_marquee_finale'), true);
+  assert.equal(isValidPromptStyleId('life_scandi_linen_bedroom'), true);
+  assert.equal(isValidPromptStyleId('life_weekend_suitcase_packing'), true);
+  assert.equal(isValidPromptStyleId('fest_thadingyut_candle_glow'), true);
+  assert.equal(isValidPromptStyleId('fest_grand_anniversary_gala'), true);
+  assert.equal(isValidPromptStyleId('imp_meteor_crater_landing'), true);
+  assert.equal(isValidPromptStyleId('imp_grand_finale_crown_reveal'), true);
+  assert.equal(isValidPromptStyleId('anim_claymation_pastel_set'), true);
+  assert.equal(isValidPromptStyleId('anim_stopmotion_grand_parade'), true);
+  assert.equal(isValidPromptStyleId('demo_magnetic_giftbox_open'), true);
+  assert.equal(isValidPromptStyleId('demo_five_star_bestseller_stage'), true);
+  assert.equal(isValidPromptStyleId('arch_eiffel_paris_balcony'), true);
+  assert.equal(isValidPromptStyleId('arch_petra_sandstone_canyon'), true);
+  assert.equal(isValidPromptStyleId('sport_f1_pitlane_night_rain'), true);
+  assert.equal(isValidPromptStyleId('sport_legend_1000_champion_crown'), true);
+  assert.equal(isValidPromptStyleId('look_paris_fashion_week_catwalk'), true);
+  assert.equal(isValidPromptStyleId('look_global_billboard_cover_walk'), true);
+  assert.equal(isValidPromptStyleId('garment_ghost_mannequin_360'), true);
+  assert.equal(isValidPromptStyleId('garment_signature_1100_atelier'), true);
   assert.equal(isValidPromptStyleId('nonexistent_style'), false);
 
   assert.equal(
@@ -517,3 +678,220 @@ test('persists and merges all Product Studio generated prompts across reloads, s
     }
   }
 });
+
+test('auto-saves and preserves all older AI generations without overwriting across style prompts, ideas, visual sheets, and SEO packs', async () => {
+  const storageModule = await import('../src/lib/storage');
+  const map = new Map<string, string>();
+  const mockLocalStorage = {
+    getItem: (key: string) => (map.has(key) ? map.get(key)! : null),
+    setItem: (key: string, value: string) => {
+      map.set(key, String(value));
+    },
+    removeItem: (key: string) => {
+      map.delete(key);
+    },
+    clear: () => {
+      map.clear();
+    },
+  };
+  const prevLocalStorage = (globalThis as Record<string, unknown>).localStorage;
+  (globalThis as Record<string, unknown>).localStorage = mockLocalStorage;
+
+  try {
+    const product = makeProduct({ id: 'prod-autosave-multi-1' });
+
+    // 1. Regenerating AI Custom Prompt for the same style keeps both old and new versions
+    storageModule.saveStylePromptForProduct(product.id, 'cinematic_luxury_reveal', {
+      id: 'sp-v1',
+      prompt: 'Version 1 luxury reveal prompt using the exact reference image.',
+      fitNoteMy: 'ပထမ Version',
+      angleLabel: 'Luxury V1',
+      generatedAt: '2026-12-01T10:00:00.000Z',
+    });
+    storageModule.saveStylePromptForProduct(product.id, 'cinematic_luxury_reveal', {
+      id: 'sp-v2',
+      prompt: 'Version 2 dramatic velvet reveal prompt using the exact reference image.',
+      fitNoteMy: 'ဒုတိယ Version',
+      angleLabel: 'Luxury V2',
+      generatedAt: '2026-12-01T11:00:00.000Z',
+    });
+
+    const savedMap = storageModule.getStylePromptsForProduct(product.id);
+    const versions = storageModule.getStylePromptVersions(savedMap.cinematic_luxury_reveal);
+    assert.equal(versions.length, 2);
+    assert.equal(versions[0].id, 'sp-v2');
+    assert.equal(versions[1].id, 'sp-v1');
+
+    // Survives backup export & import with full previousVersions intact
+    const backup = storageModule.buildBackupPayload({
+      entries: [{ id: `prod_${product.id}`, savedAt: '2026-12-01T11:00:00.000Z', product }],
+    });
+    const parsedBackup = storageModule.parseBackupFile(JSON.stringify(backup));
+    const backupVersions = storageModule.getStylePromptVersions(
+      parsedBackup?.stylePromptsCache?.[product.id]?.cinematic_luxury_reveal,
+    );
+    assert.equal(backupVersions.length, 2);
+    assert.equal(backupVersions[1].prompt, 'Version 1 luxury reveal prompt using the exact reference image.');
+
+    // SSR renders both the multi-version bar and the saved AI prompts summary strip
+    const ssrHtml = renderToStaticMarkup(
+      React.createElement(PromptGeneratorSection, {
+        product,
+        copiedKey: null,
+        onCopyText: () => {},
+        savedStylePrompts: savedMap,
+      }),
+    );
+    assert.ok(ssrHtml.includes('data-testid="ai-style-prompt-versions-bar"'));
+    assert.ok(ssrHtml.includes('data-testid="saved-ai-prompts-summary"'));
+
+    // Deleting one version removes only that version and promotes/keeps the remaining one
+    const afterDelete = storageModule.deleteStylePromptVersionForProduct(
+      product.id,
+      'cinematic_luxury_reveal',
+      'sp-v2',
+    );
+    const remainingVersions = storageModule.getStylePromptVersions(
+      afterDelete.cinematic_luxury_reveal,
+    );
+    assert.equal(remainingVersions.length, 1);
+    assert.equal(remainingVersions[0].id, 'sp-v1');
+
+    // 2. Merging analyses preserves multiple savedIdeas (including prior currentIdea), visual sheets, and SEO packs
+    const baseSheet = (id: string, generatedAt: string) => ({
+      id,
+      ideaId: 'idea-shared',
+      generatedAt,
+      referenceImageMode: 'product_reference_attached' as const,
+      projectOverview: {
+        productSummary: 'Serum',
+        targetDurationAndFormat: '9:16 20s',
+        visualVibe: 'Clean',
+        referenceImageModeLabel: 'Attached',
+      },
+      anchorSheet: {
+        productAnchor: 'Amber bottle',
+        subjectAndHandAnchor: 'Hand',
+        wardrobeAnchor: 'Casual',
+        environmentAndSurfaceAnchor: 'Marble',
+        globalLightingAndColorLock: 'Soft daylight',
+      },
+      shots: [],
+      qaStatus: 'PASS' as const,
+    });
+
+    const baseIdea = (id: string, createdAt: string, sheetId: string) => ({
+      id,
+      createdAt,
+      productionMode: 'ai_production' as const,
+      title: { my: `Idea ${id}`, en: `Idea ${id}` },
+      creativeAngle: { my: 'Angle', en: 'Angle' },
+      targetMyanmarAudience: { my: 'Youth', en: 'Youth' },
+      framework: 'PAS' as const,
+      awarenessLevel: 'problem_aware' as const,
+      ugcFormat: { my: 'UGC', en: 'UGC' },
+      recommendedDuration: '20s',
+      blueprint: {
+        conceptAndStrategy: { my: 'c', en: 'c' },
+        audiencePsychology: { my: 'p', en: 'p' },
+        hookStrategy: {
+          hookType: { my: 'h', en: 'h' },
+          visualHook: { my: 'v', en: 'v' },
+          verbalHook: { my: 'vb', en: 'vb' },
+          textHook: { my: 't', en: 't' },
+          extraHooks: { my: [], en: [] },
+        },
+        videoFlow: {
+          bridgeHold: { my: 'b', en: 'b' },
+          bodyAndVisualProof: { my: 'bd', en: 'bd' },
+          objectionHandling: { my: 'o', en: 'o' },
+          closingCta: { my: 'cta', en: 'cta' },
+          muteTestNote: { my: 'm', en: 'm' },
+        },
+        fullSpokenScript: { my: 's', en: 's' },
+        productionAndTesting: { my: 'pt', en: 'pt' },
+      },
+      visualProductionSheet: baseSheet(sheetId, createdAt),
+    });
+
+    const baseSeo = (id: string, generatedAt: string) => ({
+      id,
+      generatedAt,
+      requestedLanguage: 'auto' as const,
+      chosenLanguageLabel: { my: 'မြန်မာ', en: 'Myanmar' },
+      strategyRationale: { my: 'ok', en: 'ok' },
+      titles: [`Title ${id}`],
+      titlesMeaning: { my: 'm', en: 'e' },
+      caption: `Caption ${id}`,
+      captionMeaning: { my: 'm', en: 'e' },
+      hashtags: { broad: ['#skincare'], niche: ['#serum'], buyerIntent: ['#tiktokshop'] },
+      searchKeywords: { primary: ['serum'], longTailQueries: ['vitamin c serum'] },
+      algorithmSignals: {
+        coverTextOptions: ['Glow'],
+        spokenKeywords: ['serum'],
+        pinnedComment: 'Link below',
+        postingTip: { my: 'tip', en: 'tip' },
+      },
+    });
+
+    const baseAnalysisShell = {
+      dataSnapshot: { hasSalesMetrics: true, hasDetails: true, hasSpecs: false, hasComments: false },
+      cleanName: { my: 'Serum', en: 'Serum' },
+      productOverview: { my: '', en: '' },
+      salesAndPricingAudit: { my: '', en: '' },
+      profitCalculation: { my: '', en: '' },
+      silentVideoVerdict: { my: '', en: '' },
+      visualAngles: { my: [], en: [] },
+      deepDataSpecsAudit: { my: '', en: '' },
+      deepDataBuyerAudit: { my: '', en: '' },
+      risks: { my: [], en: [] },
+      missingDataNotes: { my: [], en: [] },
+      decision: 'strong_go' as const,
+      bottomLine: { my: '', en: '' },
+    };
+
+    const merged = storageModule.mergeProductAnalysisRecords(
+      {
+        [product.id]: {
+          ...baseAnalysisShell,
+          analyzedAt: '2026-12-01T10:00:00.000Z',
+          currentIdea: baseIdea('idea-shared', '2026-12-01T10:00:00.000Z', 'sheet-v1'),
+          savedIdeas: [baseIdea('idea-older', '2026-12-01T09:00:00.000Z', 'sheet-old')],
+          tiktokSeoPack: baseSeo('seo-v1', '2026-12-01T10:00:00.000Z'),
+        },
+      },
+      {
+        [product.id]: {
+          ...baseAnalysisShell,
+          analyzedAt: '2026-12-01T12:00:00.000Z',
+          currentIdea: baseIdea('idea-shared', '2026-12-01T12:00:00.000Z', 'sheet-v2'),
+          savedIdeas: [baseIdea('idea-newer', '2026-12-01T11:00:00.000Z', 'sheet-new')],
+          tiktokSeoPack: baseSeo('seo-v2', '2026-12-01T12:00:00.000Z'),
+        },
+      },
+    );
+
+    const record = merged[product.id]!;
+    const mergedSheetVersions = storageModule.getVisualProductionSheetVersions(record.currentIdea);
+    assert.deepEqual(
+      mergedSheetVersions.map((s) => s.id),
+      ['sheet-v2', 'sheet-v1'],
+    );
+    const mergedSeoVersions = storageModule.getSavedSeoPacks(record);
+    assert.deepEqual(
+      mergedSeoVersions.map((p) => p.id),
+      ['seo-v2', 'seo-v1'],
+    );
+    const savedIdeaIds = (record.savedIdeas || []).map((i) => i.id);
+    assert.ok(savedIdeaIds.includes('idea-shared'));
+    assert.ok(savedIdeaIds.includes('idea-older'));
+    assert.ok(savedIdeaIds.includes('idea-newer'));
+  } finally {
+    if (prevLocalStorage === undefined) {
+      delete (globalThis as Record<string, unknown>).localStorage;
+    } else {
+      (globalThis as Record<string, unknown>).localStorage = prevLocalStorage;
+    }
+  }
+});
+

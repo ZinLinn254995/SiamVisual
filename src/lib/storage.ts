@@ -1,4 +1,5 @@
 import type {
+  AiVisualProductionSheet,
   BackupPayload,
   CreatorDetailRecord,
   CreatorRankBoardSnapshot,
@@ -13,7 +14,9 @@ import type {
   ProductKalodataMetrics,
   ProductObservationSnapshot,
   ProductStylePromptsMap,
+  ProductTikTokSeoPack,
   ProductValidatedMetrics,
+  ProductVoiceoverScriptsMap,
   RankBoardCreatorItem,
   RankBoardSnapshot,
   RecentSearchEntry,
@@ -24,6 +27,9 @@ import type {
   SavedDeepInsightRecord,
   SavedHistoryEntry,
   SavedStylePromptEntry,
+  SavedStylePromptVersion,
+  SavedVoiceoverScriptEntry,
+  SavedVoiceoverScriptVersion,
   SearchDateRange,
   Theme,
   VideoAdPlan,
@@ -55,6 +61,8 @@ const IDEA_PLANS_KEY = 'siamvisual_idea_plans_v1';
 const STYLE_PROMPTS_KEY = 'siamvisual_style_prompts_v1';
 const STUDIO_SESSION_KEY = 'siamvisual_studio_session_v1';
 const PROMPT_GEN_UI_KEY = 'siamvisual_prompt_gen_ui_v1';
+const VOICEOVER_SCRIPTS_KEY = 'siamvisual_voiceover_scripts_v1';
+const VOICEOVER_UI_KEY = 'siamvisual_voiceover_ui_v1';
 const THEME_KEY = 'siamvisual_theme_v1';
 const LANG_KEY = 'siamvisual_lang_v1';
 const KALO_LIMITS_KEY = 'siamvisual_kalo_limits_v1';
@@ -1517,6 +1525,7 @@ export function buildBackupPayload(params: {
   productAnalysisCache?: Record<string, ProductAiAnalysis>;
   ideaPlansCache?: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
   stylePromptsCache?: Record<string, ProductStylePromptsMap>;
+  voiceoverScriptsCache?: Record<string, ProductVoiceoverScriptsMap>;
   productSnapshots?: Record<string, ProductObservationSnapshot[]>;
   exportedAt?: string;
 }): BackupPayload {
@@ -1529,6 +1538,8 @@ export function buildBackupPayload(params: {
     params.ideaPlansCache ?? pickRecordForIds(loadIdeaPlansCache(), savedProductIds);
   const stylePromptsCache =
     params.stylePromptsCache ?? pickRecordForIds(loadStylePromptsCache(), savedProductIds);
+  const voiceoverScriptsCache =
+    params.voiceoverScriptsCache ?? pickRecordForIds(loadVoiceoverScriptsCache(), savedProductIds);
   const productSnapshots =
     params.productSnapshots ?? pickRecordForIds(loadProductSnapshotsFromStorage(), savedProductIds);
   const savedCreators = params.savedCreators ?? loadSavedCreators();
@@ -1543,6 +1554,7 @@ export function buildBackupPayload(params: {
     productAnalysisCache,
     ideaPlansCache,
     ...(Object.keys(stylePromptsCache).length > 0 ? { stylePromptsCache } : {}),
+    ...(Object.keys(voiceoverScriptsCache).length > 0 ? { voiceoverScriptsCache } : {}),
     productSnapshots,
   };
 }
@@ -1573,6 +1585,7 @@ export interface ParsedBackupResult {
   productAnalysisCache?: Record<string, ProductAiAnalysis>;
   ideaPlansCache?: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
   stylePromptsCache?: Record<string, ProductStylePromptsMap>;
+  voiceoverScriptsCache?: Record<string, ProductVoiceoverScriptsMap>;
   productSnapshots?: Record<string, ProductObservationSnapshot[]>;
 }
 
@@ -1591,6 +1604,7 @@ export function parseBackupFile(
     let productAnalysisCache: Record<string, ProductAiAnalysis> | undefined;
     let ideaPlansCache: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>> | undefined;
     let stylePromptsCache: Record<string, ProductStylePromptsMap> | undefined;
+    let voiceoverScriptsCache: Record<string, ProductVoiceoverScriptsMap> | undefined;
     let productSnapshots: Record<string, ProductObservationSnapshot[]> | undefined;
 
     if ('entries' in parsed && Array.isArray((parsed as BackupPayload).entries)) {
@@ -1631,6 +1645,13 @@ export function parseBackupFile(
         stylePromptsCache = sanitizeStylePromptsCache(payload.stylePromptsCache);
       }
       if (
+        payload.voiceoverScriptsCache &&
+        typeof payload.voiceoverScriptsCache === 'object' &&
+        !Array.isArray(payload.voiceoverScriptsCache)
+      ) {
+        voiceoverScriptsCache = sanitizeVoiceoverScriptsCache(payload.voiceoverScriptsCache);
+      }
+      if (
         payload.productSnapshots &&
         typeof payload.productSnapshots === 'object' &&
         !Array.isArray(payload.productSnapshots)
@@ -1657,6 +1678,7 @@ export function parseBackupFile(
       productAnalysisCache,
       ideaPlansCache,
       stylePromptsCache,
+      voiceoverScriptsCache,
       productSnapshots,
     };
   } catch {
@@ -2630,7 +2652,7 @@ function openStudioPromptsIdb(): Promise<IDBDatabase | null> {
 }
 
 async function writeStudioPromptsIdb(
-  key: 'product_analysis' | 'idea_plans' | 'style_prompts',
+  key: 'product_analysis' | 'idea_plans' | 'style_prompts' | 'voiceover_scripts',
   value: unknown
 ): Promise<void> {
   const db = await openStudioPromptsIdb();
@@ -2662,6 +2684,7 @@ export interface StudioPromptsIdbPayload {
   productAnalysisCache: Record<string, ProductAiAnalysis>;
   ideaPlansCache: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
   stylePromptsCache: Record<string, ProductStylePromptsMap>;
+  voiceoverScriptsCache: Record<string, ProductVoiceoverScriptsMap>;
 }
 
 export async function loadStudioPromptsFromIdb(): Promise<StudioPromptsIdbPayload> {
@@ -2669,6 +2692,7 @@ export async function loadStudioPromptsFromIdb(): Promise<StudioPromptsIdbPayloa
     productAnalysisCache: {},
     ideaPlansCache: {},
     stylePromptsCache: {},
+    voiceoverScriptsCache: {},
   };
   const db = await openStudioPromptsIdb();
   if (!db) return empty;
@@ -2679,6 +2703,7 @@ export async function loadStudioPromptsFromIdb(): Promise<StudioPromptsIdbPayloa
       const reqAnalysis = store.get('product_analysis');
       const reqPlans = store.get('idea_plans');
       const reqStyles = store.get('style_prompts');
+      const reqVoiceovers = store.get('voiceover_scripts');
       tx.oncomplete = () => {
         db.close();
         resolve({
@@ -2695,6 +2720,7 @@ export async function loadStudioPromptsFromIdb(): Promise<StudioPromptsIdbPayloa
               ? (reqPlans.result as Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>)
               : {},
           stylePromptsCache: sanitizeStylePromptsCache(reqStyles.result),
+          voiceoverScriptsCache: sanitizeVoiceoverScriptsCache(reqVoiceovers.result),
         });
       };
       tx.onerror = () => {
@@ -2712,7 +2738,19 @@ export async function loadStudioPromptsFromIdb(): Promise<StudioPromptsIdbPayloa
   });
 }
 
-function isValidSavedStylePromptEntry(value: unknown): value is SavedStylePromptEntry {
+const MAX_SAVED_VERSIONS_PER_ITEM = 30;
+
+function makeStableVersionId(prefix: string, generatedAt: string, content: string): string {
+  let hash = 2166136261;
+  const sample = `${generatedAt}|${content.slice(0, 160)}`;
+  for (let i = 0; i < sample.length; i++) {
+    hash ^= sample.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${prefix}_${(hash >>> 0).toString(36)}`;
+}
+
+function isValidSavedStylePromptBase(value: unknown): value is SavedStylePromptEntry {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const obj = value as Record<string, unknown>;
   return (
@@ -2722,6 +2760,89 @@ function isValidSavedStylePromptEntry(value: unknown): value is SavedStylePrompt
     typeof obj.angleLabel === 'string' &&
     typeof obj.generatedAt === 'string'
   );
+}
+
+function toStylePromptVersion(entry: SavedStylePromptEntry | SavedStylePromptVersion): SavedStylePromptVersion {
+  const prompt = entry.prompt.trim();
+  const generatedAt = entry.generatedAt || new Date().toISOString();
+  const id =
+    typeof entry.id === 'string' && entry.id.trim()
+      ? entry.id.trim().slice(0, 96)
+      : makeStableVersionId('sp', generatedAt, prompt);
+  return {
+    id,
+    prompt,
+    fitNoteMy: entry.fitNoteMy,
+    angleLabel: entry.angleLabel,
+    generatedAt,
+    ...(typeof entry.customNote === 'string' && entry.customNote.trim()
+      ? { customNote: entry.customNote.trim().slice(0, 240) }
+      : {}),
+  };
+}
+
+export function getStylePromptVersions(
+  entry?: SavedStylePromptEntry | null
+): SavedStylePromptVersion[] {
+  if (!entry || !isValidSavedStylePromptBase(entry)) return [];
+  const rawList: SavedStylePromptVersion[] = [toStylePromptVersion(entry)];
+  if (Array.isArray(entry.previousVersions)) {
+    for (const item of entry.previousVersions) {
+      if (isValidSavedStylePromptBase(item)) {
+        rawList.push(toStylePromptVersion(item));
+      }
+    }
+  }
+  const byKey = new Map<string, SavedStylePromptVersion>();
+  for (const v of rawList) {
+    const contentKey = `${v.prompt}::${v.generatedAt}`;
+    if (!byKey.has(v.id) && !byKey.has(contentKey)) {
+      byKey.set(v.id, v);
+      byKey.set(contentKey, v);
+    }
+  }
+  const unique = Array.from(new Set(byKey.values()));
+  unique.sort((a, b) => parseIsoMs(b.generatedAt) - parseIsoMs(a.generatedAt));
+  return unique.slice(0, MAX_SAVED_VERSIONS_PER_ITEM);
+}
+
+function buildStylePromptEntryFromVersions(
+  versions: SavedStylePromptVersion[]
+): SavedStylePromptEntry | null {
+  if (versions.length === 0) return null;
+  const [latest, ...rest] = versions;
+  return {
+    id: latest.id,
+    prompt: latest.prompt,
+    fitNoteMy: latest.fitNoteMy,
+    angleLabel: latest.angleLabel,
+    generatedAt: latest.generatedAt,
+    ...(latest.customNote ? { customNote: latest.customNote } : {}),
+    ...(rest.length > 0 ? { previousVersions: rest } : {}),
+  };
+}
+
+export function mergeStylePromptEntries(
+  existing: SavedStylePromptEntry | undefined,
+  incoming: SavedStylePromptEntry | undefined
+): SavedStylePromptEntry | undefined {
+  if (!existing && !incoming) return undefined;
+  const combined = [
+    ...(incoming ? getStylePromptVersions(incoming) : []),
+    ...(existing ? getStylePromptVersions(existing) : []),
+  ];
+  const deduped: SavedStylePromptVersion[] = [];
+  const seenIds = new Set<string>();
+  const seenContent = new Set<string>();
+  for (const item of combined) {
+    const contentKey = `${item.prompt}::${item.generatedAt}`;
+    if (seenIds.has(item.id) || seenContent.has(contentKey)) continue;
+    seenIds.add(item.id);
+    seenContent.add(contentKey);
+    deduped.push(item);
+  }
+  deduped.sort((a, b) => parseIsoMs(b.generatedAt) - parseIsoMs(a.generatedAt));
+  return buildStylePromptEntryFromVersions(deduped.slice(0, MAX_SAVED_VERSIONS_PER_ITEM)) ?? undefined;
 }
 
 export function sanitizeStylePromptsCache(
@@ -2735,16 +2856,11 @@ export function sanitizeStylePromptsCache(
     }
     const cleanStyles: ProductStylePromptsMap = {};
     for (const [styleId, entry] of Object.entries(styleMap as Record<string, unknown>)) {
-      if (!styleId || !isValidSavedStylePromptEntry(entry)) continue;
-      cleanStyles[styleId] = {
-        prompt: entry.prompt.trim(),
-        fitNoteMy: entry.fitNoteMy,
-        angleLabel: entry.angleLabel,
-        generatedAt: entry.generatedAt,
-        ...(typeof entry.customNote === 'string' && entry.customNote.trim()
-          ? { customNote: entry.customNote.trim().slice(0, 240) }
-          : {}),
-      };
+      if (!styleId || !isValidSavedStylePromptBase(entry)) continue;
+      const built = buildStylePromptEntryFromVersions(getStylePromptVersions(entry));
+      if (built) {
+        cleanStyles[styleId] = built;
+      }
     }
     if (Object.keys(cleanStyles).length > 0) {
       result[productId] = cleanStyles;
@@ -2798,13 +2914,94 @@ export function saveStylePromptForProduct(
   entry: SavedStylePromptEntry
 ): ProductStylePromptsMap {
   const cache = loadStylePromptsCache();
+  const currentForProduct = cache[productId] ?? {};
+  const mergedEntry = mergeStylePromptEntries(currentForProduct[styleId], entry) ?? entry;
   const nextForProduct: ProductStylePromptsMap = {
-    ...(cache[productId] ?? {}),
-    [styleId]: entry,
+    ...currentForProduct,
+    [styleId]: mergedEntry,
   };
   cache[productId] = nextForProduct;
   persistStylePromptsCache(cache);
   return nextForProduct;
+}
+
+export function deleteStylePromptVersionForProduct(
+  productId: string,
+  styleId: string,
+  versionId: string
+): ProductStylePromptsMap {
+  const cache = loadStylePromptsCache();
+  const currentForProduct = { ...(cache[productId] ?? {}) };
+  const existing = currentForProduct[styleId];
+  if (!existing) return currentForProduct;
+  const remaining = getStylePromptVersions(existing).filter((v) => v.id !== versionId);
+  const rebuilt = buildStylePromptEntryFromVersions(remaining);
+  if (rebuilt) {
+    currentForProduct[styleId] = rebuilt;
+  } else {
+    delete currentForProduct[styleId];
+  }
+  if (Object.keys(currentForProduct).length > 0) {
+    cache[productId] = currentForProduct;
+  } else {
+    delete cache[productId];
+  }
+  persistStylePromptsCache(cache);
+  return currentForProduct;
+}
+
+export function getVisualProductionSheetVersions(
+  idea?: DeepVideoIdeaBlueprint | null
+): AiVisualProductionSheet[] {
+  if (!idea) return [];
+  const list: AiVisualProductionSheet[] = [];
+  if (idea.visualProductionSheet?.id) {
+    list.push(idea.visualProductionSheet);
+  }
+  if (Array.isArray(idea.visualProductionSheetHistory)) {
+    for (const sheet of idea.visualProductionSheetHistory) {
+      if (sheet?.id) {
+        list.push(sheet);
+      }
+    }
+  }
+  const byId = new Map<string, AiVisualProductionSheet>();
+  for (const sheet of list) {
+    const prev = byId.get(sheet.id);
+    if (!prev || parseIsoMs(sheet.generatedAt) >= parseIsoMs(prev.generatedAt)) {
+      byId.set(sheet.id, sheet);
+    }
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => parseIsoMs(b.generatedAt) - parseIsoMs(a.generatedAt))
+    .slice(0, MAX_SAVED_VERSIONS_PER_ITEM);
+}
+
+export function getSavedSeoPacks(
+  analysis?: ProductAiAnalysis | null
+): ProductTikTokSeoPack[] {
+  if (!analysis) return [];
+  const list: ProductTikTokSeoPack[] = [];
+  if (analysis.tiktokSeoPack?.id) {
+    list.push(analysis.tiktokSeoPack);
+  }
+  if (Array.isArray(analysis.savedSeoPacks)) {
+    for (const pack of analysis.savedSeoPacks) {
+      if (pack?.id) {
+        list.push(pack);
+      }
+    }
+  }
+  const byId = new Map<string, ProductTikTokSeoPack>();
+  for (const pack of list) {
+    const prev = byId.get(pack.id);
+    if (!prev || parseIsoMs(pack.generatedAt) >= parseIsoMs(prev.generatedAt)) {
+      byId.set(pack.id, pack);
+    }
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => parseIsoMs(b.generatedAt) - parseIsoMs(a.generatedAt))
+    .slice(0, MAX_SAVED_VERSIONS_PER_ITEM);
 }
 
 function mergeSingleDeepIdea(
@@ -2814,16 +3011,23 @@ function mergeSingleDeepIdea(
   if (!a) return b;
   if (!b) return a;
   if (a.id === b.id) {
-    const sheetA = a.visualProductionSheet;
-    const sheetB = b.visualProductionSheet;
-    const bestSheet =
-      sheetA && sheetB
-        ? parseIsoMs(sheetB.generatedAt) > parseIsoMs(sheetA.generatedAt)
-          ? sheetB
-          : sheetA
-        : sheetA ?? sheetB;
+    const mergedSheets = getVisualProductionSheetVersions({
+      ...a,
+      visualProductionSheet: a.visualProductionSheet ?? b.visualProductionSheet,
+      visualProductionSheetHistory: [
+        ...getVisualProductionSheetVersions(a),
+        ...getVisualProductionSheetVersions(b),
+      ],
+    });
+    const bestSheet = mergedSheets[0];
     const base = parseIsoMs(b.createdAt) > parseIsoMs(a.createdAt) ? b : a;
-    return bestSheet ? { ...base, visualProductionSheet: bestSheet } : base;
+    return bestSheet
+      ? {
+          ...base,
+          visualProductionSheet: bestSheet,
+          ...(mergedSheets.length > 0 ? { visualProductionSheetHistory: mergedSheets } : {}),
+        }
+      : base;
   }
   const msA = Math.max(parseIsoMs(a.createdAt), parseIsoMs(a.visualProductionSheet?.generatedAt));
   const msB = Math.max(parseIsoMs(b.createdAt), parseIsoMs(b.visualProductionSheet?.generatedAt));
@@ -2843,7 +3047,13 @@ export function mergeSingleProductAnalysis(
   const currentIdea = mergeSingleDeepIdea(local.currentIdea, incoming.currentIdea);
 
   const savedById = new Map<string, DeepVideoIdeaBlueprint>();
-  for (const idea of [...(local.savedIdeas ?? []), ...(incoming.savedIdeas ?? [])]) {
+  const allSavedCandidates: DeepVideoIdeaBlueprint[] = [
+    ...(local.savedIdeas ?? []),
+    ...(incoming.savedIdeas ?? []),
+    ...(local.currentIdea ? [local.currentIdea] : []),
+    ...(incoming.currentIdea ? [incoming.currentIdea] : []),
+  ];
+  for (const idea of allSavedCandidates) {
     if (!idea?.id) continue;
     const existing = savedById.get(idea.id);
     savedById.set(idea.id, mergeSingleDeepIdea(existing, idea) ?? idea);
@@ -2852,20 +3062,19 @@ export function mergeSingleProductAnalysis(
     (x, y) => parseIsoMs(y.createdAt) - parseIsoMs(x.createdAt)
   );
 
-  const seoA = local.tiktokSeoPack;
-  const seoB = incoming.tiktokSeoPack;
-  const tiktokSeoPack =
-    seoA && seoB
-      ? parseIsoMs(seoB.generatedAt) > parseIsoMs(seoA.generatedAt)
-        ? seoB
-        : seoA
-      : seoA ?? seoB;
+  const mergedSeoPacks = getSavedSeoPacks({
+    ...base,
+    tiktokSeoPack: local.tiktokSeoPack ?? incoming.tiktokSeoPack,
+    savedSeoPacks: [...getSavedSeoPacks(local), ...getSavedSeoPacks(incoming)],
+  });
+  const tiktokSeoPack = mergedSeoPacks[0];
 
   return {
     ...base,
     ...(currentIdea ? { currentIdea } : {}),
     ...(mergedSavedIdeas.length > 0 ? { savedIdeas: mergedSavedIdeas } : {}),
     ...(tiktokSeoPack ? { tiktokSeoPack } : {}),
+    ...(mergedSeoPacks.length > 0 ? { savedSeoPacks: mergedSeoPacks } : {}),
   };
 }
 
@@ -2917,9 +3126,9 @@ export function mergeStylePromptsCaches(
   for (const [productId, incStyles] of Object.entries(cleanIncoming)) {
     const curStyles = { ...(merged[productId] ?? {}) };
     for (const [styleId, incEntry] of Object.entries(incStyles)) {
-      const existing = curStyles[styleId];
-      if (!existing || parseIsoMs(incEntry.generatedAt) > parseIsoMs(existing.generatedAt)) {
-        curStyles[styleId] = incEntry;
+      const combined = mergeStylePromptEntries(curStyles[styleId], incEntry);
+      if (combined) {
+        curStyles[styleId] = combined;
       }
     }
     if (Object.keys(curStyles).length > 0) {
@@ -2930,7 +3139,7 @@ export function mergeStylePromptsCaches(
 }
 
 // Active Product Studio Session Persistence (survives browser reloads right inside Studio)
-export type PersistedStudioSubpage = 'data' | 'ideas' | 'seo' | 'prompt_generator';
+export type PersistedStudioSubpage = 'data' | 'ideas' | 'seo' | 'prompt_generator' | 'voiceover';
 
 export interface PersistedStudioSession {
   product: ProductItem;
@@ -2955,7 +3164,13 @@ export function loadStudioSession(): PersistedStudioSession | null {
     ) {
       return null;
     }
-    const validSubpages: PersistedStudioSubpage[] = ['data', 'ideas', 'seo', 'prompt_generator'];
+    const validSubpages: PersistedStudioSubpage[] = [
+      'data',
+      'ideas',
+      'seo',
+      'prompt_generator',
+      'voiceover',
+    ];
     const validReturns: Array<'discover' | 'rank_board' | 'history'> = [
       'discover',
       'rank_board',
@@ -3046,6 +3261,288 @@ export function savePromptGeneratorUiState(
     // Ignore gracefully
   }
 }
+
+// Per-product Voiceover Scripts & UI State persistence (3-layer + non-destructive version history)
+function isValidSavedVoiceoverBase(value: unknown): value is SavedVoiceoverScriptEntry {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.styleId === 'string' &&
+    typeof obj.scriptMy === 'string' &&
+    obj.scriptMy.trim().length > 0 &&
+    typeof obj.ttsStyleInstruction === 'string' &&
+    typeof obj.suggestedVoiceName === 'string' &&
+    typeof obj.generatedAt === 'string'
+  );
+}
+
+function toVoiceoverScriptVersion(
+  entry: SavedVoiceoverScriptEntry | SavedVoiceoverScriptVersion
+): SavedVoiceoverScriptVersion {
+  const scriptMy = entry.scriptMy.trim();
+  const generatedAt = entry.generatedAt || new Date().toISOString();
+  const id =
+    typeof entry.id === 'string' && entry.id.trim()
+      ? entry.id.trim().slice(0, 96)
+      : makeStableVersionId('vo', generatedAt, scriptMy);
+  return {
+    id,
+    styleId: entry.styleId,
+    styleName: entry.styleName || entry.styleId,
+    duration:
+      entry.duration === 'short_10s' || entry.duration === 'full_30s'
+        ? entry.duration
+        : 'standard_15s',
+    scriptMy,
+    ttsStyleInstruction: entry.ttsStyleInstruction.trim(),
+    suggestedVoiceName: entry.suggestedVoiceName.trim(),
+    suggestedVoiceCharacterEn: entry.suggestedVoiceCharacterEn || '',
+    suggestedVoiceReasonMy: entry.suggestedVoiceReasonMy || '',
+    alternativeVoiceName: entry.alternativeVoiceName || '',
+    alternativeVoiceCharacterEn: entry.alternativeVoiceCharacterEn || '',
+    suggestedTemperature:
+      typeof entry.suggestedTemperature === 'number' && Number.isFinite(entry.suggestedTemperature)
+        ? entry.suggestedTemperature
+        : 1.0,
+    expressionNotesMy: entry.expressionNotesMy || '',
+    estimatedSeconds:
+      typeof entry.estimatedSeconds === 'number' && Number.isFinite(entry.estimatedSeconds)
+        ? entry.estimatedSeconds
+        : 15,
+    generatedAt,
+    ...(typeof entry.customNote === 'string' && entry.customNote.trim()
+      ? { customNote: entry.customNote.trim().slice(0, 240) }
+      : {}),
+  };
+}
+
+export function getVoiceoverScriptVersions(
+  entry?: SavedVoiceoverScriptEntry | null
+): SavedVoiceoverScriptVersion[] {
+  if (!entry || !isValidSavedVoiceoverBase(entry)) return [];
+  const rawList: SavedVoiceoverScriptVersion[] = [toVoiceoverScriptVersion(entry)];
+  if (Array.isArray(entry.previousVersions)) {
+    for (const item of entry.previousVersions) {
+      if (isValidSavedVoiceoverBase(item)) {
+        rawList.push(toVoiceoverScriptVersion(item));
+      }
+    }
+  }
+  const deduped: SavedVoiceoverScriptVersion[] = [];
+  const seenIds = new Set<string>();
+  const seenContent = new Set<string>();
+  for (const v of rawList) {
+    const contentKey = `${v.scriptMy}::${v.generatedAt}`;
+    if (seenIds.has(v.id) || seenContent.has(contentKey)) continue;
+    seenIds.add(v.id);
+    seenContent.add(contentKey);
+    deduped.push(v);
+  }
+  deduped.sort((a, b) => parseIsoMs(b.generatedAt) - parseIsoMs(a.generatedAt));
+  return deduped.slice(0, MAX_SAVED_VERSIONS_PER_ITEM);
+}
+
+function buildVoiceoverEntryFromVersions(
+  versions: SavedVoiceoverScriptVersion[]
+): SavedVoiceoverScriptEntry | null {
+  if (versions.length === 0) return null;
+  const [latest, ...rest] = versions;
+  return {
+    ...latest,
+    ...(rest.length > 0 ? { previousVersions: rest } : {}),
+  };
+}
+
+export function mergeVoiceoverScriptEntries(
+  existing: SavedVoiceoverScriptEntry | undefined,
+  incoming: SavedVoiceoverScriptEntry | undefined
+): SavedVoiceoverScriptEntry | undefined {
+  if (!existing && !incoming) return undefined;
+  const combined = [
+    ...(incoming ? getVoiceoverScriptVersions(incoming) : []),
+    ...(existing ? getVoiceoverScriptVersions(existing) : []),
+  ];
+  const deduped: SavedVoiceoverScriptVersion[] = [];
+  const seenIds = new Set<string>();
+  const seenContent = new Set<string>();
+  for (const v of combined) {
+    const contentKey = `${v.scriptMy}::${v.generatedAt}`;
+    if (seenIds.has(v.id) || seenContent.has(contentKey)) continue;
+    seenIds.add(v.id);
+    seenContent.add(contentKey);
+    deduped.push(v);
+  }
+  deduped.sort((a, b) => parseIsoMs(b.generatedAt) - parseIsoMs(a.generatedAt));
+  return buildVoiceoverEntryFromVersions(deduped.slice(0, MAX_SAVED_VERSIONS_PER_ITEM)) ?? undefined;
+}
+
+export function sanitizeVoiceoverScriptsCache(
+  raw: unknown
+): Record<string, ProductVoiceoverScriptsMap> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, ProductVoiceoverScriptsMap> = {};
+  for (const [productId, styleMap] of Object.entries(raw as Record<string, unknown>)) {
+    if (!productId || !styleMap || typeof styleMap !== 'object' || Array.isArray(styleMap)) {
+      continue;
+    }
+    const cleanStyles: ProductVoiceoverScriptsMap = {};
+    for (const [styleId, entry] of Object.entries(styleMap as Record<string, unknown>)) {
+      if (!styleId || !isValidSavedVoiceoverBase(entry)) continue;
+      const built = buildVoiceoverEntryFromVersions(getVoiceoverScriptVersions(entry));
+      if (built) {
+        cleanStyles[styleId] = built;
+      }
+    }
+    if (Object.keys(cleanStyles).length > 0) {
+      result[productId] = cleanStyles;
+    }
+  }
+  return result;
+}
+
+export function loadVoiceoverScriptsCache(): Record<string, ProductVoiceoverScriptsMap> {
+  try {
+    const raw = localStorage.getItem(VOICEOVER_SCRIPTS_KEY);
+    if (!raw) return {};
+    return sanitizeVoiceoverScriptsCache(JSON.parse(raw));
+  } catch {
+    return {};
+  }
+}
+
+export function persistVoiceoverScriptsCache(
+  cache: Record<string, ProductVoiceoverScriptsMap>
+): void {
+  const clean = sanitizeVoiceoverScriptsCache(cache);
+  void writeStudioPromptsIdb('voiceover_scripts', clean);
+  try {
+    localStorage.setItem(VOICEOVER_SCRIPTS_KEY, JSON.stringify(clean));
+  } catch {
+    const entries = Object.entries(clean)
+      .sort((a, b) => {
+        const latestA = Math.max(0, ...Object.values(a[1]).map((e) => parseIsoMs(e.generatedAt)));
+        const latestB = Math.max(0, ...Object.values(b[1]).map((e) => parseIsoMs(e.generatedAt)));
+        return latestB - latestA;
+      })
+      .slice(0, 120);
+    try {
+      localStorage.setItem(VOICEOVER_SCRIPTS_KEY, JSON.stringify(Object.fromEntries(entries)));
+    } catch {
+      // Ignore gracefully — IndexedDB mirror still holds the full cache
+    }
+  }
+}
+
+export function mergeVoiceoverScriptsCaches(
+  local: Record<string, ProductVoiceoverScriptsMap>,
+  incoming: Record<string, ProductVoiceoverScriptsMap>
+): Record<string, ProductVoiceoverScriptsMap> {
+  const cleanLocal = sanitizeVoiceoverScriptsCache(local);
+  const cleanIncoming = sanitizeVoiceoverScriptsCache(incoming);
+  const merged: Record<string, ProductVoiceoverScriptsMap> = { ...cleanLocal };
+  for (const [productId, incStyles] of Object.entries(cleanIncoming)) {
+    const curStyles = { ...(merged[productId] ?? {}) };
+    for (const [styleId, incEntry] of Object.entries(incStyles)) {
+      const combined = mergeVoiceoverScriptEntries(curStyles[styleId], incEntry);
+      if (combined) {
+        curStyles[styleId] = combined;
+      }
+    }
+    if (Object.keys(curStyles).length > 0) {
+      merged[productId] = curStyles;
+    }
+  }
+  return merged;
+}
+
+export function getVoiceoverScriptsForProduct(productId: string): ProductVoiceoverScriptsMap {
+  if (!productId) return {};
+  const cache = loadVoiceoverScriptsCache();
+  return cache[productId] ?? {};
+}
+
+export function saveVoiceoverScriptForProduct(
+  productId: string,
+  styleId: string,
+  entry: SavedVoiceoverScriptEntry
+): ProductVoiceoverScriptsMap {
+  if (!productId || !styleId) return {};
+  const cache = loadVoiceoverScriptsCache();
+  const currentForProduct = cache[productId] ?? {};
+  const mergedEntry = mergeVoiceoverScriptEntries(currentForProduct[styleId], entry) ?? entry;
+  const nextForProduct: ProductVoiceoverScriptsMap = {
+    ...currentForProduct,
+    [styleId]: mergedEntry,
+  };
+  cache[productId] = nextForProduct;
+  persistVoiceoverScriptsCache(cache);
+  return nextForProduct;
+}
+
+export function deleteVoiceoverScriptVersionForProduct(
+  productId: string,
+  styleId: string,
+  versionId: string
+): ProductVoiceoverScriptsMap {
+  if (!productId || !styleId) return {};
+  const cache = loadVoiceoverScriptsCache();
+  const currentForProduct = { ...(cache[productId] ?? {}) };
+  const existing = currentForProduct[styleId];
+  if (!existing) return currentForProduct;
+  const remaining = getVoiceoverScriptVersions(existing).filter((v) => v.id !== versionId);
+  const rebuilt = buildVoiceoverEntryFromVersions(remaining);
+  if (rebuilt) {
+    currentForProduct[styleId] = rebuilt;
+  } else {
+    delete currentForProduct[styleId];
+  }
+  if (Object.keys(currentForProduct).length > 0) {
+    cache[productId] = currentForProduct;
+  } else {
+    delete cache[productId];
+  }
+  persistVoiceoverScriptsCache(cache);
+  return currentForProduct;
+}
+
+export interface PersistedVoiceoverUiState {
+  selectedStyleId?: string;
+  duration?: 'short_10s' | 'standard_15s' | 'full_30s';
+  includePrice?: boolean;
+  customNote?: string;
+}
+
+export function loadVoiceoverUiState(productId: string): PersistedVoiceoverUiState | null {
+  if (!productId) return null;
+  try {
+    const raw = localStorage.getItem(VOICEOVER_UI_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, PersistedVoiceoverUiState>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const entry = parsed[productId];
+    return entry && typeof entry === 'object' ? entry : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveVoiceoverUiState(
+  productId: string,
+  state: PersistedVoiceoverUiState
+): void {
+  if (!productId) return;
+  try {
+    const raw = localStorage.getItem(VOICEOVER_UI_KEY);
+    const current: Record<string, PersistedVoiceoverUiState> =
+      raw && typeof JSON.parse(raw) === 'object' ? JSON.parse(raw) : {};
+    current[productId] = state;
+    const entries = Object.entries(current).slice(-80);
+    localStorage.setItem(VOICEOVER_UI_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // Ignore gracefully
+  }
+}
+
 
 
 

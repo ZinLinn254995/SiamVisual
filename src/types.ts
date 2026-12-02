@@ -262,6 +262,8 @@ export interface DeepVideoIdeaBlueprint {
   };
   /** Generated 11-Lesson AI Visual Artist Master Production Sheet (Keyframe Image + I2V Motion Prompts). */
   visualProductionSheet?: AiVisualProductionSheet;
+  /** Auto-saved history of all generated AI Visual Production Sheets for this idea (newest first). */
+  visualProductionSheetHistory?: AiVisualProductionSheet[];
 }
 
 export type SeoLanguagePreference = 'auto' | 'my' | 'th' | 'en' | 'mix';
@@ -309,8 +311,10 @@ export interface ProductAiAnalysis {
   currentIdea?: DeepVideoIdeaBlueprint;
   /** User-saved favorite Video Ideas for this product (persisted in storage & backups). */
   savedIdeas?: DeepVideoIdeaBlueprint[];
-  /** Dedicated generated TikTok Shop SEO Pack (persisted across sessions & backups). */
+  /** Dedicated generated TikTok Shop SEO Pack (latest, persisted across sessions & backups). */
   tiktokSeoPack?: ProductTikTokSeoPack;
+  /** Auto-saved history of all generated TikTok Shop SEO Packs for this product (newest first). */
+  savedSeoPacks?: ProductTikTokSeoPack[];
   /** Legacy 3-concept strategy pack kept optional for backup & external AI prompt compatibility. */
   videoIdeasPack?: VideoIdeasStrategyPack;
   /** Legacy fields kept optional/populated for backup & prompt backward compatibility. */
@@ -683,7 +687,8 @@ export interface CreatorSearchHistoryEntry {
   creditsUsed: number | null;
 }
 
-export interface SavedStylePromptEntry {
+export interface SavedStylePromptVersion {
+  id: string;
   prompt: string;
   fitNoteMy: string;
   angleLabel: string;
@@ -691,7 +696,45 @@ export interface SavedStylePromptEntry {
   customNote?: string;
 }
 
+export interface SavedStylePromptEntry {
+  id?: string;
+  prompt: string;
+  fitNoteMy: string;
+  angleLabel: string;
+  generatedAt: string;
+  customNote?: string;
+  /** Auto-saved previous generations for this style (newest first, never deleted on regenerate). */
+  previousVersions?: SavedStylePromptVersion[];
+}
+
 export type ProductStylePromptsMap = Record<string, SavedStylePromptEntry>;
+
+export interface SavedVoiceoverScriptVersion {
+  id: string;
+  styleId: string;
+  styleName: string;
+  duration: 'short_10s' | 'standard_15s' | 'full_30s';
+  scriptMy: string;
+  ttsStyleInstruction: string;
+  suggestedVoiceName: string;
+  suggestedVoiceCharacterEn: string;
+  suggestedVoiceReasonMy: string;
+  alternativeVoiceName: string;
+  alternativeVoiceCharacterEn: string;
+  suggestedTemperature: number;
+  expressionNotesMy: string;
+  estimatedSeconds: number;
+  generatedAt: string;
+  customNote?: string;
+}
+
+export interface SavedVoiceoverScriptEntry extends Omit<SavedVoiceoverScriptVersion, 'id'> {
+  id?: string;
+  /** Auto-saved previous generations for this style (newest first, never deleted on regenerate). */
+  previousVersions?: SavedVoiceoverScriptVersion[];
+}
+
+export type ProductVoiceoverScriptsMap = Record<string, SavedVoiceoverScriptEntry>;
 
 export interface BackupPayload {
   app: 'SiamVisual';
@@ -705,6 +748,7 @@ export interface BackupPayload {
   productAnalysisCache?: Record<string, ProductAiAnalysis>;
   ideaPlansCache?: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
   stylePromptsCache?: Record<string, ProductStylePromptsMap>;
+  voiceoverScriptsCache?: Record<string, ProductVoiceoverScriptsMap>;
   productSnapshots?: Record<string, import('./types/metrics').ProductObservationSnapshot[]>;
   rankBoardSnapshot?: RankBoardSnapshot | null;
 }
