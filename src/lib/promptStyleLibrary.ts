@@ -25,6 +25,14 @@ import {
   AI_FREESTYLE_READY_MADE_PROMPT_STYLES,
   type AiFreestylePromptStyleId,
 } from './promptStyleAiFreestyle';
+import {
+  VIRAL_TOPUP_READY_MADE_PROMPT_STYLES,
+  type ViralTopupPromptStyleId,
+} from './promptStyleViralTopup';
+import {
+  ASMR_TOPUP_READY_MADE_PROMPT_STYLES,
+  type AsmrTopupPromptStyleId,
+} from './promptStyleAsmrTopup';
 
 export type ProductCategoryKey = Exclude<CategoryKey, 'all'>;
 
@@ -145,7 +153,9 @@ export type PromptStyleId =
   | CuratedPromptStyleId
   | CharacterInUsePromptStyleId
   | ComedyPromptStyleId
-  | AiFreestylePromptStyleId;
+  | AiFreestylePromptStyleId
+  | ViralTopupPromptStyleId
+  | AsmrTopupPromptStyleId;
 
 export interface ReadyMadePromptStyle {
   id: PromptStyleId;
@@ -904,6 +914,8 @@ export const READY_MADE_PROMPT_STYLES: ReadyMadePromptStyle[] = [
   ...CHARACTER_IN_USE_READY_MADE_PROMPT_STYLES,
   ...COMEDY_READY_MADE_PROMPT_STYLES,
   ...AI_FREESTYLE_READY_MADE_PROMPT_STYLES,
+  ...VIRAL_TOPUP_READY_MADE_PROMPT_STYLES,
+  ...ASMR_TOPUP_READY_MADE_PROMPT_STYLES,
 ];
 
 export function getReadyStyleById(styleId: PromptStyleId): ReadyMadePromptStyle {

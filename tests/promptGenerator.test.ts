@@ -41,8 +41,8 @@ function makeProduct(overrides: Partial<ProductItem> = {}): ProductItem {
   };
 }
 
-test('contains all 350 unique categorized ready-made styles in exact order across 16 categories', () => {
-  assert.equal(READY_MADE_PROMPT_STYLES.length, 350);
+test('contains all 425 unique categorized ready-made styles in exact order across 16 categories', () => {
+  assert.equal(READY_MADE_PROMPT_STYLES.length, 425);
   const first40Expected = [
     'Cinematic Luxury Reveal',
     'Magical Transformation',
@@ -105,42 +105,32 @@ test('contains all 350 unique categorized ready-made styles in exact order acros
   assert.equal(READY_MADE_PROMPT_STYLES[300].name, 'Total AI Freestyle');
   assert.equal(READY_MADE_PROMPT_STYLES[310].name, 'Unhinged Viral Chaos');
   assert.equal(READY_MADE_PROMPT_STYLES[349].name, "Ultimate AI Dealer's Choice");
+  assert.equal(READY_MADE_PROMPT_STYLES[350].name, 'Helicopter Sky Drop FOOH');
+  assert.equal(READY_MADE_PROMPT_STYLES[386].name, 'Holy-Grail Halo Spotlight');
+  assert.equal(READY_MADE_PROMPT_STYLES[387].name, 'Crisp Fingernail Tap Macro');
+  assert.equal(READY_MADE_PROMPT_STYLES[424].name, 'Zen River Stone Spa Stillness');
   assert.deepEqual(
     READY_MADE_PROMPT_STYLES.map((s) => s.number),
-    Array.from({ length: 350 }, (_, i) => i + 1),
+    Array.from({ length: 425 }, (_, i) => i + 1),
   );
 
   // Unique IDs and unique names
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 350);
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 350);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 425);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 425);
 
-  // Exactly 50 styles in Characters & Models, 50 in Character Try-On & In-Use, 50 in Comedy & Funny, 50 in AI Creative Freedom, and 50 across curated categories
-  const characterStyles = READY_MADE_PROMPT_STYLES.filter(
-    (s) => s.styleCategory === 'character_showcase',
-  );
-  assert.equal(characterStyles.length, 50);
-
-  const characterInUseStyles = READY_MADE_PROMPT_STYLES.filter(
-    (s) => s.styleCategory === 'character_in_use',
-  );
-  assert.equal(characterInUseStyles.length, 50);
-
-  const comedyStyles = READY_MADE_PROMPT_STYLES.filter(
-    (s) => s.styleCategory === 'comedy_funny',
-  );
-  assert.equal(comedyStyles.length, 50);
-
-  const aiFreestyleStyles = READY_MADE_PROMPT_STYLES.filter(
-    (s) => s.styleCategory === 'ai_freestyle',
-  );
-  assert.equal(aiFreestyleStyles.length, 50);
-
-  const curatedNewStyles = READY_MADE_PROMPT_STYLES.filter((s) =>
-    ['viral_tiktok_hooks', 'asmr_sensory', 'retro_cinema', 'festive_seasonal'].includes(
-      s.styleCategory,
-    ),
-  );
-  assert.equal(curatedNewStyles.length, 50);
+  // Completed 50-style categories
+  const full50Categories = [
+    'character_showcase',
+    'character_in_use',
+    'comedy_funny',
+    'ai_freestyle',
+    'viral_tiktok_hooks',
+    'asmr_sensory',
+  ] as const;
+  for (const catId of full50Categories) {
+    const catCount = READY_MADE_PROMPT_STYLES.filter((s) => s.styleCategory === catId).length;
+    assert.equal(catCount, 50, `Expected ${catId} to have 50 styles`);
+  }
 
   // Every style belongs to one of the 16 defined categories, and every category is populated
   assert.equal(PROMPT_STYLE_CATEGORIES.length, 16);
@@ -253,8 +243,8 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('Ready-Made Prompt'));
   assert.ok(withImageHtml.includes('data-testid="ai-custom-generate-btn"'));
   assert.ok(withImageHtml.includes('AI Custom Generate'));
-  assert.ok(withImageHtml.includes('All 350 Styles'));
-  assert.ok(withImageHtml.includes('All Categories (350)'));
+  assert.ok(withImageHtml.includes('All 425 Styles'));
+  assert.ok(withImageHtml.includes('All Categories (425)'));
   assert.ok(withImageHtml.includes('AI Creative Freedom'));
   assert.ok(withImageHtml.includes('Comedy &amp; Funny'));
   assert.ok(withImageHtml.includes('Characters &amp; Models'));
@@ -271,6 +261,10 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('Comedy Mic-Drop Finale'));
   assert.ok(withImageHtml.includes('Total AI Freestyle'));
   assert.ok(withImageHtml.includes('Unhinged Viral Chaos'));
+  assert.ok(withImageHtml.includes('Helicopter Sky Drop FOOH'));
+  assert.ok(withImageHtml.includes('Holy-Grail Halo Spotlight'));
+  assert.ok(withImageHtml.includes('Crisp Fingernail Tap Macro'));
+  assert.ok(withImageHtml.includes('Zen River Stone Spa Stillness'));
 
   const withoutImageHtml = renderToStaticMarkup(
     React.createElement(PromptGeneratorSection, {
@@ -286,7 +280,7 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withoutImageHtml.includes('Upload Product Image'));
 });
 
-test('server AI style prompt service validates all 350 style IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
+test('server AI style prompt service validates all 425 style IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
   assert.equal(isValidPromptStyleId('cinematic_luxury_reveal'), true);
   assert.equal(isValidPromptStyleId('velvet_curtain_reveal'), true);
   assert.equal(isValidPromptStyleId('fashion_model_runway_hold'), true);
@@ -301,6 +295,10 @@ test('server AI style prompt service validates all 350 style IDs, normalizes one
   assert.equal(isValidPromptStyleId('ai_total_freestyle'), true);
   assert.equal(isValidPromptStyleId('ai_unhinged_viral_chaos'), true);
   assert.equal(isValidPromptStyleId('ai_ultimate_surprise_finale'), true);
+  assert.equal(isValidPromptStyleId('fooh_helicopter_sky_drop'), true);
+  assert.equal(isValidPromptStyleId('tiktok_floating_halo_musthave'), true);
+  assert.equal(isValidPromptStyleId('asmr_fingernail_tap_macro'), true);
+  assert.equal(isValidPromptStyleId('asmr_moss_stone_spa_stillness'), true);
   assert.equal(isValidPromptStyleId('nonexistent_style'), false);
 
   assert.equal(
