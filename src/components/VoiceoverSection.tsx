@@ -148,11 +148,13 @@ export function VoiceoverSection({
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const requestSeqRef = useRef(0);
   const lastProductIdRef = useRef(product.id);
+  const syncedProductIdRef = useRef(product.id);
 
   // Reload per-product state when switching products
   useEffect(() => {
     if (lastProductIdRef.current === product.id) return;
     lastProductIdRef.current = product.id;
+    syncedProductIdRef.current = '';
     requestSeqRef.current += 1;
     const scripts = mergeVoiceoverMaps(
       getVoiceoverScriptsForProduct(product.id),
@@ -196,8 +198,12 @@ export function VoiceoverSection({
     });
   }, [savedVoiceoverScripts]);
 
-  // Persist UI preferences per product
+  // Persist UI preferences per product (only after switching has synced to the active product)
   useEffect(() => {
+    if (syncedProductIdRef.current !== product.id) {
+      syncedProductIdRef.current = product.id;
+      return;
+    }
     saveVoiceoverUiState(product.id, {
       selectedStyleId,
       duration,

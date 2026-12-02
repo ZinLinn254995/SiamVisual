@@ -100,6 +100,135 @@ test('recommends product-matched voiceover styles for clothing, skincare, gadget
     6,
   );
   assert.ok(gadgetSuggestions.some((s) => s.style.id === 'vo_tech_gadget_demo'));
+  assert.ok(gadgetSuggestions.some((s) => s.style.id === 'vo_audio_sound_immersion'));
+  assert.ok(
+    gadgetSuggestions.every(
+      (s) => s.style.category !== 'beauty_wellness_vo' && s.style.category !== 'fashion_apparel_vo',
+    ),
+  );
+
+  // Sunscreen gets dedicated sunscreen style; toothpaste does not get topical skincare texture style
+  const sunscreenSuggestions = getVoiceoverStyleSuggestions(
+    makeProduct({
+      id: 'vo-sunscreen-4',
+      category: 'beauty',
+      categoryLabel: { my: 'အလှကုန်', en: 'Beauty' },
+      thaiTitle: 'ครีมกันแดดทาหน้า SPF50+ PA++++ ไม่วอก',
+      clearTitle: { my: 'SPF50+ Sunscreen', en: 'SPF50+ Facial Sunscreen' },
+      whatItIs: { my: 'နေရောင်ကာခရင်မ်', en: 'Zero white-cast facial sunscreen' },
+      visualTags: ['sunscreen', 'spf'],
+    }),
+    6,
+  );
+  assert.ok(sunscreenSuggestions.some((s) => s.style.id === 'vo_bw_sunscreen_zero_whitecast'));
+
+  const toothpasteSuggestions = getVoiceoverStyleSuggestions(
+    makeProduct({
+      id: 'vo-oral-5',
+      category: 'beauty',
+      categoryLabel: { my: 'အလှကုန်', en: 'Personal Care' },
+      thaiTitle: 'ยาสีฟันฟอกฟันขาว ระงับกลิ่นปาก',
+      clearTitle: { my: 'Whitening Toothpaste', en: 'Whitening Toothpaste Fresh Breath' },
+      whatItIs: { my: 'သွားတိုက်ဆေး', en: 'Fresh breath whitening toothpaste' },
+      visualTags: ['toothpaste'],
+    }),
+    6,
+  );
+  assert.ok(toothpasteSuggestions.some((s) => s.style.id === 'vo_bw_oral_fresh_smile_ready'));
+  assert.ok(!toothpasteSuggestions.some((s) => s.style.id === 'vo_humid_non_sticky'));
+
+  // Cat products get cat style (never dog); dog products get dog style (never cat)
+  const catSuggestions = getVoiceoverStyleSuggestions(
+    makeProduct({
+      id: 'vo-cat-6',
+      category: 'pet',
+      categoryLabel: { my: 'အိမ်မွေးတိရစ္ဆာန်', en: 'Pet Supplies' },
+      thaiTitle: 'กระบะทรายแมว ห้องน้ำแมว เก็บกลิ่น',
+      clearTitle: { my: 'Cat Litter Box', en: 'Enclosed Cat Litter Box' },
+      whatItIs: { my: 'ကြောင်သဲပုံး', en: 'Odor control cat litter box' },
+      visualTags: ['cat', 'litter'],
+    }),
+    6,
+  );
+  assert.ok(catSuggestions.some((s) => s.style.id === 'vo_hl_cat_owner_approved_pick'));
+  assert.ok(!catSuggestions.some((s) => s.style.id === 'vo_hl_dog_walk_outing_gear'));
+
+  const dogSuggestions = getVoiceoverStyleSuggestions(
+    makeProduct({
+      id: 'vo-dog-7',
+      category: 'pet',
+      categoryLabel: { my: 'အိမ်မွေးတိရစ္ဆာန်', en: 'Pet Supplies' },
+      thaiTitle: 'สายจูงสุนัข ปลอกคอหมา สะท้อนแสง',
+      clearTitle: { my: 'Dog Leash Set', en: 'Reflective Dog Leash & Harness' },
+      whatItIs: { my: 'ခွေးလည်ပတ်ကြိုး', en: 'Reflective dog leash and harness' },
+      visualTags: ['dog', 'leash'],
+    }),
+    6,
+  );
+  assert.ok(dogSuggestions.some((s) => s.style.id === 'vo_hl_dog_walk_outing_gear'));
+  assert.ok(!dogSuggestions.some((s) => s.style.id === 'vo_hl_cat_owner_approved_pick'));
+
+  // Thai "ชาร์จ" (rechargeable) mosquito swatter must NOT be misclassified as tea/food
+  const mosquitoSuggestions = getVoiceoverStyleSuggestions(
+    makeProduct({
+      id: 'vo-bug-8',
+      category: 'home',
+      categoryLabel: { my: 'အိမ်သုံး', en: 'Home' },
+      thaiTitle: 'ไม้ตียุงไฟฟ้า ชาร์จแบตได้',
+      clearTitle: { my: 'Electric Mosquito Swatter', en: 'Electric Rechargeable Mosquito Swatter' },
+      whatItIs: { my: 'ခြင်ရိုက်တံ', en: 'Rechargeable mosquito swatter' },
+      visualTags: ['mosquito'],
+    }),
+    6,
+  );
+  assert.equal(mosquitoSuggestions[0]?.focus.subtype, 'home_kitchen');
+  assert.ok(mosquitoSuggestions.some((s) => s.style.id === 'vo_hl_mosquito_bug_peace_home'));
+
+  // General products must NEVER get pet comedy or wedding gift mismatches
+  const generalSuggestions = getVoiceoverStyleSuggestions(
+    makeProduct({
+      id: 'vo-general-9',
+      category: 'other' as ProductItem['category'],
+      categoryLabel: { my: 'အထွေထွေ', en: 'General' },
+      thaiTitle: 'ของใช้ประจำวันอเนกประสงค์',
+      clearTitle: { my: 'Everyday Utility Item', en: 'Everyday Multi-Use Utility Item' },
+      whatItIs: { my: 'နေ့စဉ်သုံးပစ္စည်း', en: 'Everyday practical multi-use item' },
+      visualTags: [],
+    }),
+    6,
+  );
+  assert.ok(!generalSuggestions.some((s) => s.style.id === 'vo_cc_pet_translator_funny_pov'));
+  assert.ok(!generalSuggestions.some((s) => s.style.id === 'vo_sg_wedding_couple_home_gift'));
+
+  // Spicy snack must get food craving and NOT cafe drink ritual; matcha drink gets cafe drink ritual
+  const snackSuggestions = getVoiceoverStyleSuggestions(
+    makeProduct({
+      id: 'vo-snack-10',
+      category: 'other' as ProductItem['category'],
+      categoryLabel: { my: 'အစားအသောက်', en: 'Food & Snack' },
+      thaiTitle: 'ขนมขบเคี้ยว ปลาหมึกอบกรอบ รสเผ็ด',
+      clearTitle: { my: 'Spicy Squid Snack', en: 'Crispy Spicy Grilled Squid Snack' },
+      whatItIs: { my: 'အစပ်ကြွပ်ရွမုန့်', en: 'Crispy spicy squid snack' },
+      visualTags: ['snack', 'spicy'],
+    }),
+    6,
+  );
+  assert.ok(snackSuggestions.some((s) => s.style.id === 'vo_food_craving_sensory'));
+  assert.ok(!snackSuggestions.some((s) => s.style.id === 'vo_cafe_at_home_drink'));
+
+  const matchaSuggestions = getVoiceoverStyleSuggestions(
+    makeProduct({
+      id: 'vo-matcha-11',
+      category: 'other' as ProductItem['category'],
+      categoryLabel: { my: 'အဖျော်ယမကာ', en: 'Beverage' },
+      thaiTitle: 'มัทฉะลาเต้ ผงชาเขียวญี่ปุ่น ชงเย็น',
+      clearTitle: { my: 'Matcha Green Tea Latte', en: 'Japanese Matcha Green Tea Latte Drink' },
+      whatItIs: { my: 'မတ်ချာလက်ဖက်ရည်', en: 'Iced matcha green tea latte drink powder' },
+      visualTags: ['matcha', 'drink'],
+    }),
+    6,
+  );
+  assert.ok(matchaSuggestions.some((s) => s.style.id === 'vo_cafe_at_home_drink'));
 });
 
 test('sanitizes clean copy-ready Myanmar voiceover text and validates style/duration inputs', () => {

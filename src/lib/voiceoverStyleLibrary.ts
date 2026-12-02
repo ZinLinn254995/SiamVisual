@@ -1,9 +1,9 @@
 import type { ProductItem } from '../types';
+import type { ProductPromptSubtype } from './promptStyleLibrary';
 import {
-  detectProductPromptFocus,
-  type ProductPromptFocusMeta,
-  type ProductPromptSubtype,
-} from './promptStyleLibrary';
+  recommendVoiceoverStylesForProduct,
+  type ProductVoiceoverStyleSuggestion,
+} from './voiceoverRecommendation';
 import {
   EXTENDED_VOICEOVER_SCRIPT_STYLES,
   type ExtendedVoiceoverStyleId,
@@ -1289,68 +1289,21 @@ export function getVoiceoverStyleById(styleId: VoiceoverStyleId): VoiceoverScrip
   return VOICEOVER_SCRIPT_STYLES.find((s) => s.id === styleId) ?? VOICEOVER_SCRIPT_STYLES[0];
 }
 
-export interface ProductVoiceoverStyleSuggestion {
-  style: VoiceoverScriptStyle;
-  categoryMeta: VoiceoverStyleCategoryMeta;
-  focus: ProductPromptFocusMeta;
-}
+export type { ProductVoiceoverStyleSuggestion };
 
 /**
- * Recommends a diversified set of top voiceover script styles matched to the exact product subtype.
+ * Recommends a diversified set of top voiceover script styles matched to the exact product,
+ * combining subtype affinity, domain-category gating, micro-niche keyword matching,
+ * mismatch guards, and price-tier awareness.
  */
 export function getVoiceoverStyleSuggestions(
   product: ProductItem,
   limit = 6,
 ): ProductVoiceoverStyleSuggestion[] {
-  const focus = detectProductPromptFocus(product);
-
-  const scored = VOICEOVER_SCRIPT_STYLES.map((style) => {
-    let score = 0;
-    const subtypeIdx = style.bestForSubtypes.indexOf(focus.subtype);
-    if (subtypeIdx !== -1) {
-      const specialtyBonus =
-        style.bestForSubtypes.length === 1
-          ? 32
-          : style.bestForSubtypes.length <= 3
-            ? 24
-            : 12;
-      score += 45 + specialtyBonus - subtypeIdx * 4;
-    } else if (style.bestForSubtypes.includes('general_product')) {
-      score += 20;
-    }
-    return { style, score };
-  });
-
-  scored.sort((a, b) => b.score - a.score || a.style.number - b.style.number);
-
-  // Diversify across the 5 categories first so the user sees varied voiceover angles
-  const picked: ProductVoiceoverStyleSuggestion[] = [];
-  const usedIds = new Set<VoiceoverStyleId>();
-  const usedCategories = new Set<VoiceoverStyleCategoryId>();
-
-  for (const item of scored) {
-    if (picked.length >= limit) break;
-    if (!usedCategories.has(item.style.category)) {
-      usedCategories.add(item.style.category);
-      usedIds.add(item.style.id);
-      picked.push({
-        style: item.style,
-        categoryMeta: getVoiceoverCategoryMeta(item.style.category),
-        focus,
-      });
-    }
-  }
-
-  for (const item of scored) {
-    if (picked.length >= limit) break;
-    if (usedIds.has(item.style.id)) continue;
-    usedIds.add(item.style.id);
-    picked.push({
-      style: item.style,
-      categoryMeta: getVoiceoverCategoryMeta(item.style.category),
-      focus,
-    });
-  }
-
-  return picked;
+  return recommendVoiceoverStylesForProduct(
+    product,
+    VOICEOVER_SCRIPT_STYLES,
+    getVoiceoverCategoryMeta,
+    limit,
+  );
 }

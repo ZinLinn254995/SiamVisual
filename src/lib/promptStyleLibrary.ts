@@ -1483,6 +1483,13 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'collagen',
       'shampoo',
       'conditioner',
+      'toothpaste',
+      'eyebrow',
+      'eyelash',
+      'hair oil',
+      'hair serum',
+      'body wash',
+      'deodorant',
       'เซรั่ม',
       'ครีม',
       'กันแดด',
@@ -1492,6 +1499,9 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'เครื่องสำอาง',
       'สกินแคร์',
       'แชมพู',
+      'ยาสีฟัน',
+      'น้ำยาบ้วนปาก',
+      'บำรุงผม',
       'မျက်နှာ',
       'အသားအရေ',
       'နှုတ်ခမ်းနီ',
@@ -1564,10 +1574,22 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'wireless',
       'usb',
       'electronic',
+      'laptop',
+      'phone stand',
+      'phone holder',
+      'car holder',
+      'adapter',
+      'earbuds',
+      'headphones',
       'หูฟัง',
       'ลำโพง',
       'พาวเวอร์แบงค์',
       'สายชาร์จ',
+      'ชาร์จเร็ว',
+      'ที่วางมือถือ',
+      'ที่วางโน้ตบุ๊ค',
+      'ขาตั้ง',
+      'ไม้เซลฟี่',
       'เคส',
       'พัดลม',
       'กล้อง',
@@ -1636,7 +1658,16 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'milk',
       'protein',
       'กาแฟ',
-      'ชา',
+      'ชาเขียว',
+      'ชานม',
+      'ชาไทย',
+      'ชาเย็น',
+      'ชาอู่หลง',
+      'ชาดำ',
+      'ใบชา',
+      'ผงชา',
+      'ชงชา',
+      'ชาสมุนไพร',
       'มัทฉะ',
       'เครื่องดื่ม',
       'ขนม',
@@ -1712,6 +1743,15 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'decor',
       'vase',
       'curtain',
+      'mosquito',
+      'swatter',
+      'chopper',
+      'blender',
+      'air fryer',
+      'broom',
+      'sponge',
+      'cleaner',
+      'grease',
       'ของใช้ในบ้าน',
       'ครัว',
       'แก้ว',
@@ -1719,6 +1759,12 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'หมอน',
       'ผ้าปู',
       'ทำความสะอาด',
+      'ไม้ถูพื้น',
+      'ขจัดคราบ',
+      'ไม้ตียุง',
+      'กันยุง',
+      'หม้อทอด',
+      'เครื่องปั่น',
       'အိမ်သုံး',
       'မီးဖိုချောင်',
       'ခွက်',
@@ -1778,9 +1824,15 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'posture',
       'health',
       'wellness',
+      'whey',
+      'prebiotic',
+      'electrolyte',
+      'yoga mat',
       'อาหารเสริม',
       'วิตามิน',
       'ไฟเบอร์',
+      'คอลลาเจน',
+      'เวย์โปรตีน',
       'นวด',
       'ออกกำลังกาย',
       'ဗီတာမင်',
@@ -1835,7 +1887,12 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'kibble',
       'grooming',
       'สัตว์เลี้ยง',
-      'หมา',
+      'น้องหมา',
+      'อาหารหมา',
+      'ปลอกคอหมา',
+      'สายจูงหมา',
+      'เสื้อหมา',
+      'ของเล่นหมา',
       'แมว',
       'สุนัข',
       'ခွေး',
@@ -1911,6 +1968,21 @@ function buildProductSearchHaystack(product: ProductItem): string {
     .toLowerCase();
 }
 
+const ASCII_KEYWORD_REGEX_CACHE = new Map<string, RegExp>();
+
+function matchesSubtypeKeyword(haystack: string, keyword: string): boolean {
+  if (/^[a-z0-9\s+-]+$/i.test(keyword)) {
+    let regex = ASCII_KEYWORD_REGEX_CACHE.get(keyword);
+    if (!regex) {
+      const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+      regex = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i');
+      ASCII_KEYWORD_REGEX_CACHE.set(keyword, regex);
+    }
+    return regex.test(haystack);
+  }
+  return haystack.includes(keyword);
+}
+
 function resolveSubtypeRule(product: ProductItem): SubtypeRule {
   const haystack = buildProductSearchHaystack(product);
   let bestRule: SubtypeRule | null = null;
@@ -1919,7 +1991,7 @@ function resolveSubtypeRule(product: ProductItem): SubtypeRule {
   for (const rule of SUBTYPE_RULES) {
     let matches = 0;
     for (const kw of rule.detectKeywords) {
-      if (haystack.includes(kw)) {
+      if (matchesSubtypeKeyword(haystack, kw)) {
         matches += kw.length >= 5 ? 2 : 1;
       }
     }
