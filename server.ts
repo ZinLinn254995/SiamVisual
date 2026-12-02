@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import fs from 'fs/promises';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type {
@@ -78,7 +79,9 @@ interface ServerRankBoardCacheFile {
   last30Day?: RankBoardSnapshot;
 }
 
-const RANK_BOARD_CACHE_DIR = path.resolve(__dirname, '.siamvisual-cache');
+const RANK_BOARD_CACHE_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), '.siamvisual-cache')
+  : path.resolve(__dirname, '.siamvisual-cache');
 const RANK_BOARD_CACHE_FILE = path.join(RANK_BOARD_CACHE_DIR, 'rank-board-latest.json');
 let rankBoardServerCache: ServerRankBoardCacheFile | null = null;
 
@@ -1255,9 +1258,8 @@ async function streamNdjsonAction<T>(
   }
 }
 
-async function startServer() {
+export function createApiApp(): express.Express {
   const app = express();
-  const PORT = 3000;
 
   app.use(express.json({ limit: '4mb' }));
 
@@ -2533,6 +2535,13 @@ async function startServer() {
     });
   });
 
+  return app;
+}
+
+async function startServer() {
+  const app = createApiApp();
+  const PORT = Number(process.env.PORT) || 3000;
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -2553,4 +2562,10 @@ async function startServer() {
   });
 }
 
-startServer();
+const isDirectExecution =
+  typeof process.argv[1] === 'string' &&
+  path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (!process.env.VERCEL && isDirectExecution) {
+  startServer();
+}
