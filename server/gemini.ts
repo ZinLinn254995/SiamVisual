@@ -3,8 +3,24 @@ import { GoogleGenAI, ThinkingLevel, type GenerateContentConfig } from '@google/
 let cachedClient: GoogleGenAI | null = null;
 let cachedApiKey: string | null = null;
 
+function sanitizeEnvSecret(raw: string | undefined): string | null {
+  if (!raw) return null;
+  let cleaned = raw.trim();
+  if (
+    (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+    (cleaned.startsWith("'") && cleaned.endsWith("'"))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  return cleaned || null;
+}
+
 export function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim() || process.env.API_KEY?.trim();
+  const apiKey =
+    sanitizeEnvSecret(process.env.GEMINI_API_KEY) ||
+    sanitizeEnvSecret(process.env.API_KEY) ||
+    sanitizeEnvSecret(process.env.GOOGLE_API_KEY) ||
+    sanitizeEnvSecret(process.env.GOOGLE_GENERATIVE_AI_API_KEY);
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY_MISSING');
   }

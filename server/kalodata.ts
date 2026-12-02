@@ -402,13 +402,35 @@ export function parseProductLinkInput(rawInput: string): {
   };
 }
 
+function sanitizeEnvSecret(raw: string | undefined): string | null {
+  if (!raw) return null;
+  let cleaned = raw.trim();
+  if (
+    (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+    (cleaned.startsWith("'") && cleaned.endsWith("'"))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  return cleaned || null;
+}
+
+function readEnvKalodataKey(): string | null {
+  return (
+    sanitizeEnvSecret(process.env.KALODATA_API_KEY) ||
+    sanitizeEnvSecret(process.env.KALODATA_KEY) ||
+    sanitizeEnvSecret(process.env.KALODATA_SECRET_KEY) ||
+    sanitizeEnvSecret(process.env.KALODATA_TOKEN) ||
+    sanitizeEnvSecret(process.env.VITE_KALODATA_API_KEY)
+  );
+}
+
 export function getActiveKalodataKey(): {
   key: string | null;
   source: 'env' | 'ui' | 'none';
 } {
   // Backend Secret (process.env.KALODATA_API_KEY) always takes strict precedence
   // and is never mixed with or overridden by a UI-entered session value.
-  const envKey = process.env.KALODATA_API_KEY?.trim();
+  const envKey = readEnvKalodataKey();
   if (envKey) {
     return { key: envKey, source: 'env' };
   }
@@ -1211,7 +1233,7 @@ export async function verifyAndConnectKalodataKey(
   rawKey: string
 ): Promise<KalodataStatus> {
   // Never mix or override a server Backend Secret with a UI-entered key.
-  if (process.env.KALODATA_API_KEY?.trim()) {
+  if (readEnvKalodataKey()) {
     throw new KalodataApiError(
       'KALODATA_UPSTREAM_ERROR',
       'Kalodata API key is already managed via server Backend Secrets and cannot be overridden from the browser.',
