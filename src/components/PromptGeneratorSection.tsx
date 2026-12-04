@@ -373,6 +373,10 @@ export function PromptGeneratorSection({
       sports_extreme_action: 0,
       fashion_runway_lookbook: 0,
       apparel_fabric_display: 0,
+      mens_neckdown_tryon: 0,
+      womens_neckdown_tryon: 0,
+      apparel_parcel_unboxing: 0,
+      apparel_luxury_unboxing: 0,
     };
     for (const style of basePoolStyles) {
       counts[style.styleCategory] += 1;

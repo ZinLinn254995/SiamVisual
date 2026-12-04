@@ -97,6 +97,22 @@ import {
   APPAREL_DISPLAY_READY_MADE_PROMPT_STYLES,
   type ApparelDisplayPromptStyleId,
 } from './promptStyleApparelDisplay';
+import {
+  MENS_NECKDOWN_READY_MADE_PROMPT_STYLES,
+  type MensNeckdownPromptStyleId,
+} from './promptStyleMensNeckdown';
+import {
+  WOMENS_NECKDOWN_READY_MADE_PROMPT_STYLES,
+  type WomensNeckdownPromptStyleId,
+} from './promptStyleWomensNeckdown';
+import {
+  APPAREL_PARCEL_UNBOXING_READY_MADE_PROMPT_STYLES,
+  type ApparelParcelUnboxingPromptStyleId,
+} from './promptStyleApparelParcelUnboxing';
+import {
+  APPAREL_LUXURY_UNBOXING_READY_MADE_PROMPT_STYLES,
+  type ApparelLuxuryUnboxingPromptStyleId,
+} from './promptStyleApparelLuxuryUnboxing';
 
 export type ProductCategoryKey = Exclude<CategoryKey, 'all'>;
 
@@ -119,7 +135,11 @@ export type PromptStyleCategoryId =
   | 'architecture_landmarks'
   | 'sports_extreme_action'
   | 'fashion_runway_lookbook'
-  | 'apparel_fabric_display';
+  | 'apparel_fabric_display'
+  | 'mens_neckdown_tryon'
+  | 'womens_neckdown_tryon'
+  | 'apparel_parcel_unboxing'
+  | 'apparel_luxury_unboxing';
 
 export interface PromptStyleCategoryMeta {
   id: PromptStyleCategoryId;
@@ -181,6 +201,26 @@ export const PROMPT_STYLE_CATEGORIES: PromptStyleCategoryMeta[] = [
     id: 'apparel_fabric_display',
     labelEn: 'Apparel Display & Fabric Lab',
     labelMy: 'အဝတ်အထည် Display နှင့် အထည်သားပြသမှု',
+  },
+  {
+    id: 'mens_neckdown_tryon',
+    labelEn: "Men's Neck-Down Try-On",
+    labelMy: 'အမျိုးသားဝတ် Neck-Down Try-On',
+  },
+  {
+    id: 'womens_neckdown_tryon',
+    labelEn: "Women's Neck-Down Try-On",
+    labelMy: 'အမျိုးသမီးဝတ် Neck-Down Try-On',
+  },
+  {
+    id: 'apparel_parcel_unboxing',
+    labelEn: 'Apparel Parcel & Haul Unboxing',
+    labelMy: 'အဝတ်အစား ပါဆယ်နှင့် Haul Unboxing',
+  },
+  {
+    id: 'apparel_luxury_unboxing',
+    labelEn: 'Boutique & Luxury Apparel Unboxing',
+    labelMy: 'Boutique နှင့် Luxury အဝတ်အစား Unboxing',
   },
 ];
 
@@ -271,7 +311,11 @@ export type PromptStyleId =
   | ArchitecturePromptStyleId
   | SportsActionPromptStyleId
   | FashionRunwayPromptStyleId
-  | ApparelDisplayPromptStyleId;
+  | ApparelDisplayPromptStyleId
+  | MensNeckdownPromptStyleId
+  | WomensNeckdownPromptStyleId
+  | ApparelParcelUnboxingPromptStyleId
+  | ApparelLuxuryUnboxingPromptStyleId;
 
 export interface ReadyMadePromptStyle {
   id: PromptStyleId;
@@ -1098,6 +1142,10 @@ export const READY_MADE_PROMPT_STYLES: ReadyMadePromptStyle[] = [
   ...SPORTS_ACTION_READY_MADE_PROMPT_STYLES,
   ...FASHION_RUNWAY_READY_MADE_PROMPT_STYLES,
   ...APPAREL_DISPLAY_READY_MADE_PROMPT_STYLES,
+  ...MENS_NECKDOWN_READY_MADE_PROMPT_STYLES,
+  ...WOMENS_NECKDOWN_READY_MADE_PROMPT_STYLES,
+  ...APPAREL_PARCEL_UNBOXING_READY_MADE_PROMPT_STYLES,
+  ...APPAREL_LUXURY_UNBOXING_READY_MADE_PROMPT_STYLES,
 ];
 
 export function getReadyStyleById(styleId: PromptStyleId): ReadyMadePromptStyle {
@@ -1237,11 +1285,14 @@ const SUBTYPE_RULES: SubtypeRule[] = [
     preferredCategories: [
       'fashion_runway_lookbook',
       'apparel_fabric_display',
+      'womens_neckdown_tryon',
+      'mens_neckdown_tryon',
+      'apparel_parcel_unboxing',
+      'apparel_luxury_unboxing',
       'character_in_use',
       'unboxing_demo_lab',
       'viral_tiktok_hooks',
       'luxury_editorial',
-      'lifestyle_scene',
     ],
     styleKeywords: [
       'outfit',
@@ -2206,6 +2257,14 @@ function buildSuggestionReasonMy(
       return 'Model ဝတ်ဆင်ပြသပြီး Lookbook ပုံစံ ဖန်တီးရန်';
     case 'apparel_fabric_display':
       return 'Model မပါဘဲ Product အသေးစိတ် တိတိကျကျ ပြရန်';
+    case 'mens_neckdown_tryon':
+      return 'အမျိုးသားဝတ် အင်္ကျီ/ဘောင်းဘီ Fit ကို မျက်နှာမပါဘဲ Neck-Down ပြရန်';
+    case 'womens_neckdown_tryon':
+      return 'အမျိုးသမီးဝတ် ဂါဝန်/အင်္ကျီ Fit ကို မျက်နှာမပါဘဲ Neck-Down ပြရန်';
+    case 'apparel_parcel_unboxing':
+      return 'အဝတ်အစား ပါဆယ်ဖောက်ပြပြီး အထည်သားနှင့် Quality ယုံကြည်မှုတိုးစေရန်';
+    case 'apparel_luxury_unboxing':
+      return 'Boutique/Luxury ဘူးဖွင့်ပြပြီး အဝတ်အစား Brand တန်ဖိုးမြှင့်တင်ရန်';
     default:
       return 'ဒီ Product အတွက် ထူးခြားဆွဲဆောင်မှုရှိမည့် Visual Angle';
   }

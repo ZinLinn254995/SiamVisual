@@ -44,8 +44,8 @@ function makeProduct(overrides: Partial<ProductItem> = {}): ProductItem {
   };
 }
 
-test('contains all 1100 unique categorized ready-made styles in exact order across 22 categories', () => {
-  assert.equal(READY_MADE_PROMPT_STYLES.length, 1100);
+test('contains all 1300 unique categorized ready-made styles in exact order across 26 categories', () => {
+  assert.equal(READY_MADE_PROMPT_STYLES.length, 1300);
   const first40Expected = [
     'Cinematic Luxury Reveal',
     'Magical Transformation',
@@ -144,23 +144,31 @@ test('contains all 1100 unique categorized ready-made styles in exact order acro
   assert.equal(READY_MADE_PROMPT_STYLES[1049].name, 'Global Flagship Campaign Finale');
   assert.equal(READY_MADE_PROMPT_STYLES[1050].name, 'Invisible Ghost Mannequin 360°');
   assert.equal(READY_MADE_PROMPT_STYLES[1099].name, 'Signature Fashion House #1100 Finale');
+  assert.equal(READY_MADE_PROMPT_STYLES[1100].name, "Men's Mirror Neck-Down Turn");
+  assert.equal(READY_MADE_PROMPT_STYLES[1149].name, "Men's 180° Neck-Down Hero Orbit");
+  assert.equal(READY_MADE_PROMPT_STYLES[1150].name, "Women's Mirror Neck-Down Turn");
+  assert.equal(READY_MADE_PROMPT_STYLES[1199].name, "Women's 180° Neck-Down Hero Orbit");
+  assert.equal(READY_MADE_PROMPT_STYLES[1200].name, 'Apparel Poly Mailer Bed Tear');
+  assert.equal(READY_MADE_PROMPT_STYLES[1249].name, 'Viral Apparel Haul Master Unboxing');
+  assert.equal(READY_MADE_PROMPT_STYLES[1250].name, 'Magnetic Fashion Box Apparel Unbox');
+  assert.equal(READY_MADE_PROMPT_STYLES[1299].name, 'Grand Atelier #1300 Master Unboxing');
   assert.deepEqual(
     READY_MADE_PROMPT_STYLES.map((s) => s.number),
-    Array.from({ length: 1100 }, (_, i) => i + 1),
+    Array.from({ length: 1300 }, (_, i) => i + 1),
   );
 
   // Unique IDs and unique names
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 1100);
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 1100);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 1300);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 1300);
 
-  // All 22 categories completed at 50 styles each (22 * 50 = 1100)
+  // All 26 categories completed at 50 styles each (26 * 50 = 1300)
   for (const category of PROMPT_STYLE_CATEGORIES) {
     const catCount = READY_MADE_PROMPT_STYLES.filter((s) => s.styleCategory === category.id).length;
     assert.equal(catCount, 50, `Expected ${category.id} to have 50 styles`);
   }
 
-  // Every style belongs to one of the 22 defined categories, and every category is populated
-  assert.equal(PROMPT_STYLE_CATEGORIES.length, 22);
+  // Every style belongs to one of the 26 defined categories, and every category is populated
+  assert.equal(PROMPT_STYLE_CATEGORIES.length, 26);
   const validCategoryIds = new Set(PROMPT_STYLE_CATEGORIES.map((c) => c.id));
   const usedCategoryIds = new Set<string>();
 
@@ -172,6 +180,47 @@ test('contains all 1100 unique categorized ready-made styles in exact order acro
     assert.ok(style.bestForCategories.length > 0, `bestForCategories empty for ${style.name}`);
   }
   assert.equal(usedCategoryIds.size, PROMPT_STYLE_CATEGORIES.length);
+
+  // Every Men's & Women's Neck-Down Try-On prompt enforces faceless/neck-down framing
+  const neckDownStyles = READY_MADE_PROMPT_STYLES.filter(
+    (s) => s.styleCategory === 'mens_neckdown_tryon' || s.styleCategory === 'womens_neckdown_tryon',
+  );
+  assert.equal(neckDownStyles.length, 100);
+  const fashionSample = makeProduct({ category: 'fashion', clearTitle: { my: 'အင်္ကျီ', en: 'Shirt' } });
+  for (const style of neckDownStyles) {
+    const res = generateReadyStylePrompt({
+      styleId: style.id,
+      product: fashionSample,
+      hasReferenceImage: true,
+    });
+    assert.ok(res.prompt);
+    assert.match(
+      res.prompt,
+      /(faceless|neck-down|no face|cropped strictly below|below the chin|below the neck|below the jawline|below the collarbone|lower-body|waist down)/i,
+      `Expected neck-down/faceless framing in ${style.id}`,
+    );
+  }
+
+  // Every Apparel Parcel & Luxury Unboxing style explicitly highlights apparel unboxing & packaging
+  const apparelUnboxingStyles = READY_MADE_PROMPT_STYLES.filter(
+    (s) =>
+      s.styleCategory === 'apparel_parcel_unboxing' ||
+      s.styleCategory === 'apparel_luxury_unboxing',
+  );
+  assert.equal(apparelUnboxingStyles.length, 100);
+  for (const style of apparelUnboxingStyles) {
+    const res = generateReadyStylePrompt({
+      styleId: style.id,
+      product: fashionSample,
+      hasReferenceImage: true,
+    });
+    assert.ok(res.prompt);
+    assert.match(
+      res.prompt,
+      /(unbox|unboxing|parcel|mailer|pouch|box|garment|tissue|ribbon|bag|sleeve|wrap)/i,
+      `Expected apparel unboxing framing in ${style.id}`,
+    );
+  }
 });
 
 test('strictly blocks prompt generation when no reference product image is provided', () => {
@@ -335,8 +384,8 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('Ready-Made Prompt'));
   assert.ok(withImageHtml.includes('data-testid="ai-custom-generate-btn"'));
   assert.ok(withImageHtml.includes('AI Custom Generate'));
-  assert.ok(withImageHtml.includes('Ready-Made Prompt Styles (1100)'));
-  assert.ok(withImageHtml.includes('All Categories (1100)'));
+  assert.ok(withImageHtml.includes('Ready-Made Prompt Styles (1300)'));
+  assert.ok(withImageHtml.includes('All Categories (1300)'));
   assert.ok(!withImageHtml.includes('Best for This Product'));
   assert.ok(!withImageHtml.includes('Best match for this product'));
   assert.ok(withImageHtml.includes('AI Creative Freedom'));
@@ -353,6 +402,10 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('Sports, Motorsport &amp; Action'));
   assert.ok(withImageHtml.includes('Fashion Lookbook &amp; Runway'));
   assert.ok(withImageHtml.includes('Apparel Display &amp; Fabric Lab'));
+  assert.ok(withImageHtml.includes('Men&#x27;s Neck-Down Try-On'));
+  assert.ok(withImageHtml.includes('Women&#x27;s Neck-Down Try-On'));
+  assert.ok(withImageHtml.includes('Apparel Parcel &amp; Haul Unboxing'));
+  assert.ok(withImageHtml.includes('Boutique &amp; Luxury Apparel Unboxing'));
   assert.ok(withImageHtml.includes('Giant Billboard Illusion'));
   assert.ok(withImageHtml.includes('Midnight Champagne Countdown'));
   assert.ok(withImageHtml.includes('Outfit Mirror Try-On'));
@@ -397,6 +450,10 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('Global Flagship Campaign Finale'));
   assert.ok(withImageHtml.includes('Invisible Ghost Mannequin 360°'));
   assert.ok(withImageHtml.includes('Signature Fashion House #1100 Finale'));
+  assert.ok(withImageHtml.includes('Men&#x27;s Mirror Neck-Down Turn'));
+  assert.ok(withImageHtml.includes('Women&#x27;s 180° Neck-Down Hero Orbit'));
+  assert.ok(withImageHtml.includes('Apparel Poly Mailer Bed Tear'));
+  assert.ok(withImageHtml.includes('Grand Atelier #1300 Master Unboxing'));
 
   const withoutImageHtml = renderToStaticMarkup(
     React.createElement(PromptGeneratorSection, {
@@ -469,7 +526,7 @@ test('pickRandomPromptCandidate samples across all 1100 ready-made styles and sa
   );
 });
 
-test('server AI style prompt service validates all 1100 style IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
+test('server AI style prompt service validates all 1300 style IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
   assert.equal(isValidPromptStyleId('cinematic_luxury_reveal'), true);
   assert.equal(isValidPromptStyleId('velvet_curtain_reveal'), true);
   assert.equal(isValidPromptStyleId('fashion_model_runway_hold'), true);
@@ -520,6 +577,14 @@ test('server AI style prompt service validates all 1100 style IDs, normalizes on
   assert.equal(isValidPromptStyleId('look_global_billboard_cover_walk'), true);
   assert.equal(isValidPromptStyleId('garment_ghost_mannequin_360'), true);
   assert.equal(isValidPromptStyleId('garment_signature_1100_atelier'), true);
+  assert.equal(isValidPromptStyleId('mnd_mirror_360_turn'), true);
+  assert.equal(isValidPromptStyleId('mnd_mens_lookbook_master_orbit'), true);
+  assert.equal(isValidPromptStyleId('wnd_mirror_graceful_turn'), true);
+  assert.equal(isValidPromptStyleId('wnd_womens_lookbook_master_orbit'), true);
+  assert.equal(isValidPromptStyleId('aunb_poly_mailer_tear_bed'), true);
+  assert.equal(isValidPromptStyleId('aunb_tiktok_shop_viral_haul_finale'), true);
+  assert.equal(isValidPromptStyleId('blux_magnetic_fashion_box_open'), true);
+  assert.equal(isValidPromptStyleId('blux_couture_atelier_grand_unboxing'), true);
   assert.equal(isValidPromptStyleId('nonexistent_style'), false);
 
   assert.equal(
