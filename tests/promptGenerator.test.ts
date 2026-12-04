@@ -11,6 +11,7 @@ import {
   getProductPromptSuggestions,
   getRecommendedPromptStyleIds,
   getValidProductReferenceImages,
+  pickRandomPromptCandidate,
 } from '../src/lib/promptStyleLibrary';
 import { PromptGeneratorSection } from '../src/components/PromptGeneratorSection';
 import {
@@ -326,6 +327,8 @@ test('SSR renders generated one-line prompt when product image exists, and block
 
   assert.ok(withImageHtml.includes('data-testid="generated-one-line-prompt"'));
   assert.ok(withImageHtml.includes('data-testid="copy-ready-made-prompt-btn"'));
+  assert.ok(withImageHtml.includes('data-testid="random-prompt-copy-btn"'));
+  assert.ok(withImageHtml.includes('Random Prompt Copy'));
   assert.ok(withImageHtml.includes('data-testid="product-prompt-suggestions"'));
   assert.ok(withImageHtml.includes('Prompt Suggestions'));
   assert.ok(withImageHtml.includes('More ideas'));
@@ -405,8 +408,65 @@ test('SSR renders generated one-line prompt when product image exists, and block
 
   assert.ok(withoutImageHtml.includes('data-testid="reference-image-required-gate"'));
   assert.ok(!withoutImageHtml.includes('data-testid="generated-one-line-prompt"'));
+  assert.ok(!withoutImageHtml.includes('data-testid="random-prompt-copy-btn"'));
   assert.ok(!withoutImageHtml.includes('data-testid="ai-custom-generate-btn"'));
   assert.ok(withoutImageHtml.includes('Upload Product Image'));
+});
+
+test('pickRandomPromptCandidate samples across all 1100 ready-made styles and saved AI prompts while respecting reference image gate', () => {
+  const product = makeProduct();
+
+  // Blocked when no reference image
+  assert.equal(
+    pickRandomPromptCandidate({
+      product,
+      hasReferenceImage: false,
+    }),
+    null,
+  );
+
+  // Picks from ready-made pool and excludes previous key
+  const firstPick = pickRandomPromptCandidate({
+    product,
+    hasReferenceImage: true,
+    randomFn: () => 0,
+  });
+  assert.ok(firstPick);
+  assert.equal(firstPick.source, 'ready');
+  assert.equal(firstPick.styleNumber, 1);
+  assert.match(firstPick.prompt, /reference image/i);
+
+  const secondPick = pickRandomPromptCandidate({
+    product,
+    hasReferenceImage: true,
+    excludeKey: firstPick.key,
+    randomFn: () => 0,
+  });
+  assert.ok(secondPick);
+  assert.notEqual(secondPick.key, firstPick.key);
+  assert.equal(secondPick.styleNumber, 2);
+
+  // Includes saved AI custom prompts in the random pool
+  const aiPick = pickRandomPromptCandidate({
+    product,
+    hasReferenceImage: true,
+    savedAiPrompts: [
+      {
+        styleId: 'cinematic_luxury_reveal',
+        versionId: 'ai-v1',
+        prompt: 'Saved AI random prompt preserving the exact product from the reference image unchanged.',
+        angleLabel: 'Luxury AI',
+      },
+    ],
+    randomFn: () => 0.999999,
+  });
+  assert.ok(aiPick);
+  assert.equal(aiPick.source, 'ai');
+  assert.equal(aiPick.versionId, 'ai-v1');
+  assert.equal(
+    aiPick.prompt,
+    'Saved AI random prompt preserving the exact product from the reference image unchanged.',
+  );
 });
 
 test('server AI style prompt service validates all 1100 style IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {

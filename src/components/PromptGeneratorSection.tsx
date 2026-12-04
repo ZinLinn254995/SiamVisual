@@ -9,6 +9,7 @@ import {
   Loader2,
   RefreshCw,
   Search,
+  Shuffle,
   Sparkles,
   Trash2,
   Wand2,
@@ -23,6 +24,7 @@ import {
   getProductPromptSuggestions,
   getPromptStyleCategoryMeta,
   getValidProductReferenceImages,
+  pickRandomPromptCandidate,
   type PromptStyleCategoryId,
   type PromptStyleId,
 } from '../lib/promptStyleLibrary';
@@ -177,11 +179,20 @@ export function PromptGeneratorSection({
   );
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [lastRandomCopied, setLastRandomCopied] = useState<{
+    key: string;
+    styleId: PromptStyleId;
+    styleNumber: number;
+    styleName: string;
+    source: 'ready' | 'ai';
+    angleLabel?: string;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const outputRef = useRef<HTMLDivElement | null>(null);
   const aiRequestSeqRef = useRef(0);
   const lastProductIdRef = useRef(product.id);
+  const pendingRandomAiVersionRef = useRef<string | null>(null);
 
   // Load persisted prompts & UI selections when switching products in Product Studio
   useEffect(() => {
@@ -203,6 +214,8 @@ export function PromptGeneratorSection({
     setCustomNote(savedUi?.customNote ?? '');
     setIsGeneratingAi(false);
     setAiError(null);
+    setLastRandomCopied(null);
+    pendingRandomAiVersionRef.current = null;
     setSuggestionPage(0);
     setSelectedStyleId(
       resolveValidStyleId(externalSelectedStyleId) ??
@@ -286,6 +299,11 @@ export function PromptGeneratorSection({
   const latestAiVersionId = activeAiVersions[0]?.id ?? null;
 
   useEffect(() => {
+    if (pendingRandomAiVersionRef.current) {
+      setSelectedAiVersionId(pendingRandomAiVersionRef.current);
+      pendingRandomAiVersionRef.current = null;
+      return;
+    }
     setSelectedAiVersionId(null);
   }, [selectedStyleId, latestAiVersionId]);
 
@@ -526,9 +544,62 @@ export function PromptGeneratorSection({
 
   const readyCopyKey = `prompt-gen-${readyResult.style.id}-ready`;
   const aiCopyKey = `prompt-gen-${readyResult.style.id}-ai-${activeAiVersion?.id ?? 'latest'}`;
+  const randomCopyKey = `prompt-gen-${product.id}-random`;
   const isReadyCopied = copiedKey === readyCopyKey;
   const isAiCopied = copiedKey === aiCopyKey;
+  const isRandomCopied = copiedKey === randomCopyKey;
   const formattedNumber = String(readyResult.style.number).padStart(2, '0');
+
+  const handleRandomPromptCopy = () => {
+    if (!hasReferenceImage) return;
+    const savedAiPool: Array<{
+      styleId: PromptStyleId;
+      versionId: string;
+      prompt: string;
+      angleLabel?: string;
+    }> = [];
+    for (const [key, entry] of Object.entries(aiPromptsByStyle)) {
+      const validId = resolveValidStyleId(key);
+      if (!validId || !entry) continue;
+      for (const ver of getStylePromptVersions(entry)) {
+        if (ver.prompt?.trim()) {
+          savedAiPool.push({
+            styleId: validId,
+            versionId: ver.id,
+            prompt: ver.prompt,
+            angleLabel: ver.angleLabel,
+          });
+        }
+      }
+    }
+
+    const picked = pickRandomPromptCandidate({
+      product,
+      hasReferenceImage: true,
+      savedAiPrompts: savedAiPool,
+      excludeKey: lastRandomCopied?.key ?? `ready:${selectedStyleId}`,
+    });
+    if (!picked) return;
+
+    onCopyText(randomCopyKey, picked.prompt);
+    setSelectedStyleId(picked.styleId);
+    setAiError(null);
+    if (picked.source === 'ai' && picked.versionId) {
+      pendingRandomAiVersionRef.current = picked.versionId;
+      setSelectedAiVersionId(picked.versionId);
+    } else {
+      pendingRandomAiVersionRef.current = null;
+      setSelectedAiVersionId(null);
+    }
+    setLastRandomCopied({
+      key: picked.key,
+      styleId: picked.styleId,
+      styleNumber: picked.styleNumber,
+      styleName: picked.styleName,
+      source: picked.source,
+      angleLabel: picked.angleLabel,
+    });
+  };
 
   return (
     <section aria-label="Prompt generator" className="mt-3.5 space-y-3.5">
@@ -685,22 +756,52 @@ export function PromptGeneratorSection({
 
         {/* Generated One-Line Prompt Output Area */}
         <div className="p-4 sm:p-5">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className="font-mono text-xs font-semibold tabular-nums text-teal-600 dark:text-teal-400">
-                {formattedNumber}
-              </span>
-              <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
-                {readyResult.style.name}
-              </h2>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                {activeStyleCategoryMeta.labelEn}
-              </span>
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="font-mono text-xs font-semibold tabular-nums text-teal-600 dark:text-teal-400">
+                  {formattedNumber}
+                </span>
+                <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
+                  {readyResult.style.name}
+                </h2>
+                <span className="text-slate-300 dark:text-slate-700">·</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  {activeStyleCategoryMeta.labelEn}
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                {readyResult.style.descMy}
+              </p>
             </div>
-            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-              {readyResult.style.descMy}
-            </p>
+
+            {readyPromptText && (
+              <button
+                type="button"
+                data-testid="random-prompt-copy-btn"
+                onClick={handleRandomPromptCopy}
+                title="ရှိသမျှ Prompt အားလုံးထဲမှ Random Prompt တစ်ခုကို ချက်ချင်း Copy ကူးမည်"
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                  isRandomCopied
+                    ? 'bg-emerald-600 border-emerald-600 text-white'
+                    : 'bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 border-teal-600 dark:border-teal-500 text-white dark:text-slate-950'
+                }`}
+              >
+                {isRandomCopied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span className="tabular-nums">
+                      Copied #{String(lastRandomCopied?.styleNumber ?? readyResult.style.number).padStart(2, '0')}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Shuffle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Random Prompt Copy</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
 
           {readyPromptText ? (

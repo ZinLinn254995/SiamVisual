@@ -2420,3 +2420,117 @@ export function generateReadyStylePrompt(params: {
     fitNoteEn,
   };
 }
+
+export interface RandomSavedAiPromptInput {
+  styleId: PromptStyleId;
+  versionId: string;
+  prompt: string;
+  angleLabel?: string;
+}
+
+export interface RandomPromptPickResult {
+  key: string;
+  source: 'ready' | 'ai';
+  styleId: PromptStyleId;
+  styleNumber: number;
+  styleName: string;
+  prompt: string;
+  versionId?: string;
+  angleLabel?: string;
+}
+
+/**
+ * Picks one random prompt from ALL available prompts in Prompt Generator
+ * (all ready-made styles plus any saved AI custom prompts for this product),
+ * avoiding immediate repetition when more than one candidate exists.
+ */
+export function pickRandomPromptCandidate(params: {
+  product: ProductItem;
+  hasReferenceImage: boolean;
+  savedAiPrompts?: RandomSavedAiPromptInput[];
+  excludeKey?: string | null;
+  randomFn?: () => number;
+}): RandomPromptPickResult | null {
+  if (!params.hasReferenceImage) return null;
+
+  type Candidate =
+    | {
+        key: string;
+        source: 'ready';
+        style: ReadyMadePromptStyle;
+      }
+    | {
+        key: string;
+        source: 'ai';
+        style: ReadyMadePromptStyle;
+        versionId: string;
+        prompt: string;
+        angleLabel?: string;
+      };
+
+  const candidates: Candidate[] = READY_MADE_PROMPT_STYLES.map((style) => ({
+    key: `ready:${style.id}`,
+    source: 'ready' as const,
+    style,
+  }));
+
+  if (params.savedAiPrompts && params.savedAiPrompts.length > 0) {
+    const byId = new Map(READY_MADE_PROMPT_STYLES.map((s) => [s.id, s]));
+    for (const saved of params.savedAiPrompts) {
+      const trimmed = saved.prompt?.replace(/\s+/g, ' ').trim();
+      const style = byId.get(saved.styleId);
+      if (!trimmed || !style) continue;
+      candidates.push({
+        key: `ai:${saved.styleId}:${saved.versionId}`,
+        source: 'ai',
+        style,
+        versionId: saved.versionId,
+        prompt: trimmed,
+        angleLabel: saved.angleLabel,
+      });
+    }
+  }
+
+  if (candidates.length === 0) return null;
+
+  const filtered =
+    params.excludeKey && candidates.length > 1
+      ? candidates.filter((item) => item.key !== params.excludeKey)
+      : candidates;
+  const pool = filtered.length > 0 ? filtered : candidates;
+
+  const rand = params.randomFn ?? Math.random;
+  const rawIndex = Math.floor(rand() * pool.length);
+  const safeIndex = Math.max(0, Math.min(pool.length - 1, Number.isFinite(rawIndex) ? rawIndex : 0));
+  const chosen = pool[safeIndex];
+
+  if (chosen.source === 'ai') {
+    return {
+      key: chosen.key,
+      source: 'ai',
+      styleId: chosen.style.id,
+      styleNumber: chosen.style.number,
+      styleName: chosen.style.name,
+      prompt: chosen.prompt,
+      versionId: chosen.versionId,
+      angleLabel: chosen.angleLabel,
+    };
+  }
+
+  const generated = generateReadyStylePrompt({
+    styleId: chosen.style.id,
+    product: params.product,
+    hasReferenceImage: true,
+  });
+  if (!generated.prompt) return null;
+
+  return {
+    key: chosen.key,
+    source: 'ready',
+    styleId: chosen.style.id,
+    styleNumber: chosen.style.number,
+    styleName: chosen.style.name,
+    prompt: generated.prompt,
+  };
+}
+
