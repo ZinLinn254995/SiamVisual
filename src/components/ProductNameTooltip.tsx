@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Languages, RotateCw, X } from 'lucide-react';
+import { copyTextToClipboard } from '../lib/clipboard';
 import {
   fetchProductTitleTranslations,
   getKnownTitleTranslations,
@@ -271,15 +272,12 @@ export function ProductTitleTooltipProvider({ children }: { children: ReactNode 
   }, [active, closeTooltip, computePosition]);
 
   async function handleCopy(code: TooltipLanguageCode, value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedCode(code);
-      window.setTimeout(() => {
-        setCopiedCode((prev) => (prev === code ? null : prev));
-      }, 1500);
-    } catch {
-      // Ignore clipboard permission errors
-    }
+    const ok = await copyTextToClipboard(value);
+    if (!ok) return;
+    setCopiedCode(code);
+    window.setTimeout(() => {
+      setCopiedCode((prev) => (prev === code ? null : prev));
+    }, 1500);
   }
 
   return (

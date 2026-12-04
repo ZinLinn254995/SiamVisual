@@ -18,6 +18,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { copyTextToClipboard } from '../lib/clipboard';
 import {
   calculateCreatorSalesShare,
   formatCreatorRankBadge,
@@ -350,15 +351,12 @@ export function CreatorDetailModal({
   }
 
   async function handleCopyContact(key: string, value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedKey(key);
-      window.setTimeout(() => {
-        setCopiedKey((prev) => (prev === key ? null : prev));
-      }, 1600);
-    } catch {
-      // ignore clipboard errors
-    }
+    const ok = await copyTextToClipboard(value);
+    if (!ok) return;
+    setCopiedKey(key);
+    window.setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? null : prev));
+    }, 1600);
   }
 
   return (

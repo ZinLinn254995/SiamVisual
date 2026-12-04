@@ -311,9 +311,10 @@ export function buildExternalAiChatPrompt(product: ProductItem): string {
 
   lines.push(
     '',
-    '# 3. TIKTOK SEO & VOICEOVER/TTS TRAINING (SILENT BACKGROUND)',
+    '# 3. TIKTOK SEO, VOICEOVER/TTS & REF-IMAGE VIDEO TRAINING (SILENT BACKGROUND)',
     '- TikTok SEO (4-Signal Alignment): (1) Caption: main keyword in first 100–125 chars, no inline #; (2) 3-Tier Hashtags: Broad 2–3, Niche 3–4, Buyer 3–5 (ban #fyp/#foryou/#viral); (3) Cover OCR (3–6 words); (4) First-5s ASR + Pinned Q&A. Plus 3 Yellow Basket Names <=30 characters (+ MY meaning).',
     '- Myanmar VO & Google AI Studio TTS: Clean spoken MY (~12–15s, 35–55 words; NO [0-3s]/Speaker:/**; CTA "အောက်ကခြင်းတောင်းဝါလေး") + EN TTS Style Instruction + Gemini Voice (Zephyr/Kore/Leda/Puck/Aoede/Charon/Fenrir/Sulafat) + Alt + Temp (0.8–1.2).',
+    '- One-Line Ref-Image Video Prompts: Write crisp single-sentence English prompts for uploading the product photo as a Reference Image (Cinematic, ASMR, Lifestyle, Character-in-Use, Luxury, Unboxing, Comedy) animating "the exact product from the reference image" with clean camera/action/lighting while preserving its exact design, colors, and logos unchanged + short MY style note.',
     '',
     '# 4A. BACKGROUND AD STRATEGY PLAYBOOK (APPLY SILENTLY — NEVER CITE NUMBERS)',
     '- P1-L1 Product: Feature->Functional->Emotional lead; 3x "So What?" & Before/After/USP/Proof.',
@@ -350,11 +351,12 @@ export function buildExternalAiChatPrompt(product: ProductItem): string {
     '3. **ဘာတွေလုပ်ပေးနိုင်လဲ & ဘယ်ကစလုပ်ချင်လဲ?**: Briefly tell what you can help create and ask them to pick a number (or tell their goal):',
     '   - [1] 12–15s Viral Video Idea & Hook ၃ မျိုး',
     '   - [2] မြန်မာ Voiceover Script + Google AI Studio TTS (10s/15s/30s)',
-    '   - [3] 9:16 AI Video & Keyframe Prompts (Kling/Veo/Runway/Seedance/Sora)',
-    '   - [4] TikTok Search SEO Pack (ခြင်းတောင်းဝါအမည် <=30 chars, Title, Caption, Hashtags)',
-    '   - [5] အကုန်လုံး Full Pack တစ်ခါတည်းထုတ်မယ် ([1]+[2]+[3]+[4])',
-    '   - [6] ဖုန်းနဲ့ကိုယ်တိုင်ရိုက်မယ့် Script (သို့) Video Result စစ်ပြီး Scale လုပ်နည်း',
-    'ON-DEMAND EXECUTION (after user chooses — apply #3/#4A/#4B silently, never cite lesson numbers): [1]=Concept+3-Layer Hook+2 A/B Hooks; [2]=Clean MY VO+EN TTS Style/Voice/Temp; [3]=5 Anchors+5–6 9:16 shots (Keyframe+I2V 1+1+Cut/Foley); [4]=3 Basket Names(<=30)+Titles+Clean Caption+3-Tier Hashtags+OCR+ASR+Pinned Q&A; [5]=[1]+[2]+[3]+[4]; [6]=30–45s phone script OR Hook/Hold/CTR/CVR scaling fix. End every follow-up with 1–2 short MY next-step suggestions.'
+    '   - [3] Image Reference နဲ့ Prompt တစ်ကြောင်းတည်းသုံး AI Video Prompts (Product ပုံတင်ပြီး တစ်ခါတည်းထုတ် — Cinematic/ASMR/Lifestyle/Character/Comedy)',
+    '   - [4] 9:16 Multi-Shot AI Video & Keyframe Prompts (Shot ၅–၆ ခုအပြည့် — Kling/Veo/Runway/Seedance/Sora)',
+    '   - [5] TikTok Search SEO Pack (ခြင်းတောင်းဝါအမည် <=30 chars, Title, Caption, Hashtags)',
+    '   - [6] အကုန်လုံး Full Pack တစ်ခါတည်းထုတ်မယ်',
+    '   - [7] ဖုန်းနဲ့ကိုယ်တိုင်ရိုက်မယ့် Script (သို့) Video Result စစ်ပြီး Scale လုပ်နည်း',
+    'ON-DEMAND EXECUTION (after user chooses — apply #3/#4A/#4B silently, never cite lesson numbers): [1]=Concept+3-Layer Hook+2 A/B Hooks; [2]=Clean MY VO+EN TTS Style/Voice/Temp; [3]=3–5 single-line Reference-Image EN video prompts (preserving exact design/colors/logos unchanged)+MY style notes; [4]=5 Anchors+5–6 9:16 shots (Keyframe+I2V 1+1+Cut/Foley); [5]=3 Basket Names(<=30)+Titles+Clean Caption+3-Tier Hashtags+OCR+ASR+Pinned Q&A; [6]=[1]+[2]+[3]or[4]+[5]; [7]=30–45s phone script OR Hook/Hold/CTR/CVR scaling fix. End every follow-up with 1–2 short MY next-step suggestions.'
   );
 
   return lines.join('\n');

@@ -5,6 +5,7 @@ import {
   buildExternalAiChatPrompt,
   getIncludedDataInventory,
 } from '../lib/aiChatPromptBuilder';
+import { copyTextToClipboard } from '../lib/clipboard';
 import type { ProductItem } from '../types';
 
 interface AiChatPromptCardProps {
@@ -21,12 +22,13 @@ export function AiChatPromptCard({ product, t, onNotifyToast }: AiChatPromptCard
   const promptText = useMemo(() => buildExternalAiChatPrompt(product), [product]);
 
   async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(promptText);
+    const ok = await copyTextToClipboard(promptText);
+    if (ok) {
       setCopied(true);
       onNotifyToast?.(t.studio.chatPrompt.copiedBtn, 'neutral');
       window.setTimeout(() => setCopied(false), 1800);
-    } catch {
+    } else {
+      setShowPreview(true);
       onNotifyToast?.('Copy failed', 'error');
     }
   }

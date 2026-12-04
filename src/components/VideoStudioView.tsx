@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { Translations } from '../i18n';
+import { copyTextToClipboard } from '../lib/clipboard';
 import { getKalodataProductUrl, getTikTokShopProductUrl } from '../lib/tiktokLink';
 import type {
   DeepVideoIdeaBlueprint,
@@ -397,17 +398,10 @@ export function VideoStudioView({
   }, [kalodataStatus, kalodataLimits, enrichEstimatedCost, t]);
 
   async function copyText(key: string, text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const area = document.createElement('textarea');
-      area.value = text;
-      area.style.position = 'fixed';
-      area.style.opacity = '0';
-      document.body.appendChild(area);
-      area.select();
-      document.execCommand('copy');
-      document.body.removeChild(area);
+    const ok = await copyTextToClipboard(text);
+    if (!ok) {
+      onNotifyToast?.('Copy failed', 'error');
+      return;
     }
     setCopiedKey(key);
     onNotifyToast?.(t.studio.copied, 'neutral');

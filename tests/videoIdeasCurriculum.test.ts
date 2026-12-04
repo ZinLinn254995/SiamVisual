@@ -549,11 +549,13 @@ test('buildExternalAiChatPrompt applies Part 1+2, SEO & VO/TTS silently in the b
   assert.ok(prompt.includes('Pack SEO:'));
   assert.ok(prompt.includes('TH SEO:'));
   assert.ok(prompt.includes('Saved Deep Ideas (MY):'));
-  assert.ok(prompt.includes('# 3. TIKTOK SEO & VOICEOVER/TTS TRAINING (SILENT BACKGROUND)'));
+  assert.ok(prompt.includes('# 3. TIKTOK SEO, VOICEOVER/TTS & REF-IMAGE VIDEO TRAINING (SILENT BACKGROUND)'));
   assert.ok(prompt.includes('4-Signal Alignment'));
   assert.ok(prompt.includes('<=30 characters'));
   assert.ok(prompt.includes('Google AI Studio TTS'));
   assert.ok(prompt.includes('အောက်ကခြင်းတောင်းဝါလေး'));
+  assert.ok(prompt.includes('One-Line Ref-Image Video Prompts'));
+  assert.ok(prompt.includes('exact product from the reference image'));
   assert.ok(prompt.includes('# 4A. BACKGROUND AD STRATEGY PLAYBOOK (APPLY SILENTLY — NEVER CITE NUMBERS)'));
   for (let i = 1; i <= 13; i++) {
     assert.ok(prompt.includes(`- P1-L${i} `), `Missing Part 1 Lesson ${i} in silent background playbook`);
@@ -570,8 +572,9 @@ test('buildExternalAiChatPrompt applies Part 1+2, SEO & VO/TTS silently in the b
   assert.ok(prompt.includes('ကုန်ပစ္စည်းအကြောင်း ရှင်းလင်းချက်'));
   assert.ok(prompt.includes('ရောင်းကောင်းအောင် အကြံပြုချက်'));
   assert.ok(prompt.includes('ဘာတွေလုပ်ပေးနိုင်လဲ & ဘယ်ကစလုပ်ချင်လဲ?'));
+  assert.ok(prompt.includes('Image Reference နဲ့ Prompt တစ်ကြောင်းတည်းသုံး AI Video Prompts'));
   assert.ok(prompt.includes('ON-DEMAND EXECUTION'));
-  for (let n = 1; n <= 6; n++) {
+  for (let n = 1; n <= 7; n++) {
     assert.ok(prompt.includes(`[${n}]`), `Missing interactive choice option [${n}]`);
   }
   const menuBlock = prompt.slice(
@@ -580,8 +583,8 @@ test('buildExternalAiChatPrompt applies Part 1+2, SEO & VO/TTS silently in the b
   );
   assert.doesNotMatch(menuBlock, /Lesson|Part\s*1|Part\s*2|P1-L|P2-L/i);
   assert.ok(
-    prompt.length <= 8800,
-    `Expected compact paste-safe prompt <= 8800 chars even on heavy products, got ${prompt.length}`
+    prompt.length <= 9500,
+    `Expected compact paste-safe prompt <= 9500 chars even on heavy products, got ${prompt.length}`
   );
 });
 
