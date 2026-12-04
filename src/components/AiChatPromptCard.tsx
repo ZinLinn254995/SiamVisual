@@ -38,6 +38,11 @@ export function AiChatPromptCard({ product, t, onNotifyToast }: AiChatPromptCard
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             {t.studio.chatPrompt.title}
           </h3>
+          {t.studio.chatPrompt.subtitle && (
+            <p className="mt-0.5 text-[11.5px] text-slate-500 dark:text-slate-400 leading-snug">
+              {t.studio.chatPrompt.subtitle}
+            </p>
+          )}
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
             <span>{t.studio.chatPrompt.packedDataLabel}:</span>
             <span className={inventory.hasSalesMetrics ? 'text-teal-700 dark:text-teal-400 font-medium' : ''}>
@@ -56,6 +61,9 @@ export function AiChatPromptCard({ product, t, onNotifyToast }: AiChatPromptCard
               {t.studio.analysisSrcReviews}
             </span>
           </div>
+          <p className="mt-0.5 text-[10.5px] text-slate-400 dark:text-slate-500">
+            Video Strategy · AI Video Prompts · TikTok SEO · VO/TTS · ~{(promptText.length / 1000).toFixed(1)}k chars
+          </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -86,7 +94,7 @@ export function AiChatPromptCard({ product, t, onNotifyToast }: AiChatPromptCard
       </div>
 
       {showPreview && (
-        <pre className="mt-3 p-3 rounded-lg bg-slate-50 dark:bg-[#0D131A] border border-slate-200/80 dark:border-slate-800 text-[11px] font-mono text-slate-700 dark:text-slate-300 whitespace-pre-wrap break-words max-h-72 overflow-y-auto select-text">
+        <pre className="mt-3 p-3 rounded-lg bg-slate-50 dark:bg-[#0D131A] border border-slate-200/80 dark:border-slate-800 text-[11px] font-mono text-slate-700 dark:text-slate-300 whitespace-pre-wrap break-words max-h-96 overflow-y-auto select-text">
           {promptText}
         </pre>
       )}

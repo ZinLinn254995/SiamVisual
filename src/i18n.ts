@@ -1521,7 +1521,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         title: 'AI Chat တွေမှာ Paste ချဖို့ Product Prompt ကူးမယ်',
         compatibleTag: 'ChatGPT · Claude · Gemini · DeepSeek (0 cr)',
         subtitle:
-          'Product Data အသေးစိတ်အားလုံး၊ AI Video ဖန်တီးမည့် Role နှင့် မြန်မာဘာသာဖြင့် ပြန်ဖြေရန် Default ပါဝင်ပြီး တစ်ချက်တည်း Copy ကူးနိုင်ပါသည်။',
+          'Copy ကူးပြီး ChatGPT / Gemini / Claude မှာ Paste ချလိုက်ရင် ကုန်ပစ္စည်းအကြောင်းနဲ့ အကြံပြုချက်တွေကို မြန်မာလို ရှင်းပြပေးပြီး Video Idea၊ Voiceover/TTS၊ AI Video Prompts နဲ့ TikTok SEO တွေထဲက ကိုယ်ရွေးချယ်တဲ့အတိုင်း ဆက်လုပ်ပေးပါမည်။',
         copyBtn: 'AI Chat Prompt ကူးယူမယ်',
         copiedBtn: 'Prompt ကူးယူပြီးပါပြီ',
         previewBtn: 'Prompt ကြည့်မယ်',
@@ -2757,7 +2757,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       chatPrompt: {
         title: 'AI Chat Prompt',
         compatibleTag: 'ChatGPT · Claude · Gemini · DeepSeek',
-        subtitle: '',
+        subtitle:
+          'Paste into ChatGPT, Gemini, or Claude to get a clear Myanmar product briefing, tailored recommendations, and an interactive menu to generate Video Ideas, Voiceover/TTS, AI Video Prompts, or TikTok SEO on demand.',
         copyBtn: 'Copy Prompt',
         copiedBtn: 'Prompt Copied',
         previewBtn: 'Preview',

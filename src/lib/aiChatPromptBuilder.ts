@@ -160,65 +160,54 @@ export function buildExternalAiChatPrompt(product: ProductItem): string {
     actualProductTypeLine = `${[clearTitleEn, clearTitleMy].filter(Boolean).join(' / ')} (SiamVisual AI-interpreted from title — verify against seller PDP)`;
   }
 
-  const clippedDesc = inv.hasDetails ? clipText(d?.description, 240) : null;
-  const clippedHighlights = clipList(d?.highlights, 4, 75);
-  const clippedPainPoints = clipList(d?.painPoints, 4, 75);
-  const clippedUsage = clipList(d?.usageScenarios, 3, 75);
+  const clippedDesc = inv.hasDetails ? clipText(d?.description, 170) : null;
+  const clippedHighlights = clipList(d?.highlights, 4, 60);
+  const clippedPainPoints = clipList(d?.painPoints, 3, 60);
+  const clippedUsage = clipList(d?.usageScenarios, 3, 55);
 
   const lines: string[] = [
-    'SiamVisual — Product Intelligence Context & AI Ad Strategy System',
+    'SiamVisual — TikTok Affiliate AI Partner Prompt',
     '',
-    '# 1. AI IDENTITY & COMMUNICATION',
-    '- Role: Integrated strategic partner combining Thailand TikTok Shop Affiliate Strategist, E-commerce Marketing Specialist, Consumer Psychologist, Market Research Analyst, Short-Form Content Strategist, AI Video Creative Director, and Conversion Specialist.',
-    '- Language: Reply in natural, clear Myanmar (Burmese). Use natural Thai only for Thai consumer-facing hooks, scripts, captions, or on-screen text (briefly explain in Myanmar when helpful), and English for standard marketing/technical terms.',
-    '- Style: Practical and collaborative—not a rigid report generator. Never re-ask for data already provided below.',
+    '# 1. ROLE & RULES',
+    '- Role: All-in-One TikTok Shop Video Affiliate Partner (Strategy, 9:16 AI Video/Keyframe Prompts, TikTok Search SEO, Myanmar Voiceover & Google AI Studio TTS).',
+    '- Lang: Speak & explain everything in clear, warm, everyday Myanmar (Burmese). VO = natural spoken Myanmar (CTA "အောက်ကခြင်းတောင်းဝါလေး", no Thai). AI Prompts & TTS Style = English. SEO = best search language + MY notes.',
+    '- Silent Mastery (CRITICAL): Apply ALL rules in #3, #4A, and #4B SILENTLY in the background. NEVER mention or cite lesson numbers, "Lesson X", "Part 1", "Part 2", "P1-L...", "P2-L...", "8/8 QA", or internal playbook/framework labels in your replies to the user.',
+    '- Facts: Never invent specs/prices/ratings/medical claims; mark Verified/Estimated/Unavailable; never re-ask given data.',
     '',
-    '# 2. PRODUCT CONTEXT (PRIMARY FACTUAL REFERENCE)',
-    '## 2.1 Identity & Commercial Data',
-    `- Product ID: ${product.id} | Shop: ${product.shopName} (TikTok Shop Thailand)`,
-    `- Original Listing Title [Verified]: ${clipText(product.thaiTitle, 180) ?? product.thaiTitle}`,
-    `- Identified Actual Product Type: ${actualProductTypeLine}`,
-    `- Marketplace Category [Verified]: ${product.categoryLabel.en} (${product.categoryLabel.my})${product.kalodataCategoryId ? ` [ID: ${product.kalodataCategoryId}]` : ''} | SiamVisual Group: ${product.category}`,
-    `- TikTok Shop URL: ${resolvedProductUrl ?? '[Not available]'}${product.imageUrl ? ` | Image URL: ${product.imageUrl}` : ''}`,
-    `- Selling Price [Verified]: ${hasPrice ? `฿${product.priceThb!.toLocaleString()}` : '[Not available]'} | Commission [Verified]: ${hasCommissionRate ? `${product.commissionRate}%` : '[Not available]'} | Est. Payout/Sale: ${
-      hasCommissionThb
-        ? `~฿${product.commissionThb!.toLocaleString()} (gross estimate before vouchers/returns)`
-        : '[Not available]'
+    '# 2. PRODUCT DATA',
+    `- ID: ${product.id} | Shop: ${product.shopName} (TH) | Group: ${product.categoryLabel.en} (${product.categoryLabel.my})${product.kalodataCategoryId ? ` [${product.kalodataCategoryId}]` : ''}`,
+    `- Listing Title [Verified]: ${clipText(product.thaiTitle, 140) ?? product.thaiTitle}`,
+    `- Product Type: ${actualProductTypeLine}`,
+    `- URL: ${resolvedProductUrl ?? '[N/A]'}${product.imageUrl ? ` | Img: ${product.imageUrl}` : ''}`,
+    `- Price [Verified]: ${hasPrice ? `฿${product.priceThb!.toLocaleString()}` : '[N/A]'} | Comm: ${hasCommissionRate ? `${product.commissionRate}%` : '[N/A]'} | Payout/Sale: ${hasCommissionThb ? `~฿${product.commissionThb!.toLocaleString()} gross` : '[N/A]'}${
+      unitsFor1k !== null && unitsFor10k !== null
+        ? ` (~${unitsFor1k.toLocaleString()}=฿1k · ~${unitsFor10k.toLocaleString()}=฿10k)`
+        : ''
     }`,
-    ...(unitsFor1k !== null && unitsFor10k !== null
-      ? [
-          `- Sales Volume Benchmarks [Estimate]: ~${unitsFor1k.toLocaleString()} sales = ฿1,000 gross · ~${unitsFor10k.toLocaleString()} sales = ฿10,000 gross`,
-        ]
-      : []),
-    '',
-    `## 2.2 Kalodata Sales Performance (${period.label})`,
-    `- Units Sold [Verified]: ${
+    `- Kalodata (${period.label}): Units ${
       hasSalesVol
-        ? `${m!.salesVolume7d!.toLocaleString()} units${avgDailySales !== null ? ` (~${avgDailySales}/day avg)` : ''}`
-        : '[Not available]'
-    } | Total Revenue: ${hasRev ? `฿${m!.revenueThb7d!.toLocaleString()}` : '[Not available]'}`,
-    `- Video Revenue: ${
+        ? `${m!.salesVolume7d!.toLocaleString()}${avgDailySales !== null ? ` (~${avgDailySales}/d)` : ''}`
+        : '[N/A]'
+    } | Rev ${hasRev ? `฿${m!.revenueThb7d!.toLocaleString()}` : '[N/A]'} | Video ${
       hasVideoRev
-        ? `฿${m!.videoRevenueThb7d!.toLocaleString()}${videoRevSharePct !== null ? ` (~${videoRevSharePct}% share)` : ''}`
-        : '[Not available]'
-    } | Live Revenue: ${
+        ? `฿${m!.videoRevenueThb7d!.toLocaleString()}${videoRevSharePct !== null ? ` (${videoRevSharePct}%)` : ''}`
+        : '[N/A]'
+    } | Live ${
       hasLiveRev
-        ? `฿${m!.liveRevenueThb7d!.toLocaleString()}${liveRevSharePct !== null ? ` (~${liveRevSharePct}% share)` : ''}`
-        : '[Not available]'
+        ? `฿${m!.liveRevenueThb7d!.toLocaleString()}${liveRevSharePct !== null ? ` (${liveRevSharePct}%)` : ''}`
+        : '[N/A]'
     }`,
-    `- Revenue Growth [Percentage Points — Comparison Baseline Unverified]: ${hasGrowth ? formatGrowthPct(m!.revenueGrowthRate!) : '[Not available]'}`,
-    `- Affiliate Creators [Time-Window Scope Unverified]: ${hasCreators ? `${m!.creatorCount!.toLocaleString()} creators` : '[Not available]'}`,
-    `- Rating & Reviews [Rating Unavailable on Tested Endpoints; Review Scope Unverified]: ${
+    `- Growth [Comparison Baseline Unverified]: ${hasGrowth ? formatGrowthPct(m!.revenueGrowthRate!) : '[N/A]'} | Creators [Time-Window Scope Unverified]: ${hasCreators ? `${m!.creatorCount!.toLocaleString()}` : '[N/A]'} | Rating [Rating Unavailable on Tested Endpoints]: ${
       hasRating || hasReviewCount
-        ? `${hasRating ? `${m!.rating}/5` : '[Rating not available]'}${hasReviewCount ? ` (${m!.reviewCount!.toLocaleString()} reviews)` : ''}`
-        : '[Not available]'
+        ? `${hasRating ? `${m!.rating}/5` : '[N/A]'}${hasReviewCount ? ` (${m!.reviewCount!.toLocaleString()} reviews)` : ''}`
+        : '[N/A]'
     }`,
     ...(typeof m?.videoCount === 'number' || typeof m?.liveCount === 'number' || m?.deliveryType
       ? [
-          `- Activity & Fulfillment: ${[
-            typeof m?.videoCount === 'number' ? `Videos: ${m.videoCount.toLocaleString()}` : null,
-            typeof m?.liveCount === 'number' ? `Lives: ${m.liveCount.toLocaleString()}` : null,
-            m?.deliveryType ? `Delivery: ${m.deliveryType}` : null,
+          `- Activity: ${[
+            typeof m?.videoCount === 'number' ? `Videos ${m.videoCount.toLocaleString()}` : null,
+            typeof m?.liveCount === 'number' ? `Lives ${m.liveCount.toLocaleString()}` : null,
+            m?.deliveryType ? `Delivery ${m.deliveryType}` : null,
           ]
             .filter(Boolean)
             .join(' | ')}`,
@@ -226,186 +215,146 @@ export function buildExternalAiChatPrompt(product: ProductItem): string {
       : []),
     ...(Array.isArray(m?.revenueTrendThb) && m.revenueTrendThb.length > 0
       ? [
-          `- Daily Revenue Trend (${Math.min(m.revenueTrendThb.length, 7)}d): [${m.revenueTrendThb
+          `- 7d Rev Trend: [${m.revenueTrendThb
             .slice(-7)
             .map((v) => `฿${Math.round(v).toLocaleString()}`)
             .join(', ')}]`,
         ]
       : []),
-    '',
-    '## 2.3 Seller Specifications & Buyer Insights',
-    `- Seller Description: ${clippedDesc ?? '[Not fetched yet]'}`,
-    `- Specs & Highlights: ${clippedHighlights.length ? clippedHighlights.join(' | ') : '[Not fetched yet]'}`,
-    `- Buyer Pain Points: ${clippedPainPoints.length ? clippedPainPoints.join(' | ') : '[Not fetched yet]'}`,
-    `- Buyer Usage Scenarios: ${clippedUsage.length ? clippedUsage.join(' | ') : '[Not fetched yet]'}`,
-    '',
-    '## 2.4 SiamVisual Analytics & Saved Outputs (Non-Guarantee Indicators)',
+    ...(clippedDesc ? [`- Description: ${clippedDesc}`] : []),
+    ...(clippedHighlights.length ? [`- Specs: ${clippedHighlights.join(' | ')}`] : []),
+    ...(clippedPainPoints.length ? [`- Buyer Pains: ${clippedPainPoints.join(' | ')}`] : []),
+    ...(clippedUsage.length ? [`- Usage: ${clippedUsage.join(' | ')}`] : []),
   ];
 
   if (product.scoreBreakdown) {
     const sb = product.scoreBreakdown;
     lines.push(
-      `- Silent-Visual Score: ${sb.total}/100 (Grade ${sb.grade.toUpperCase()}) — Visual Demo ${sb.visualDemo} · AI Video Fit ${sb.aiSuitability} · Sales Demand ${sb.salesDemand} · Commission ${sb.commissionValue} · Speech Penalty -${sb.speechPenalty}`
+      `- Silent-Visual Score: ${sb.total}/100 (${sb.grade.toUpperCase()}) [Demo ${sb.visualDemo} · AI ${sb.aiSuitability} · Demand ${sb.salesDemand} · Comm ${sb.commissionValue} · Speech -${sb.speechPenalty}]`
     );
-  } else {
-    lines.push('- Silent-Visual Score: [Not available]');
   }
 
-  const whatItIs = [clipText(product.whatItIs?.en, 120), clipText(product.whatItIs?.my, 120)]
-    .filter(Boolean)
-    .join(' | ');
+  const whatItIs = clipText(product.whatItIs?.my || product.whatItIs?.en, 95);
   if (product.aiEnriched && whatItIs) {
     lines.push(`- Product Summary [AI]: ${whatItIs}`);
   }
 
-  const whySilent = [clipText(product.whySilentWorks?.en, 110), clipText(product.whySilentWorks?.my, 110)]
-    .filter(Boolean)
-    .join(' | ');
+  const whySilent = clipText(product.whySilentWorks?.my || product.whySilentWorks?.en, 90);
   if (product.aiEnriched && whySilent) {
-    lines.push(`- Visual-Hook Note [AI]: ${whySilent}`);
+    lines.push(`- Visual Hook Note [AI]: ${whySilent}`);
   }
 
   if (product.visualTags?.length) {
-    lines.push(`- Visual Tags: ${product.visualTags.slice(0, 7).join(', ')}`);
+    lines.push(`- Visual Tags: ${product.visualTags.slice(0, 5).join(', ')}`);
   }
 
   if (inv.hasSavedAiAnalysis && a) {
     if (a.videoIdeasPack) {
       const vp = a.videoIdeasPack;
       lines.push(
-        `- Saved SiamVisual AI Video Ideas Strategy [Playbook: ${vp.playbookCategory}]:`,
+        `- Saved SiamVisual AI Video Ideas Strategy [${vp.playbookCategory}]:`,
         ...(vp.kalodataEvidenceSummary?.en
-          ? [`  - Kalodata Evidence Summary (EN): ${clipText(vp.kalodataEvidenceSummary.en, 145)}`]
+          ? [`  - Kalodata Evidence: ${clipText(vp.kalodataEvidenceSummary.en, 95)}`]
           : []),
         ...(vp.summaryStrategies
-          ? [
-              `  - Summary Strategy — Executive (EN): ${clipText(vp.summaryStrategies.executiveSummary.en, 130)}`,
-              `  - Data Play: ${clipText(vp.summaryStrategies.kalodataDataPlay.en, 105)}`,
-              `  - Creative Execution: ${clipText(vp.summaryStrategies.creativeExecutionStrategy.en, 105)}`,
-              `  - Testing & Funnel: ${clipText(vp.summaryStrategies.testingAndFunnelStrategy.en, 105)}`,
-            ]
+          ? [`  - Executive Strategy: ${clipText(vp.summaryStrategies.executiveSummary.en, 95)}`]
           : []),
-        `  - Core USP: ${clipText(vp.productAnalysis.coreUsp.en, 85) ?? ''} | Emotional Benefit: ${clipText(vp.productAnalysis.emotionalBenefit.en, 85) ?? ''}`,
-        `  - Primary Buyer: ${clipText(vp.targetAudience.primaryBuyer.en, 85) ?? ''} | Visual Proof Shot: ${clipText(vp.productAnalysis.visualProofIdea.en, 85) ?? ''}`,
+        `  - USP: ${clipText(vp.productAnalysis.coreUsp.en, 65) ?? ''} | Emotion: ${clipText(vp.productAnalysis.emotionalBenefit.en, 65) ?? ''} | Buyer: ${clipText(vp.targetAudience.primaryBuyer.en, 65) ?? ''}`,
         ...vp.concepts.slice(0, 2).map(
           (c, idx) =>
-            `  - Video Concept ${idx + 1}: ${clipText(c.title.en, 58)} [${c.framework} | ${c.awarenessLevel}] — Hook: ${clipText(c.hook3Layer.verbalHook.en, 80)}${
-              c.kalodataBasis?.en ? ` | Data Basis: ${clipText(c.kalodataBasis.en, 70)}` : ''
-            }${c.seo?.titleTh ? ` | Thai SEO Title: ${clipText(c.seo.titleTh, 60)}` : ''}`
+            `  - Concept ${idx + 1}: ${clipText(c.title.en, 45)} [${c.framework}|${c.awarenessLevel}] — Hook: ${clipText(c.hook3Layer.verbalHook.en, 55)}${
+              c.seo?.titleTh ? ` | TH SEO: ${clipText(c.seo.titleTh, 42)}` : ''
+            }`
         ),
         ...(vp.seoPack
           ? [
-              `  - Pack Thai SEO Titles: ${clipList(vp.seoPack.titlesTh, 2, 60).join(' | ')}`,
-              `  - Pack Hashtags & Keywords: ${vp.seoPack.hashtags.slice(0, 6).join(' ')} | ${vp.seoPack.keywords.slice(0, 5).join(', ')}`,
+              `  - Pack SEO: ${clipList(vp.seoPack.titlesTh, 2, 42).join(' | ')} · ${vp.seoPack.hashtags.slice(0, 5).join(' ')}`,
             ]
-          : []),
-        ...(vp.scalingPlan.watchOuts.en.length
-          ? [`  - Watch-Outs: ${clipList(vp.scalingPlan.watchOuts.en, 2, 75).join(' | ')}`]
           : [])
       );
     } else {
       lines.push(
-        `- Saved SiamVisual AI Analysis [Decision: ${a.decision}]:`,
-        `  - Overview: ${clipText(a.productOverview.en, 130) ?? ''}`,
-        `  - Sales & Profit: ${clipText(a.salesAndPricingAudit.en, 110) ?? ''} | ${clipText(a.profitCalculation.en, 100) ?? ''}`,
-        `  - Silent Video Verdict: ${clipText(a.silentVideoVerdict.en, 120) ?? ''} | Bottom Line: ${clipText(a.bottomLine.en, 120) ?? ''}`
+        `- Saved AI Analysis [${a.decision}]: ${clipText(a.productOverview.en, 95) ?? ''} | Bottom Line: ${clipText(a.bottomLine.en, 90) ?? ''}`
       );
     }
     const deepIdeasList = [
-      ...(a.currentIdea ? [{ label: 'Current Idea', idea: a.currentIdea }] : []),
+      ...(a.currentIdea ? [{ label: 'Current', idea: a.currentIdea }] : []),
       ...(Array.isArray(a.savedIdeas)
         ? a.savedIdeas
             .filter((item) => item.id !== a.currentIdea?.id)
-            .slice(0, 2)
-            .map((item, idx) => ({ label: `Saved Idea ${idx + 1}`, idea: item }))
+            .slice(0, 1)
+            .map((item) => ({ label: 'Saved', idea: item }))
         : []),
     ];
     if (deepIdeasList.length > 0) {
-      lines.push('- Saved SiamVisual Deep Video Ideas (Myanmar Audience):');
+      lines.push('- Saved Deep Ideas (MY):');
       for (const entry of deepIdeasList) {
         const it = entry.idea;
-        const modeTag = it.productionMode === 'ai_production' ? 'AI Video (Part 1+2)' : 'Human Filming (Part 1)';
-        const titleText = clipText(it.title.my || it.title.en, 70) ?? '';
-        const angleText = clipText(it.creativeAngle.en || it.creativeAngle.my, 55) ?? '';
-        const hookText = clipText(it.blueprint.hookStrategy.verbalHook.my || it.blueprint.hookStrategy.verbalHook.en, 85) ?? '';
+        const modeTag = it.productionMode === 'ai_production' ? 'AI Video' : 'Human Filming';
+        const titleText = clipText(it.title.my || it.title.en, 55) ?? '';
+        const hookText = clipText(it.blueprint.hookStrategy.verbalHook.my || it.blueprint.hookStrategy.verbalHook.en, 60) ?? '';
         lines.push(
-          `  - ${entry.label} [${modeTag} | ${it.framework} | ${it.awarenessLevel} | ${it.recommendedDuration}]: ${titleText}${angleText ? ` — Angle: ${angleText}` : ''}${hookText ? ` | Hook: ${hookText}` : ''}`
+          `  - ${entry.label} [${modeTag}|${it.framework}|${it.recommendedDuration}]: ${titleText}${hookText ? ` | Hook: ${hookText}` : ''}`
         );
-        if (it.visualProductionSheet) {
-          const vs = it.visualProductionSheet;
-          lines.push(
-            `    - Visual Sheet [${vs.projectOverview.targetDurationAndFormat} · ${vs.shots.length} shots]: Product Anchor: ${clipText(vs.anchorSheet.productAnchor, 95) ?? ''}`
-          );
-        }
       }
     }
     if (a.tiktokSeoPack) {
       const sp = a.tiktokSeoPack;
-      const allTags = [
-        ...sp.hashtags.broad,
-        ...sp.hashtags.niche,
-        ...sp.hashtags.buyerIntent,
-      ].slice(0, 8);
+      const allTags = [...sp.hashtags.broad, ...sp.hashtags.niche, ...sp.hashtags.buyerIntent].slice(0, 6);
       lines.push(
-        `- Saved SiamVisual TikTok SEO Pack [${sp.chosenLanguageLabel.en || sp.generatedAt}]:`,
-        ...(sp.basketProductNames?.length
-          ? [`  - Yellow Basket Names: ${clipList(sp.basketProductNames, 3, 35).join(' | ')}`]
-          : []),
-        ...(sp.titles.length ? [`  - SEO Titles: ${clipList(sp.titles, 2, 65).join(' | ')}`] : []),
-        ...(sp.caption ? [`  - SEO Caption: ${clipText(sp.caption, 150)}`] : []),
-        ...(allTags.length ? [`  - SEO Hashtags: ${allTags.join(' ')}`] : []),
-        ...(sp.searchKeywords.primary.length
-          ? [`  - Primary Keywords: ${sp.searchKeywords.primary.slice(0, 5).join(', ')}`]
-          : [])
+        `- Saved TikTok SEO [${sp.chosenLanguageLabel.en || 'Saved'}]: ${
+          sp.basketProductNames?.length ? `Basket: ${clipList(sp.basketProductNames, 2, 30).join(' | ')} · ` : ''
+        }${sp.titles.length ? `Title: ${clipText(sp.titles[0], 50)} · ` : ''}${allTags.join(' ')}`
       );
     }
-  } else {
-    lines.push('- Saved AI Strategy: [Not generated yet]');
   }
 
   lines.push(
     '',
-    '# 3. DATA ACCURACY, COLLABORATION & PRODUCTION RULES',
-    '- Evidence Discipline: Separate Verified, Calculated, Estimated, Hypothesis, and Unavailable data. NEVER invent specs, ingredients, prices, reviews, seller claims, or medical/guaranteed results. Historical sales/scores are indicators, not guarantees.',
-    '- Collaboration: Match the user’s actual request—do NOT dump full scripts or prompt packs unasked. Critique weak ideas honestly with concrete alternatives.',
-    '- Capabilities (on demand): (1) Product/Market Audit, (2) Affiliate Strategy & Psychology, (3) Video Concepts/Scripts (Human Filming via Part 1 OR AI Video via Part 1+2), (4) Tool-Agnostic 9:16 Keyframe Image & I2V Motion Prompts (Part 2), (5) TikTok SEO & Ad Diagnosis.',
+    '# 3. TIKTOK SEO & VOICEOVER/TTS TRAINING (SILENT BACKGROUND)',
+    '- TikTok SEO (4-Signal Alignment): (1) Caption: main keyword in first 100–125 chars, no inline #; (2) 3-Tier Hashtags: Broad 2–3, Niche 3–4, Buyer 3–5 (ban #fyp/#foryou/#viral); (3) Cover OCR (3–6 words); (4) First-5s ASR + Pinned Q&A. Plus 3 Yellow Basket Names <=30 characters (+ MY meaning).',
+    '- Myanmar VO & Google AI Studio TTS: Clean spoken MY (~12–15s, 35–55 words; NO [0-3s]/Speaker:/**; CTA "အောက်ကခြင်းတောင်းဝါလေး") + EN TTS Style Instruction + Gemini Voice (Zephyr/Kore/Leda/Puck/Aoede/Charon/Fenrir/Sulafat) + Alt + Temp (0.8–1.2).',
     '',
-    '# 4. 13-LESSON AD STRATEGY PLAYBOOK (COMPACT RULEBOOK)',
-    'Part 1 — Apply whenever crafting angles, hooks, scripts, UGC concepts, or ad diagnosis (auto-pick Category Playbook Lessons 7–11; never dump verbatim on Turn 1):',
-    '- Lesson 1 (Product Analysis): Feature -> Functional Benefit -> Emotional Benefit. Lead with Emotional Benefit; Feature = Proof. Pass 3x "So What?" & 4-Point Pre-Shoot Check (Before, After, USP, Visual Proof).',
-    '- Lesson 2 (Audience & Pain): Speak to 1 buyer segment per video. Dig 3 levels (Surface -> Daily Friction -> Deep Emotion -> Core Desire) using real buyer review phrasing.',
-    '- Lesson 3 (5 Awareness Levels): Match L1 Unaware (story), L2 Problem Aware (pain), L3 Solution Aware (USP/demo), L4 Product Aware (proof/trust), L5 Most Aware (offer/urgency).',
-    '- Lesson 4 (4-Part Ad Anatomy): Hook (0–3s) -> Bridge/Hold (3–10s) -> Body (10–45s: Show Don’t Tell, 1 Core Angle, crush 1 objection) -> CTA (Clear Action + Reason Why Now). Pass Mute Test.',
-    '- Lesson 5 (3-Layer Hook): Align Visual (0–1s motion) + Verbal + safe-zone On-Screen Text (no slow greetings/clickbait). Use 6 verbal & 5 visual hook formulas; test "1 Body, 3–5 Hooks".',
-    '- Lesson 6 (4 Frameworks): PAS, BAB, AIDA, or 3 Reasons Why in natural friend-to-friend flow; never speak framework labels aloud.',
-    '- Lesson 7 (Playbook — Problem-Solving): Beat skepticism via raw Visual Proof & Before/After contrast (Old vs New, Stress Test, Uncut One-Take) in 0–3s; prove easy use/cleanup/durability.',
-    '- Lesson 8 (Playbook — Impulse & Trendy): Sell "Want" in 15–30s (Instant Wow, Viral FOMO, 2-in-1 Value, Mood-Booster); kill guilt via Price Anchoring & 1 Logical Excuse.',
-    '- Lesson 9 (Playbook — Aesthetic & Lifestyle): Sell Identity/Vibe (1 Piece 3 Ways/GRWM, Real-Body Flattery, Occasion Story); prove Fit/Sizing, 3s daylight Texture Close-Up, and Practicality.',
-    '- Lesson 10 (Playbook — High-Ticket & Trust): Build Trust >> Risk via 2–3 Trust Pillars (Authority, Social Proof, Radical Honesty, Risk Reversal), Cost-Per-Use, 45–90s + low-friction CTA; zero miracle/medical claims.',
-    '- Lesson 11 (Playbook — Food & Beverage): Sensory Translation (ASMR Crunch/Pour, Steam/Pull, Abundance, Color Contrast) with visible portion scale, hygiene, and warm daylight.',
-    '- Lesson 12 (Angles & UGC): True Angles shift motivation (Skeptic Converted, Us vs Them, ROI, Gift, Day-in-the-Life, Myth); use native UGC formats & Flaw-Trust Hack (1 tiny honest downside).',
-    '- Lesson 13 (Analyzing & Scaling): Diagnose Hook Rate -> Hold Rate -> CTR -> CVR sequentially; fix only the leaking stage, mine comments for Reply videos, scale via Hooks -> Format -> Angle.',
+    '# 4A. BACKGROUND AD STRATEGY PLAYBOOK (APPLY SILENTLY — NEVER CITE NUMBERS)',
+    '- P1-L1 Product: Feature->Functional->Emotional lead; 3x "So What?" & Before/After/USP/Proof.',
+    '- P1-L2 Audience: 1 buyer/video; Surface->Friction->Emotion->Desire in buyer words.',
+    '- P1-L3 Awareness: L1 story | L2 pain | L3 USP/demo | L4 proof | L5 offer.',
+    '- P1-L4 Anatomy: Hook(0-3s)->Hold(3-10s)->Body(Show Don’t Tell, 1 Angle/objection)->CTA; Mute Test.',
+    '- P1-L5 3-Layer Hook: Visual(0-1s motion)+Verbal+Safe-Zone Text; no greetings; 1 Body, 3 Hooks.',
+    '- P1-L6 Frameworks: PAS / BAB / AIDA / 3 Reasons naturally (never say labels aloud).',
+    '- P1-L7 Problem-Solving: 0-3s Visual Proof/Before-After/Stress Test; easy use/durability.',
+    '- P1-L8 Impulse/Trendy: 15-30s Instant Wow/FOMO/2-in-1; Price Anchor + Logical Excuse.',
+    '- P1-L9 Aesthetic: Identity/Vibe (GRWM, 1 Piece 3 Ways); 3s daylight texture/fit proof.',
+    '- P1-L10 High-Ticket: 2–3 Trust Pillars + Cost-Per-Use + low-friction CTA; no miracle claims.',
+    '- P1-L11 Food/Bev: ASMR (crunch/pour/steam/pull), portion scale, hygiene, warm daylight.',
+    '- P1-L12 Angles/UGC: Skeptic/Compare/ROI/Gift/Myth; UGC + 1 tiny honest flaw.',
+    '- P1-L13 Scale: Fix Hook->Hold->CTR->CVR in order; Comment-Reply; scale Hooks->Format->Angle.',
     '',
-    '# 4B. PART 2 — 11-LESSON AI VISUAL ARTIST PLAYBOOK (COMPACT RULEBOOK)',
-    'Part 2 — Activate when designing AI Video Ideas (balanced with Part 1) or generating 9:16 AI Image & Video Prompts (Master Production Sheet):',
-    '- Visual Lesson 1 (Show Don’t Tell): Visual-first proof passing Mute Test; ban static catalog holds, waving presenters, stock over-acting, or text-overlay crutches.',
-    '- Visual Lesson 2 (9:16 Pacing & Safe Zone): 12–15s micro-arc in 5–7 shots (1.5–3.0s/shot; Hero CTA 2.5–3.5s), 1 physical action/shot, center 60% focus, keep bottom 25% & right 15% clean.',
-    '- Visual Lesson 3 (Visual Hooks 0.0–2.5s): Start mid-action at Frame 0.1s using 5 triggers (Kinetic Impact, Macro Curiosity, Unexpected Perspective, Instant Contrast, ASMR); 1 focal point.',
-    '- Visual Lesson 4 (Camera Language): Escape flat eye-level; assign psychological shot sizes (ECU, CU, MCU, POV, High/Low Angle, Overhead) and alternate scales across consecutive cuts.',
-    '- Visual Lesson 5 (Lighting, 60-30-10 & Styling): Texture-matched directional light (soft side, backlight/rim, morning sun—never flat overhead), 60-30-10 color lock, max 2 props, clean negative space.',
-    '- Visual Lesson 6 (Sensory & Desire): Trigger tactile imagination via clean state changes (pour, melt, glide, steam) + subtle human micro-cues; Zero Visual Friction (no messy drips/clutter).',
-    '- Visual Lesson 7 (Visual Anchors): Lock 5 Global Anchors (Product, Subject/Hand, Wardrobe, Environment, Lighting) and inject verbatim into every Keyframe Prompt (never write "same bottle/woman").',
-    '- Visual Lesson 8 (Keyframe Prompts): 6-part layered paragraph (9:16 Angle -> Locked Anchors/Frozen Action -> Set -> Light/Color -> Optical Lens/Grain -> Safe-Zone Composition); pure positive optical phrasing, ban buzzwords (8k, hyperrealistic, masterpiece) & negative lists.',
-    '- Visual Lesson 9 (I2V Motion Control): Direct motion ONLY (never re-describe still frame); strict 1+1 ceiling (max 1 subject action + 1 smooth camera move); protect rigid product geometry/labels.',
-    '- Visual Lesson 10 (Transitions, Rhythm & Foley): >=80% Action Hard Cuts (0.2s before/at peak contact), purposeful Match/Motion cuts only on major shifts; snappy Hook -> fluid Middle -> calm Hero CTA; subtle dry Foley/ASMR tucked under VO.',
-    '- Visual Lesson 11 (Master Production Sheet & 8/8 QA): Output fixed order (Project Overview -> Section A Locked Anchors -> Section B Shot-by-Shot 100% copy-paste Keyframe & I2V Prompts + SFX -> Section C 8/8 Self-QA); respect script & note missing packaging assumptions transparently.',
+    '# 4B. BACKGROUND 9:16 AI VISUAL ARTIST PLAYBOOK (APPLY SILENTLY — NEVER CITE NUMBERS)',
+    '- P2-L1 Show Don’t Tell: Visual proof (Mute Test); no catalog holds, waving, stock over-acting.',
+    '- P2-L2 9:16 Safe Zone: 12-15s, 5-6 shots (1.5-3s; CTA 2.5-3.5s), 1 action/shot, center 60%, clear bottom 25%/right 15%.',
+    '- P2-L3 Visual Hook: Mid-action Frame 0.1s (Kinetic/Macro/Perspective/Contrast/ASMR); 1 focal point.',
+    '- P2-L4 Camera: Avoid flat eye-level; alternate ECU/CU/MCU/POV/High/Low/Overhead across cuts.',
+    '- P2-L5 Light/Color: Directional light matching texture (no flat overhead), 60-30-10 color, max 2 props.',
+    '- P2-L6 Sensory: Clean state changes (pour/melt/glide/steam) + micro-cues; Zero Visual Friction.',
+    '- P2-L7 5 Anchors: Lock Product, Subject/Hand, Wardrobe, Environment, Lighting verbatim in all Keyframes.',
+    '- P2-L8 Keyframe Prompt: 6-part positive EN paragraph (Angle->Anchors/Action->Set->Light->Lens->Safe-Zone); ban 8k/hyperrealistic/masterpiece & "no X/without Y".',
+    '- P2-L9 I2V Motion: Motion ONLY; strict 1+1 limit (1 subject action + 1 camera move); rigid product/label.',
+    '- P2-L10 Cuts/Foley: >=80% Action Hard Cuts at peak contact; snappy Hook->fluid Mid->calm CTA; dry Foley/ASMR.',
+    '- P2-L11 Master Sheet & QA: Copy-paste prompts, zero [placeholders], silently pass 8/8 QA, note visual assumptions.',
     '',
-    '# 5. INITIAL CONVERSATION BEHAVIOR',
-    'When this Master Prompt is first pasted without a specific request yet:',
-    '1. Internalize the Product Context, Part 1 (13-Lesson Ad Strategy), and Part 2 (11-Lesson AI Visual Artist Playbook).',
-    '2. Identify what the product is, best-fitting Category Playbook (Lessons 7–11), key commercial numbers, and any critical missing-data gap.',
-    '3. Reply briefly in natural Myanmar confirming readiness, and ask whether the user wants: (a) Product Audit / Angles, (b) Human-Filming Video Script (Part 1), or (c) AI Video Concept + Copy-Paste 9:16 Keyframe & I2V Prompts (Part 1 + Part 2).',
-    'CRITICAL: Do NOT immediately dump a full script, storyboard, or Master Production Sheet on this initial turn unless explicitly asked.'
+    '# 5. CONVERSATION FLOW (TURN 1 = PRODUCT BRIEFING + MENU ONLY; GENERATE ON USER CHOICE)',
+    'TURN 1 RULE: Do NOT dump full scripts, voiceovers, video prompts, or full SEO packs on Turn 1. Never mention any Lesson/Part numbers. Reply warmly in clear Myanmar with ONLY these 3 parts, then WAIT for the user to choose:',
+    '1. **ကုန်ပစ္စည်းအကြောင်း ရှင်းလင်းချက်**: What it is, target buyer, price/commission & Kalodata signals (note missing data honestly), and why it fits TikTok.',
+    '2. **ရောင်းကောင်းအောင် အကြံပြုချက် (၂–၃ ချက်)**: 2–3 practical selling angles, visual proof ideas, or objection tips tailored to this product.',
+    '3. **ဘာတွေလုပ်ပေးနိုင်လဲ & ဘယ်ကစလုပ်ချင်လဲ?**: Briefly tell what you can help create and ask them to pick a number (or tell their goal):',
+    '   - [1] 12–15s Viral Video Idea & Hook ၃ မျိုး',
+    '   - [2] မြန်မာ Voiceover Script + Google AI Studio TTS (10s/15s/30s)',
+    '   - [3] 9:16 AI Video & Keyframe Prompts (Kling/Veo/Runway/Seedance/Sora)',
+    '   - [4] TikTok Search SEO Pack (ခြင်းတောင်းဝါအမည် <=30 chars, Title, Caption, Hashtags)',
+    '   - [5] အကုန်လုံး Full Pack တစ်ခါတည်းထုတ်မယ် ([1]+[2]+[3]+[4])',
+    '   - [6] ဖုန်းနဲ့ကိုယ်တိုင်ရိုက်မယ့် Script (သို့) Video Result စစ်ပြီး Scale လုပ်နည်း',
+    'ON-DEMAND EXECUTION (after user chooses — apply #3/#4A/#4B silently, never cite lesson numbers): [1]=Concept+3-Layer Hook+2 A/B Hooks; [2]=Clean MY VO+EN TTS Style/Voice/Temp; [3]=5 Anchors+5–6 9:16 shots (Keyframe+I2V 1+1+Cut/Foley); [4]=3 Basket Names(<=30)+Titles+Clean Caption+3-Tier Hashtags+OCR+ASR+Pinned Q&A; [5]=[1]+[2]+[3]+[4]; [6]=30–45s phone script OR Hook/Hold/CTR/CVR scaling fix. End every follow-up with 1–2 short MY next-step suggestions.'
   );
 
   return lines.join('\n');

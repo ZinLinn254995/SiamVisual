@@ -529,7 +529,7 @@ test('VIDEO_IDEAS_LESSONS preserves all 13 lessons and builds ONE deep Myanmar-a
   assert.ok(instruction.includes('DISTINCT ANGLE EVERY TIME'));
 });
 
-test('buildExternalAiChatPrompt includes Kalodata deep grounding, Summary Strategies, TikTok SEO Pack, complete 13-Lesson Playbook, and stays paste-safe under 12500 chars', () => {
+test('buildExternalAiChatPrompt applies Part 1+2, SEO & VO/TTS silently in the background, briefs the product on Turn 1, and waits for user choice', () => {
   const heavyProduct = makeProduct(true);
   heavyProduct.deepInsights = {
     description: 'รายละเอียดสินค้า '.repeat(80),
@@ -539,30 +539,49 @@ test('buildExternalAiChatPrompt includes Kalodata deep grounding, Summary Strate
     fetchedAt: '2026-11-28T00:00:00.000Z',
   };
   const prompt = buildExternalAiChatPrompt(heavyProduct);
+  assert.ok(prompt.includes('Silent Mastery (CRITICAL)'));
+  assert.ok(prompt.includes('NEVER mention or cite lesson numbers'));
   assert.ok(prompt.includes('Saved SiamVisual AI Video Ideas Strategy'));
   assert.ok(prompt.includes('problem_solving'));
-  assert.ok(prompt.includes('Video Concept 1'));
-  assert.ok(prompt.includes('Kalodata Evidence Summary (EN)'));
-  assert.ok(prompt.includes('Summary Strategy — Executive (EN)'));
-  assert.ok(prompt.includes('Pack Thai SEO Titles:'));
-  assert.ok(prompt.includes('Data Basis:'));
-  assert.ok(prompt.includes('Thai SEO Title:'));
-  assert.ok(prompt.includes('Saved SiamVisual Deep Video Ideas (Myanmar Audience):'));
-  assert.ok(prompt.includes('# 4. 13-LESSON AD STRATEGY PLAYBOOK (COMPACT RULEBOOK)'));
+  assert.ok(prompt.includes('Concept 1:'));
+  assert.ok(prompt.includes('Kalodata Evidence:'));
+  assert.ok(prompt.includes('Executive Strategy:'));
+  assert.ok(prompt.includes('Pack SEO:'));
+  assert.ok(prompt.includes('TH SEO:'));
+  assert.ok(prompt.includes('Saved Deep Ideas (MY):'));
+  assert.ok(prompt.includes('# 3. TIKTOK SEO & VOICEOVER/TTS TRAINING (SILENT BACKGROUND)'));
+  assert.ok(prompt.includes('4-Signal Alignment'));
+  assert.ok(prompt.includes('<=30 characters'));
+  assert.ok(prompt.includes('Google AI Studio TTS'));
+  assert.ok(prompt.includes('အောက်ကခြင်းတောင်းဝါလေး'));
+  assert.ok(prompt.includes('# 4A. BACKGROUND AD STRATEGY PLAYBOOK (APPLY SILENTLY — NEVER CITE NUMBERS)'));
   for (let i = 1; i <= 13; i++) {
-    assert.ok(prompt.includes(`- Lesson ${i} (`), `Missing Lesson ${i} in compact playbook`);
+    assert.ok(prompt.includes(`- P1-L${i} `), `Missing Part 1 Lesson ${i} in silent background playbook`);
   }
-  assert.ok(prompt.includes('# 4B. PART 2 — 11-LESSON AI VISUAL ARTIST PLAYBOOK (COMPACT RULEBOOK)'));
+  assert.ok(prompt.includes('# 4B. BACKGROUND 9:16 AI VISUAL ARTIST PLAYBOOK (APPLY SILENTLY — NEVER CITE NUMBERS)'));
   for (let i = 1; i <= 11; i++) {
     assert.ok(
-      prompt.includes(`- Visual Lesson ${i} (`),
-      `Missing Visual Lesson ${i} in compact Part 2 playbook`
+      prompt.includes(`- P2-L${i} `),
+      `Missing Part 2 Lesson ${i} in silent background Part 2 playbook`
     );
   }
-  assert.ok(prompt.includes('# 5. INITIAL CONVERSATION BEHAVIOR'));
+  assert.ok(prompt.includes('# 5. CONVERSATION FLOW (TURN 1 = PRODUCT BRIEFING + MENU ONLY; GENERATE ON USER CHOICE)'));
+  assert.ok(prompt.includes('Do NOT dump full scripts, voiceovers, video prompts, or full SEO packs on Turn 1'));
+  assert.ok(prompt.includes('ကုန်ပစ္စည်းအကြောင်း ရှင်းလင်းချက်'));
+  assert.ok(prompt.includes('ရောင်းကောင်းအောင် အကြံပြုချက်'));
+  assert.ok(prompt.includes('ဘာတွေလုပ်ပေးနိုင်လဲ & ဘယ်ကစလုပ်ချင်လဲ?'));
+  assert.ok(prompt.includes('ON-DEMAND EXECUTION'));
+  for (let n = 1; n <= 6; n++) {
+    assert.ok(prompt.includes(`[${n}]`), `Missing interactive choice option [${n}]`);
+  }
+  const menuBlock = prompt.slice(
+    prompt.indexOf('ဘာတွေလုပ်ပေးနိုင်လဲ'),
+    prompt.indexOf('ON-DEMAND EXECUTION')
+  );
+  assert.doesNotMatch(menuBlock, /Lesson|Part\s*1|Part\s*2|P1-L|P2-L/i);
   assert.ok(
-    prompt.length <= 12500,
-    `Expected balanced paste-safe prompt <= 12500 chars even on heavy products, got ${prompt.length}`
+    prompt.length <= 8800,
+    `Expected compact paste-safe prompt <= 8800 chars even on heavy products, got ${prompt.length}`
   );
 });
 
