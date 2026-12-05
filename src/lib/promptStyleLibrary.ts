@@ -129,6 +129,14 @@ import {
   POV_ACTION_READY_MADE_PROMPT_STYLES,
   type PovActionPromptStyleId,
 } from './promptStylePovAction';
+import {
+  RAW_PHONE_HOME_READY_MADE_PROMPT_STYLES,
+  type RawPhoneHomePromptStyleId,
+} from './promptStyleRawPhoneHome';
+import {
+  RAW_PHONE_OUTDOOR_READY_MADE_PROMPT_STYLES,
+  type RawPhoneOutdoorPromptStyleId,
+} from './promptStyleRawPhoneOutdoor';
 
 export type ProductCategoryKey = Exclude<CategoryKey, 'all'>;
 
@@ -159,7 +167,9 @@ export type PromptStyleCategoryId =
   | 'two_hand_studio_showcase'
   | 'two_hand_lifestyle_demo'
   | 'first_person_pov_showcase'
-  | 'pov_action_cinematic';
+  | 'pov_action_cinematic'
+  | 'raw_phone_ugc_home'
+  | 'raw_phone_outdoor_daily';
 
 export interface PromptStyleCategoryMeta {
   id: PromptStyleCategoryId;
@@ -262,6 +272,16 @@ export const PROMPT_STYLE_CATEGORIES: PromptStyleCategoryMeta[] = [
     labelEn: 'POV Action, Vlog & Viral Hooks',
     labelMy: 'POV Action၊ Vlog နှင့် Viral Hook များ',
   },
+  {
+    id: 'raw_phone_ugc_home',
+    labelEn: 'Raw Phone UGC & Home Filming',
+    labelMy: 'အိမ်တွင်း ကိုယ်တိုင်ဖုန်းနဲ့ရိုက် သဘာဝ UGC',
+  },
+  {
+    id: 'raw_phone_outdoor_daily',
+    labelEn: 'Phone Vlog & Everyday Outings',
+    labelMy: 'အပြင်ထွက် ကိုယ်တိုင်ဖုန်းနဲ့ရိုက် Daily Vlog',
+  },
 ];
 
 export function getPromptStyleCategoryMeta(
@@ -359,7 +379,9 @@ export type PromptStyleId =
   | TwoHandStudioPromptStyleId
   | TwoHandLifestylePromptStyleId
   | PovViewPromptStyleId
-  | PovActionPromptStyleId;
+  | PovActionPromptStyleId
+  | RawPhoneHomePromptStyleId
+  | RawPhoneOutdoorPromptStyleId;
 
 export interface ReadyMadePromptStyle {
   id: PromptStyleId;
@@ -1194,6 +1216,8 @@ export const READY_MADE_PROMPT_STYLES: ReadyMadePromptStyle[] = [
   ...TWO_HAND_LIFESTYLE_READY_MADE_PROMPT_STYLES,
   ...POV_VIEW_READY_MADE_PROMPT_STYLES,
   ...POV_ACTION_READY_MADE_PROMPT_STYLES,
+  ...RAW_PHONE_HOME_READY_MADE_PROMPT_STYLES,
+  ...RAW_PHONE_OUTDOOR_READY_MADE_PROMPT_STYLES,
 ];
 
 export function getReadyStyleById(styleId: PromptStyleId): ReadyMadePromptStyle {
@@ -2321,6 +2345,10 @@ function buildSuggestionReasonMy(
       return 'ကိုယ်တိုင်မျက်လုံးဖြင့် ကြည့်နေသလို First-Person POV ရှုထောင့်မှ ဆွဲဆောင်မှုရှိရှိပြရန်';
     case 'pov_action_cinematic':
       return 'သွက်လက်သော POV Vlog Transition နှင့် Action Hook များဖြင့် Scroll ရပ်ကြည့်စေရန်';
+    case 'raw_phone_ugc_home':
+      return 'ကြော်ငြာမဆန်ဘဲ အိမ်တွင်းကိုယ်တိုင်ဖုန်းနဲ့ရိုက်ထားသလို ယုံကြည်မှုအမြင့်ဆုံး UGC ပြရန်';
+    case 'raw_phone_outdoor_daily':
+      return 'အပြင်ထွက် နေ့စဉ်သွားလာရင်း ကိုယ်တိုင်ဖုန်းနဲ့ရိုက်ထားသလို သဘာဝကျကျ Daily Vlog ပြရန်';
     default:
       return 'ဒီ Product အတွက် ထူးခြားဆွဲဆောင်မှုရှိမည့် Visual Angle';
   }
