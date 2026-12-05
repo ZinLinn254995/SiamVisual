@@ -27,9 +27,9 @@ import {
 } from '../lib/voiceoverStyleLibrary';
 import { detectProductPromptFocus } from '../lib/promptStyleLibrary';
 import {
+  STUDIO_PATTERN_VOICEOVER_PAGE_SIZE,
   getProductPatternVoiceoverSuite,
-  getStudioPatternStageMeta,
-  type StudioPatternContext,
+  getStudioPatternById,
   type StudioPatternId,
 } from '../lib/studioPatternSuggestions';
 import {
@@ -111,7 +111,7 @@ export function VoiceoverSection({
   const productFocus = useMemo(() => detectProductPromptFocus(product), [product]);
   const suggestedStyles = useMemo(() => getVoiceoverStyleSuggestions(product, 6), [product]);
   const patternVoiceoverSuite = useMemo(
-    () => getProductPatternVoiceoverSuite(product, 6),
+    () => getProductPatternVoiceoverSuite(product, 'all'),
     [product],
   );
   const hasPrice = typeof product.priceThb === 'number' && Number.isFinite(product.priceThb);
@@ -138,10 +138,8 @@ export function VoiceoverSection({
   const [activePatternId, setActivePatternId] = useState<StudioPatternId>(
     () => patternVoiceoverSuite.recommendedPatternId,
   );
-  const [selectedPatternContext, setSelectedPatternContext] = useState<StudioPatternContext | null>(
-    null,
-  );
-  const [suggestionPage, setSuggestionPage] = useState(0);
+  const [selectedPatternId, setSelectedPatternId] = useState<StudioPatternId | null>(null);
+  const [patternPages, setPatternPages] = useState<Partial<Record<StudioPatternId, number>>>({});
 
   const [duration, setDuration] = useState<VoiceoverDurationId>(() => {
     const ui = loadVoiceoverUiState(product.id);
@@ -181,8 +179,8 @@ export function VoiceoverSection({
     setSavedScriptsByStyle(scripts);
     setSelectedVersionId(null);
     setActivePatternId(patternVoiceoverSuite.recommendedPatternId);
-    setSelectedPatternContext(null);
-    setSuggestionPage(0);
+    setSelectedPatternId(null);
+    setPatternPages({});
     setSelectedStyleId(
       ui?.selectedStyleId && isValidVoiceoverStyleId(ui.selectedStyleId)
         ? ui.selectedStyleId
@@ -326,10 +324,10 @@ export function VoiceoverSection({
 
   const handleSelectStyle = (
     styleId: VoiceoverStyleId,
-    patternContext: StudioPatternContext | null = null,
+    patternId: StudioPatternId | null = null,
   ) => {
     setSelectedStyleId(styleId);
-    setSelectedPatternContext(patternContext);
+    setSelectedPatternId(patternId);
     setErrorMsg(null);
     if (workspaceRef.current && typeof window !== 'undefined') {
       const rect = workspaceRef.current.getBoundingClientRect();
@@ -359,8 +357,7 @@ export function VoiceoverSection({
           includePrice: hasPrice ? includePrice : false,
           customNote: customNote.trim() || undefined,
           previousScript: activeGeneratedEntry?.scriptMy || undefined,
-          patternId: selectedPatternContext?.patternId,
-          stageId: selectedPatternContext?.stageId,
+          patternId: selectedPatternId ?? undefined,
         }),
       });
 
@@ -441,16 +438,25 @@ export function VoiceoverSection({
   const activePatternPlan =
     patternVoiceoverSuite.patterns.find((item) => item.pattern.id === activePatternId) ??
     patternVoiceoverSuite.patterns[0];
-  const perStageVisible = 2;
-  const maxStageSuggestions = Math.max(
-    ...activePatternPlan.stages.map((s) => s.suggestions.length),
+  const patternTotal = activePatternPlan.suggestions.length;
+  const patternTotalPages = Math.max(
+    1,
+    Math.ceil(patternTotal / STUDIO_PATTERN_VOICEOVER_PAGE_SIZE),
   );
-  const totalPages = Math.max(1, Math.ceil(maxStageSuggestions / perStageVisible));
-  const safePage = suggestionPage % totalPages;
-  const startIdx = safePage * perStageVisible;
-  const activePatternMeta = selectedPatternContext
-    ? getStudioPatternStageMeta(selectedPatternContext.patternId, selectedPatternContext.stageId)
-    : null;
+  const patternSafePage = (patternPages[activePatternPlan.pattern.id] ?? 0) % patternTotalPages;
+  const patternStartIdx = patternSafePage * STUDIO_PATTERN_VOICEOVER_PAGE_SIZE;
+  const visiblePatternSuggestions = activePatternPlan.suggestions.slice(
+    patternStartIdx,
+    patternStartIdx + STUDIO_PATTERN_VOICEOVER_PAGE_SIZE,
+  );
+  const handleRefreshPattern = (patternId: StudioPatternId, totalPagesForPattern: number) => {
+    if (totalPagesForPattern <= 1) return;
+    setPatternPages((prev) => ({
+      ...prev,
+      [patternId]: ((prev[patternId] ?? 0) + 1) % totalPagesForPattern,
+    }));
+  };
+  const activePatternMeta = selectedPatternId ? getStudioPatternById(selectedPatternId) : null;
 
   return (
     <section
@@ -480,12 +486,12 @@ export function VoiceoverSection({
             {activePatternMeta ? (
               <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-teal-700 dark:text-teal-300">
                 <span className="font-medium">
-                  Pattern {activePatternMeta.pattern.number} · Step {activePatternMeta.stage.stepNumber}: {activePatternMeta.stage.labelEn}
+                  Pattern {activePatternMeta.number} · {activePatternMeta.shortTitleEn}
                 </span>
                 <button
                   type="button"
-                  onClick={() => setSelectedPatternContext(null)}
-                  aria-label="Clear active pattern stage"
+                  onClick={() => setSelectedPatternId(null)}
+                  aria-label="Clear active pattern"
                   className="inline-flex items-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
                 >
                   <X className="w-3 h-3" />
@@ -885,71 +891,79 @@ export function VoiceoverSection({
               <span className="text-[11px] font-medium text-teal-700 dark:text-teal-400 truncate max-w-[180px]">
                 {productFocus.labelMy}
               </span>
-              {totalPages > 1 && (
-                <>
-                  <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
-                    {safePage + 1}/{totalPages}
-                  </span>
-                  <button
-                    type="button"
-                    data-testid="cycle-voiceover-suggestions-btn"
-                    onClick={() => setSuggestionPage((prev) => (prev + 1) % totalPages)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <RefreshCw className="w-3 h-3 text-teal-600 dark:text-teal-400" />
-                    More options
-                  </button>
-                </>
+              {patternTotal > 0 && (
+                <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                  · {patternTotal.toLocaleString()} styles
+                </span>
               )}
             </div>
           )}
         </div>
 
-        {/* Tab Panel 1: 3-Pattern Step-by-Step Suggestions */}
+        {/* Tab Panel 1: 3-Pattern Suggestions (Direct per-Pattern Suggestions, no Step split) */}
         <div
           role="tabpanel"
           hidden={pickerTab !== 'patterns'}
           data-testid="voiceover-product-suggestions"
         >
-          {/* 3-Pattern Selector Bar */}
+          {/* 3-Pattern Selector Bar + Pattern Refresh Button */}
           <div className="px-4 py-2.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0D131A]/50 flex flex-col gap-2">
-            <div
-              role="tablist"
-              aria-label="Video narrative patterns for voiceover suggestions"
-              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
-            >
-              {patternVoiceoverSuite.patterns.map((plan) => {
-                const isActive = plan.pattern.id === activePatternPlan.pattern.id;
-                return (
-                  <button
-                    key={plan.pattern.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    data-testid={`voiceover-pattern-tab-${plan.pattern.id}`}
-                    onClick={() => {
-                      setActivePatternId(plan.pattern.id);
-                      setSuggestionPage(0);
-                    }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 border cursor-pointer ${
-                      isActive
-                        ? 'border-teal-600/80 dark:border-teal-400/70 bg-white dark:bg-[#19232F] text-teal-800 dark:text-teal-200'
-                        : 'border-slate-200/80 dark:border-slate-800 bg-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <span className="font-mono tabular-nums opacity-70 mr-1">
-                      {plan.pattern.number}.
-                    </span>
-                    <span>{plan.pattern.shortTitleEn}</span>
-                    {plan.isRecommended && (
-                      <span className="ml-1.5 text-[11px] font-semibold text-teal-600 dark:text-teal-400">
-                        · Best fit
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                role="tablist"
+                aria-label="Video narrative patterns for voiceover suggestions"
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0"
+              >
+                {patternVoiceoverSuite.patterns.map((plan) => {
+                  const isActive = plan.pattern.id === activePatternPlan.pattern.id;
+                  return (
+                    <button
+                      key={plan.pattern.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      data-testid={`voiceover-pattern-tab-${plan.pattern.id}`}
+                      onClick={() => setActivePatternId(plan.pattern.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 border cursor-pointer ${
+                        isActive
+                          ? 'border-teal-600/80 dark:border-teal-400/70 bg-white dark:bg-[#19232F] text-teal-800 dark:text-teal-200'
+                          : 'border-slate-200/80 dark:border-slate-800 bg-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      <span className="font-mono tabular-nums opacity-70 mr-1">
+                        {plan.pattern.number}.
                       </span>
-                    )}
-                  </button>
-                );
-              })}
+                      <span>{plan.pattern.shortTitleEn}</span>
+                      {plan.isRecommended && (
+                        <span className="ml-1.5 text-[11px] font-semibold text-teal-600 dark:text-teal-400">
+                          · Best fit
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {patternTotalPages > 1 && (
+                <button
+                  type="button"
+                  data-testid={`refresh-voiceover-pattern-${activePatternPlan.pattern.id}`}
+                  onClick={() =>
+                    handleRefreshPattern(activePatternPlan.pattern.id, patternTotalPages)
+                  }
+                  title={`Refresh Pattern ${activePatternPlan.pattern.number} suggestions (${patternSafePage + 1}/${patternTotalPages})`}
+                  aria-label={`Refresh Pattern ${activePatternPlan.pattern.number} ${activePatternPlan.pattern.shortTitleEn} suggestions`}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#19232F] text-slate-700 dark:text-slate-200 hover:border-teal-500/70 hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                  <span>Refresh</span>
+                  <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
+                    {patternSafePage + 1}/{patternTotalPages}
+                  </span>
+                </button>
+              )}
             </div>
+
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
               <span className="font-medium text-slate-700 dark:text-slate-300">
                 {activePatternPlan.pattern.titleMy}
@@ -959,114 +973,85 @@ export function VoiceoverSection({
             </p>
           </div>
 
-          {/* 3-Column Stage Progression: Step 1 -> Step 2 -> Step 3 */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80 dark:divide-slate-800">
-            {activePatternPlan.stages.map((stagePlan) => {
-              const visibleStageItems = stagePlan.suggestions.slice(
-                startIdx,
-                startIdx + perStageVisible,
-              );
-              const fallbackItems =
-                visibleStageItems.length > 0
-                  ? visibleStageItems
-                  : stagePlan.suggestions.slice(0, perStageVisible);
+          {/* Direct Pattern Suggestions Grid (8 items per page across 2 columns on desktop) */}
+          <div
+            data-testid={`voiceover-pattern-suggestions-${activePatternPlan.pattern.id}`}
+            className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 divide-slate-200/70 dark:divide-slate-800/80"
+          >
+            {visiblePatternSuggestions.map(({ style, categoryMeta }, index) => {
+              const isSelected =
+                style.id === selectedStyleId &&
+                (!selectedPatternId || selectedPatternId === activePatternPlan.pattern.id);
+              const savedCount = getVoiceoverScriptVersions(
+                savedScriptsByStyle[style.id],
+              ).length;
+              const num = String(style.number).padStart(2, '0');
+              const isRightCol = index % 2 === 1;
+              const hasBottomBorder =
+                index <
+                visiblePatternSuggestions.length -
+                  (visiblePatternSuggestions.length % 2 === 0 ? 2 : 1);
 
               return (
-                <div
-                  key={stagePlan.stage.id}
-                  data-testid={`voiceover-pattern-stage-${stagePlan.stage.id}`}
-                  className="flex flex-col"
+                <button
+                  key={style.id}
+                  type="button"
+                  onClick={() => handleSelectStyle(style.id, activePatternPlan.pattern.id)}
+                  aria-pressed={isSelected}
+                  className={`text-left px-4 py-3 transition-colors flex flex-col gap-0.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500 ${
+                    isRightCol
+                      ? 'md:border-l md:border-slate-200/70 md:dark:border-slate-800/80'
+                      : ''
+                  } ${
+                    hasBottomBorder
+                      ? 'md:border-b md:border-slate-200/70 md:dark:border-slate-800/80'
+                      : ''
+                  } ${
+                    isSelected
+                      ? 'bg-teal-50/75 dark:bg-teal-950/30'
+                      : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/35'
+                  }`}
                 >
-                  <div className="px-4 py-2.5 border-b border-slate-200/70 dark:border-slate-800/80 bg-slate-50/40 dark:bg-slate-900/20">
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="font-mono text-[11px] font-semibold tabular-nums text-teal-700 dark:text-teal-400">
-                        0{stagePlan.stage.stepNumber}
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="flex items-baseline gap-1.5 min-w-0">
+                      <span
+                        className={`font-mono text-[11px] font-semibold tabular-nums shrink-0 ${
+                          isSelected
+                            ? 'text-teal-700 dark:text-teal-400'
+                            : 'text-slate-400 dark:text-slate-500'
+                        }`}
+                      >
+                        #{num}
                       </span>
-                      <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                        {stagePlan.stage.labelEn}
-                      </h4>
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-                        · {stagePlan.stage.labelMy}
+                      <span
+                        className={`text-[13px] font-semibold truncate ${
+                          isSelected
+                            ? 'text-teal-900 dark:text-teal-200'
+                            : 'text-slate-900 dark:text-slate-100'
+                        }`}
+                      >
+                        {style.name}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      {stagePlan.stageTipMy}
-                    </p>
+                    <span className="text-[11px] shrink-0 whitespace-nowrap tabular-nums">
+                      {savedCount > 0 ? (
+                        <span className="font-medium text-teal-700 dark:text-teal-400">
+                          {savedCount > 1 ? `Saved · ${savedCount}` : 'Saved'}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 dark:text-slate-500">
+                          {style.ttsPreset.voiceName}
+                        </span>
+                      )}
+                    </span>
                   </div>
-
-                  <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 flex-1 flex flex-col">
-                    {fallbackItems.map(({ style, categoryMeta }) => {
-                      const isSelected =
-                        style.id === selectedStyleId &&
-                        (!selectedPatternContext ||
-                          (selectedPatternContext.patternId === activePatternPlan.pattern.id &&
-                            selectedPatternContext.stageId === stagePlan.stage.id));
-                      const savedCount = getVoiceoverScriptVersions(
-                        savedScriptsByStyle[style.id],
-                      ).length;
-                      const num = String(style.number).padStart(2, '0');
-
-                      return (
-                        <button
-                          key={style.id}
-                          type="button"
-                          onClick={() =>
-                            handleSelectStyle(style.id, {
-                              patternId: activePatternPlan.pattern.id,
-                              stageId: stagePlan.stage.id,
-                            })
-                          }
-                          aria-pressed={isSelected}
-                          className={`text-left flex-1 px-4 py-3 transition-colors flex flex-col gap-0.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500 ${
-                            isSelected
-                              ? 'bg-teal-50/75 dark:bg-teal-950/30'
-                              : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/35'
-                          }`}
-                        >
-                          <div className="flex items-baseline justify-between gap-2">
-                            <div className="flex items-baseline gap-1.5 min-w-0">
-                              <span
-                                className={`font-mono text-[11px] font-semibold tabular-nums shrink-0 ${
-                                  isSelected
-                                    ? 'text-teal-700 dark:text-teal-400'
-                                    : 'text-slate-400 dark:text-slate-500'
-                                }`}
-                              >
-                                #{num}
-                              </span>
-                              <span
-                                className={`text-[13px] font-semibold truncate ${
-                                  isSelected
-                                    ? 'text-teal-900 dark:text-teal-200'
-                                    : 'text-slate-900 dark:text-slate-100'
-                                }`}
-                              >
-                                {style.name}
-                              </span>
-                            </div>
-                            <span className="text-[11px] shrink-0 whitespace-nowrap tabular-nums">
-                              {savedCount > 0 ? (
-                                <span className="font-medium text-teal-700 dark:text-teal-400">
-                                  {savedCount > 1 ? `Saved · ${savedCount}` : 'Saved'}
-                                </span>
-                              ) : (
-                                <span className="text-slate-400 dark:text-slate-500">
-                                  {style.ttsPreset.voiceName}
-                                </span>
-                              )}
-                            </span>
-                          </div>
-                          <span className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-                            {categoryMeta.labelEn}
-                          </span>
-                          <p className="text-[11.5px] text-slate-600 dark:text-slate-300 truncate">
-                            {style.descMy}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                  <span className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
+                    {categoryMeta.labelEn}
+                  </span>
+                  <p className="text-[11.5px] text-slate-600 dark:text-slate-300 truncate">
+                    {style.descMy}
+                  </p>
+                </button>
               );
             })}
           </div>

@@ -460,7 +460,10 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('Random Prompt Copy'));
   assert.ok(withImageHtml.includes('data-testid="product-prompt-suggestions"'));
   assert.ok(withImageHtml.includes('Prompt Suggestions'));
-  assert.ok(withImageHtml.includes('More ideas'));
+  assert.ok(withImageHtml.includes('data-testid="refresh-prompt-stage-visual_hook"'));
+  assert.ok(withImageHtml.includes('data-testid="refresh-prompt-stage-action"'));
+  assert.ok(withImageHtml.includes('data-testid="refresh-prompt-stage-beauty"'));
+  assert.ok(withImageHtml.includes('1/260'));
   assert.ok(withImageHtml.includes('Ready-Made Prompt'));
   assert.ok(withImageHtml.includes('data-testid="ai-custom-generate-btn"'));
   assert.ok(withImageHtml.includes('AI Custom Generate'));

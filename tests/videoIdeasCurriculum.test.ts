@@ -573,8 +573,12 @@ test('buildExternalAiChatPrompt applies Part 1+2, SEO & VO/TTS silently in the b
   assert.ok(prompt.includes('ရောင်းကောင်းအောင် အကြံပြုချက်'));
   assert.ok(prompt.includes('ဘာတွေလုပ်ပေးနိုင်လဲ & ဘယ်ကစလုပ်ချင်လဲ?'));
   assert.ok(prompt.includes('Image Reference နဲ့ Prompt တစ်ကြောင်းတည်းသုံး AI Video Prompts'));
+  assert.ok(prompt.includes('3-Pattern Video & Voiceover Flow'));
+  assert.ok(prompt.includes('Curiosity→Reveal→Satisfaction'));
+  assert.ok(prompt.includes('Problem→Solution→Result'));
+  assert.ok(prompt.includes('Visual Hook→Action→Beauty'));
   assert.ok(prompt.includes('ON-DEMAND EXECUTION'));
-  for (let n = 1; n <= 7; n++) {
+  for (let n = 1; n <= 8; n++) {
     assert.ok(prompt.includes(`[${n}]`), `Missing interactive choice option [${n}]`);
   }
   const menuBlock = prompt.slice(

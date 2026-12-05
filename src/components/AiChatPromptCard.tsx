@@ -64,7 +64,7 @@ export function AiChatPromptCard({ product, t, onNotifyToast }: AiChatPromptCard
             </span>
           </div>
           <p className="mt-0.5 text-[10.5px] text-slate-400 dark:text-slate-500">
-            Video Strategy · AI Video Prompts · TikTok SEO · VO/TTS · ~{(promptText.length / 1000).toFixed(1)}k chars
+            Video Strategy · 3-Pattern Video &amp; VO · AI Prompts · TikTok SEO · VO/TTS · ~{(promptText.length / 1000).toFixed(1)}k chars
           </p>
         </div>
 

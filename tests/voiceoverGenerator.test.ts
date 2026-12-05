@@ -314,6 +314,9 @@ test('SSR renders VoiceoverSection workspace, 100 styles, and saved Google AI St
     assert.ok(emptyHtml.includes('Seasonal, Payday &amp; Gifting'));
     assert.ok(emptyHtml.includes('Live-Style &amp; Social Proof'));
     assert.ok(emptyHtml.includes('data-testid="voiceover-product-suggestions"'));
+    assert.ok(emptyHtml.includes('data-testid="refresh-voiceover-pattern-visual_hook_action_beauty"'));
+    assert.ok(emptyHtml.includes('data-testid="voiceover-pattern-suggestions-visual_hook_action_beauty"'));
+    assert.ok(!emptyHtml.includes('data-testid="voiceover-pattern-stage-visual_hook"'));
     assert.ok(emptyHtml.includes('data-testid="voiceover-empty-preview"'));
     assert.ok(emptyHtml.includes('Curiosity Cliffhanger Hook'));
     assert.ok(emptyHtml.includes('Fabric Feel &amp; Breathable Test'));

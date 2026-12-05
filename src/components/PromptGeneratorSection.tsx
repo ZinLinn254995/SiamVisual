@@ -26,10 +26,12 @@ import {
   type PromptStyleId,
 } from '../lib/promptStyleLibrary';
 import {
+  STUDIO_PATTERN_STAGE_PAGE_SIZE,
   getProductPatternPromptSuite,
   getStudioPatternStageMeta,
   type StudioPatternContext,
   type StudioPatternId,
+  type StudioPatternStageId,
 } from '../lib/studioPatternSuggestions';
 import {
   deleteStylePromptVersionForProduct,
@@ -120,7 +122,7 @@ export function PromptGeneratorSection({
   const productImages = useMemo(() => getValidProductReferenceImages(product), [product]);
   const productFocus = useMemo(() => detectProductPromptFocus(product), [product]);
   const productSuggestions = useMemo(() => getProductPromptSuggestions(product, 18), [product]);
-  const patternPromptSuite = useMemo(() => getProductPatternPromptSuite(product, 6), [product]);
+  const patternPromptSuite = useMemo(() => getProductPatternPromptSuite(product, 'all'), [product]);
 
   const [selectedProductImageIdx, setSelectedProductImageIdx] = useState<number>(
     () => loadPromptGeneratorUiState(product.id)?.selectedProductImageIdx ?? 0,
@@ -142,7 +144,7 @@ export function PromptGeneratorSection({
   });
   const [selectedAiVersionId, setSelectedAiVersionId] = useState<string | null>(null);
   const [pickerTab, setPickerTab] = useState<'patterns' | 'catalog'>('patterns');
-  const [suggestionPage, setSuggestionPage] = useState(0);
+  const [stagePages, setStagePages] = useState<Partial<Record<StudioPatternStageId, number>>>({});
   const [activePatternId, setActivePatternId] = useState<StudioPatternId>(
     () => patternPromptSuite.recommendedPatternId,
   );
@@ -199,7 +201,7 @@ export function PromptGeneratorSection({
     setAiError(null);
     setLastRandomCopied(null);
     pendingRandomAiVersionRef.current = null;
-    setSuggestionPage(0);
+    setStagePages({});
     setActivePatternId(patternPromptSuite.recommendedPatternId);
     setSelectedPatternContext(null);
     setSelectedStyleId(
@@ -605,13 +607,14 @@ export function PromptGeneratorSection({
   const activePatternPlan =
     patternPromptSuite.patterns.find((item) => item.pattern.id === activePatternId) ??
     patternPromptSuite.patterns[0];
-  const perStageVisible = 2;
-  const maxStageSuggestions = Math.max(
-    ...activePatternPlan.stages.map((s) => s.suggestions.length),
-  );
-  const totalPages = Math.max(1, Math.ceil(maxStageSuggestions / perStageVisible));
-  const safePage = suggestionPage % totalPages;
-  const startIdx = safePage * perStageVisible;
+  const suitablePoolCount = activePatternPlan.stages[0]?.suggestions.length ?? 0;
+  const handleRefreshStage = (stageId: StudioPatternStageId, stageTotalPages: number) => {
+    if (stageTotalPages <= 1) return;
+    setStagePages((prev) => ({
+      ...prev,
+      [stageId]: ((prev[stageId] ?? 0) + 1) % stageTotalPages,
+    }));
+  };
   const activePatternMeta = selectedPatternContext
     ? getStudioPatternStageMeta(selectedPatternContext.patternId, selectedPatternContext.stageId)
     : null;
@@ -1130,21 +1133,10 @@ export function PromptGeneratorSection({
               <span className="text-[11px] font-medium text-teal-700 dark:text-teal-400 truncate max-w-[180px]">
                 {productFocus.labelMy}
               </span>
-              {totalPages > 1 && (
-                <>
-                  <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
-                    {safePage + 1}/{totalPages}
-                  </span>
-                  <button
-                    type="button"
-                    data-testid="cycle-prompt-suggestions-btn"
-                    onClick={() => setSuggestionPage((prev) => (prev + 1) % totalPages)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <RefreshCw className="w-3 h-3 text-teal-600 dark:text-teal-400" />
-                    More ideas
-                  </button>
-                </>
+              {suitablePoolCount > 0 && (
+                <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                  · {suitablePoolCount.toLocaleString()} styles
+                </span>
               )}
             </div>
           )}
@@ -1172,10 +1164,7 @@ export function PromptGeneratorSection({
                     role="tab"
                     aria-selected={isActive}
                     data-testid={`prompt-pattern-tab-${plan.pattern.id}`}
-                    onClick={() => {
-                      setActivePatternId(plan.pattern.id);
-                      setSuggestionPage(0);
-                    }}
+                    onClick={() => setActivePatternId(plan.pattern.id)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 border cursor-pointer ${
                       isActive
                         ? 'border-teal-600/80 dark:border-teal-400/70 bg-white dark:bg-[#19232F] text-teal-800 dark:text-teal-200'
@@ -1207,14 +1196,17 @@ export function PromptGeneratorSection({
           {/* 3-Column Stage Progression: Step 1 -> Step 2 -> Step 3 */}
           <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80 dark:divide-slate-800">
             {activePatternPlan.stages.map((stagePlan) => {
-              const visibleStageItems = stagePlan.suggestions.slice(
-                startIdx,
-                startIdx + perStageVisible,
+              const stageTotal = stagePlan.suggestions.length;
+              const stageTotalPages = Math.max(
+                1,
+                Math.ceil(stageTotal / STUDIO_PATTERN_STAGE_PAGE_SIZE),
               );
-              const fallbackItems =
-                visibleStageItems.length > 0
-                  ? visibleStageItems
-                  : stagePlan.suggestions.slice(0, perStageVisible);
+              const stageSafePage = (stagePages[stagePlan.stage.id] ?? 0) % stageTotalPages;
+              const stageStartIdx = stageSafePage * STUDIO_PATTERN_STAGE_PAGE_SIZE;
+              const visibleStageItems = stagePlan.suggestions.slice(
+                stageStartIdx,
+                stageStartIdx + STUDIO_PATTERN_STAGE_PAGE_SIZE,
+              );
 
               return (
                 <div
@@ -1223,24 +1215,43 @@ export function PromptGeneratorSection({
                   className="flex flex-col"
                 >
                   <div className="px-4 py-2.5 border-b border-slate-200/70 dark:border-slate-800/80 bg-slate-50/40 dark:bg-slate-900/20">
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="font-mono text-[11px] font-semibold tabular-nums text-teal-700 dark:text-teal-400">
-                        0{stagePlan.stage.stepNumber}
-                      </span>
-                      <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                        {stagePlan.stage.labelEn}
-                      </h4>
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-                        · {stagePlan.stage.labelMy}
-                      </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-baseline gap-1.5 min-w-0">
+                        <span className="font-mono text-[11px] font-semibold tabular-nums text-teal-700 dark:text-teal-400 shrink-0">
+                          0{stagePlan.stage.stepNumber}
+                        </span>
+                        <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100 shrink-0">
+                          {stagePlan.stage.labelEn}
+                        </h4>
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
+                          · {stagePlan.stage.labelMy}
+                        </span>
+                      </div>
+
+                      {stageTotalPages > 1 && (
+                        <button
+                          type="button"
+                          data-testid={`refresh-prompt-stage-${stagePlan.stage.id}`}
+                          onClick={() => handleRefreshStage(stagePlan.stage.id, stageTotalPages)}
+                          title={`Refresh Step ${stagePlan.stage.stepNumber} (${stagePlan.stage.labelEn}) suggestions (${stageSafePage + 1}/${stageTotalPages})`}
+                          aria-label={`Refresh Step ${stagePlan.stage.stepNumber} ${stagePlan.stage.labelEn} suggestions`}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#19232F] text-slate-700 dark:text-slate-200 hover:border-teal-500/70 hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <RefreshCw className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
+                          <span>Refresh</span>
+                          <span className="font-mono text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                            {stageSafePage + 1}/{stageTotalPages}
+                          </span>
+                        </button>
+                      )}
                     </div>
-                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 truncate">
                       {stagePlan.stageTipMy}
                     </p>
                   </div>
 
-                  <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 flex-1 flex flex-col">
-                    {fallbackItems.map(({ style, categoryMeta }) => {
+                  <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 flex flex-col">
+                    {visibleStageItems.map(({ style, categoryMeta }) => {
                       const isSelected =
                         style.id === selectedStyleId &&
                         (!selectedPatternContext ||
@@ -1253,7 +1264,7 @@ export function PromptGeneratorSection({
                       return (
                         <div
                           key={style.id}
-                          className={`relative flex-1 flex items-center transition-colors ${
+                          className={`relative flex items-center transition-colors ${
                             isSelected
                               ? 'bg-teal-50/75 dark:bg-teal-950/30'
                               : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/35'
@@ -1268,7 +1279,7 @@ export function PromptGeneratorSection({
                               })
                             }
                             aria-pressed={isSelected}
-                            className={`text-left flex-1 min-w-0 px-4 py-3 ${hasReferenceImage ? 'pr-12' : ''} flex flex-col gap-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500 cursor-pointer`}
+                            className={`text-left flex-1 min-w-0 px-4 py-2.5 ${hasReferenceImage ? 'pr-12' : ''} flex flex-col gap-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500 cursor-pointer`}
                           >
                             <div className="flex items-baseline gap-1.5 min-w-0">
                               <span

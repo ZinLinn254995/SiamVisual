@@ -63,6 +63,146 @@ export interface StudioPatternContext {
   stageId: StudioPatternStageId;
 }
 
+export const STUDIO_PATTERN_STAGE_PAGE_SIZE = 5;
+export const STUDIO_PATTERN_VOICEOVER_PAGE_SIZE = 8;
+
+function interleaveByCategoryInBatches<T, C extends string>(
+  sortedItems: T[],
+  getCategory: (item: T) => C,
+  batchSize: number,
+  maxItems?: number,
+): T[] {
+  const limit = maxItems ?? sortedItems.length;
+  if (limit <= 0 || sortedItems.length === 0) return [];
+
+  const queues = new Map<C, { items: Array<{ item: T; rank: number }>; head: number }>();
+  const categoryOrder: C[] = [];
+  for (let i = 0; i < sortedItems.length; i += 1) {
+    const item = sortedItems[i];
+    const cat = getCategory(item);
+    let q = queues.get(cat);
+    if (!q) {
+      q = { items: [], head: 0 };
+      queues.set(cat, q);
+      categoryOrder.push(cat);
+    }
+    q.items.push({ item, rank: i });
+  }
+
+  const result: T[] = [];
+  let activeCats = categoryOrder;
+
+  while (result.length < limit && activeCats.length > 0) {
+    activeCats.sort((catA, catB) => {
+      const qa = queues.get(catA)!;
+      const qb = queues.get(catB)!;
+      return qa.items[qa.head].rank - qb.items[qb.head].rank;
+    });
+
+    const remainingForBatch = Math.min(batchSize, limit - result.length);
+    let pickedInBatch = 0;
+
+    // Pass 1: take at most 1 item per category in this batch (highest-ranked categories first)
+    for (let i = 0; i < activeCats.length && pickedInBatch < remainingForBatch; i += 1) {
+      const q = queues.get(activeCats[i])!;
+      if (q.head < q.items.length) {
+        result.push(q.items[q.head].item);
+        q.head += 1;
+        pickedInBatch += 1;
+      }
+    }
+
+    // Pass 2: if fewer than batchSize categories remain (near the tail), fill remaining slots by rank
+    while (pickedInBatch < remainingForBatch) {
+      let bestCat: C | null = null;
+      let bestRank = Infinity;
+      for (const cat of activeCats) {
+        const q = queues.get(cat)!;
+        if (q.head < q.items.length) {
+          const rank = q.items[q.head].rank;
+          if (rank < bestRank) {
+            bestRank = rank;
+            bestCat = cat;
+          }
+        }
+      }
+      if (!bestCat) break;
+      const q = queues.get(bestCat)!;
+      result.push(q.items[q.head].item);
+      q.head += 1;
+      pickedInBatch += 1;
+    }
+
+    activeCats = activeCats.filter((cat) => {
+      const q = queues.get(cat)!;
+      return q.head < q.items.length;
+    });
+  }
+
+  return result;
+}
+
+function selectStageCandidatesForPattern<T, Id extends string, C extends string>(
+  stageSortedLists: [T[], T[], T[]],
+  getId: (item: T) => Id,
+  getCategory: (item: T) => C,
+  perStageCount: number | 'all',
+  batchSize = STUDIO_PATTERN_STAGE_PAGE_SIZE,
+): [T[], T[], T[]] {
+  if (perStageCount !== 'all') {
+    const usedIdsInPattern = new Set<Id>();
+    const pickedByStage: [T[], T[], T[]] = [[], [], []];
+    for (let s = 0; s < 3; s += 1) {
+      const available = stageSortedLists[s].filter((item) => !usedIdsInPattern.has(getId(item)));
+      const picked = interleaveByCategoryInBatches(available, getCategory, batchSize, perStageCount);
+      for (const item of picked) {
+        usedIdsInPattern.add(getId(item));
+      }
+      pickedByStage[s] = picked;
+    }
+    return pickedByStage;
+  }
+
+  // Full-library mode: keep the first 3 pages (15 items per step) completely distinct across Steps 1, 2, 3,
+  // then follow with all remaining suitable styles in stage-ranked, batch-diversified order so each Step
+  // can refresh through every suitable style in the library.
+  const minPool = Math.min(
+    stageSortedLists[0].length,
+    stageSortedLists[1].length,
+    stageSortedLists[2].length,
+  );
+  const leadRounds = Math.min(3, Math.floor(minPool / (3 * batchSize)));
+  const reservedLeadIds = new Set<Id>();
+  const leadByStage: [T[], T[], T[]] = [[], [], []];
+
+  for (let round = 0; round < leadRounds; round += 1) {
+    for (let s = 0; s < 3; s += 1) {
+      const available = stageSortedLists[s].filter((item) => !reservedLeadIds.has(getId(item)));
+      const batch = interleaveByCategoryInBatches(available, getCategory, batchSize, batchSize);
+      for (const item of batch) {
+        reservedLeadIds.add(getId(item));
+        leadByStage[s].push(item);
+      }
+    }
+  }
+
+  const finalByStage: [T[], T[], T[]] = [[], [], []];
+  for (let s = 0; s < 3; s += 1) {
+    const pickedInThisStage = new Set<Id>(leadByStage[s].map(getId));
+    const remainingForStage = stageSortedLists[s].filter(
+      (item) => !pickedInThisStage.has(getId(item)),
+    );
+    const orderedRemaining = interleaveByCategoryInBatches(
+      remainingForStage,
+      getCategory,
+      batchSize,
+    );
+    finalByStage[s] = [...leadByStage[s], ...orderedRemaining];
+  }
+
+  return finalByStage;
+}
+
 export const STUDIO_VIDEO_PATTERNS: StudioPatternMeta[] = [
   {
     id: 'curiosity_reveal_satisfaction',
@@ -802,7 +942,7 @@ function buildStagePromptReasonMy(
 
 export function getProductPatternPromptSuite(
   product: ProductItem,
-  perStageCount = 6,
+  perStageCount: number | 'all' = 'all',
 ): ProductPatternPromptSuite {
   const focus = detectProductPromptFocus(product);
   const profile = detectProductPromptProfile(product);
@@ -836,74 +976,63 @@ export function getProductPatternPromptSuite(
   })).filter((entry) => entry.baseScore > -50);
 
   const patternPlans = STUDIO_VIDEO_PATTERNS.map((pattern) => {
-    const usedStyleIdsInPattern = new Set<PromptStyleId>();
+    const stageBoosts = [40, 34, 28, 24, 20, 16, 13, 10, 8];
 
-    const stagePlans = pattern.stages.map((stage) => {
+    const stageSortedLists = pattern.stages.map((stage) => {
       const rule = STAGE_PROMPT_RULES[stage.id];
-      const stageBoosts = [40, 34, 28, 24, 20, 16, 13, 10, 8];
+      const stageCandidates = baseScored.map((entry) => {
+        let stageScore = entry.baseScore;
+        const prefIdx = rule.preferredCategories.indexOf(entry.style.styleCategory);
+        if (prefIdx !== -1) {
+          stageScore += stageBoosts[prefIdx] ?? 7;
+        }
+        if (rule.keywordPattern.test(entry.text)) {
+          stageScore += 18;
+        }
+        if (rule.avoidPattern?.test(entry.text)) {
+          stageScore -= 25;
+        }
+        // Distinct tie-breaker per pattern + stage so all 3 patterns feel noticeably tailored
+        stageScore +=
+          deterministicHash(`${product.id}:${pattern.id}:${stage.id}:${entry.style.id}`) % 6;
 
-      const stageCandidates = baseScored
-        .filter((entry) => !usedStyleIdsInPattern.has(entry.style.id))
-        .map((entry) => {
-          let stageScore = entry.baseScore;
-          const prefIdx = rule.preferredCategories.indexOf(entry.style.styleCategory);
-          if (prefIdx !== -1) {
-            stageScore += stageBoosts[prefIdx] ?? 7;
-          }
-          if (rule.keywordPattern.test(entry.text)) {
-            stageScore += 18;
-          }
-          if (rule.avoidPattern?.test(entry.text)) {
-            stageScore -= 25;
-          }
-          // Distinct tie-breaker per pattern + stage so all 3 patterns feel noticeably tailored
-          stageScore +=
-            deterministicHash(`${product.id}:${pattern.id}:${stage.id}:${entry.style.id}`) % 6;
-
-          return {
-            style: entry.style,
-            score: stageScore,
-          };
-        });
+        return {
+          style: entry.style,
+          score: stageScore,
+        };
+      });
 
       stageCandidates.sort((a, b) => b.score - a.score || a.style.number - b.style.number);
+      return stageCandidates;
+    }) as [
+      Array<{ style: ReadyMadePromptStyle; score: number }>,
+      Array<{ style: ReadyMadePromptStyle; score: number }>,
+      Array<{ style: ReadyMadePromptStyle; score: number }>,
+    ];
 
-      const picked: PatternStagePromptSuggestion[] = [];
-      const categoryCounts = new Map<PromptStyleCategoryId, number>();
+    const selectedByStage = selectStageCandidatesForPattern(
+      stageSortedLists,
+      (item) => item.style.id,
+      (item) => item.style.styleCategory,
+      perStageCount,
+    );
 
-      // Pass 1: Diversify across categories (max 1 per category first)
-      for (const candidate of stageCandidates) {
-        if (picked.length >= perStageCount) break;
-        if (usedStyleIdsInPattern.has(candidate.style.id)) continue;
-        const cat = candidate.style.styleCategory;
-        if ((categoryCounts.get(cat) ?? 0) >= 1) continue;
-        usedStyleIdsInPattern.add(candidate.style.id);
-        categoryCounts.set(cat, 1);
-        const categoryMeta = getPromptStyleCategoryMeta(cat);
-        picked.push({
-          style: candidate.style,
-          categoryMeta,
-          stageReasonMy: buildStagePromptReasonMy(stage.id, categoryMeta),
-        });
-      }
-
-      // Pass 2: Fill remaining slots if needed
-      for (const candidate of stageCandidates) {
-        if (picked.length >= perStageCount) break;
-        if (usedStyleIdsInPattern.has(candidate.style.id)) continue;
-        usedStyleIdsInPattern.add(candidate.style.id);
-        const categoryMeta = getPromptStyleCategoryMeta(candidate.style.styleCategory);
-        picked.push({
-          style: candidate.style,
-          categoryMeta,
-          stageReasonMy: buildStagePromptReasonMy(stage.id, categoryMeta),
-        });
-      }
+    const stagePlans = pattern.stages.map((stage, stageIdx) => {
+      const suggestions: PatternStagePromptSuggestion[] = selectedByStage[stageIdx].map(
+        (candidate) => {
+          const categoryMeta = getPromptStyleCategoryMeta(candidate.style.styleCategory);
+          return {
+            style: candidate.style,
+            categoryMeta,
+            stageReasonMy: buildStagePromptReasonMy(stage.id, categoryMeta),
+          };
+        },
+      );
 
       return {
         stage,
         stageTipMy: buildProductStageTipMy(focus.subtype, stage.id, product),
-        suggestions: picked,
+        suggestions,
       };
     }) as [PatternStagePromptPlan, PatternStagePromptPlan, PatternStagePromptPlan];
 
@@ -1021,6 +1150,49 @@ const STAGE_VOICEOVER_RULES: Record<StudioPatternStageId, StageVoiceoverRule> = 
   },
 };
 
+const PATTERN_VOICEOVER_RULES: Record<StudioPatternId, StageVoiceoverRule> = {
+  curiosity_reveal_satisfaction: {
+    preferredCategories: [
+      'viral_hooks',
+      'story_aesthetic',
+      'honest_review',
+      'comedy_category',
+      'seasonal_gifting_vo',
+      'fashion_apparel_vo',
+      'beauty_wellness_vo',
+      'home_lifestyle_vo',
+    ],
+    keywordPattern:
+      /\b(curious|secret|wait|unbox|reveal|twist|surprise|mystery|detail|discover|aesthetic|satisfy|worth|obsessed|hidden|nobody|first_impression|closer|love|cozy|repurchase)\b/i,
+  },
+  problem_solution_result: {
+    preferredCategories: [
+      'problem_selling',
+      'honest_review',
+      'live_authority_vo',
+      'home_lifestyle_vo',
+      'beauty_wellness_vo',
+      'fashion_apparel_vo',
+      'viral_hooks',
+    ],
+    keywordPattern:
+      /\b(problem|solution|fix|tired|struggle|pain|mess|hack|demo|proof|works|test|before|after|result|change|life_saver|practical|upgrade|switch|relief|organizer|easy|daily|comfortable)\b/i,
+  },
+  visual_hook_action_beauty: {
+    preferredCategories: [
+      'story_aesthetic',
+      'viral_hooks',
+      'fashion_apparel_vo',
+      'beauty_wellness_vo',
+      'home_lifestyle_vo',
+      'honest_review',
+      'seasonal_gifting_vo',
+    ],
+    keywordPattern:
+      /\b(visual|pov|hook|aesthetic|glow|beauty|luxury|editorial|texture|swatch|wear|grwm|ootd|vibe|dreamy|soft|boutique|cinematic|cafe|korean|compliment|elevate|trend|scroll|feel)\b/i,
+  },
+};
+
 export interface PatternStageVoiceoverSuggestion {
   style: VoiceoverScriptStyle;
   categoryMeta: VoiceoverStyleCategoryMeta;
@@ -1037,6 +1209,7 @@ export interface PatternVoiceoverPlan {
   pattern: StudioPatternMeta;
   isRecommended: boolean;
   recommendedReasonMy?: string;
+  suggestions: PatternStageVoiceoverSuggestion[];
   stages: [PatternStageVoiceoverPlan, PatternStageVoiceoverPlan, PatternStageVoiceoverPlan];
 }
 
@@ -1045,6 +1218,20 @@ export interface ProductPatternVoiceoverSuite {
   recommendedPatternId: StudioPatternId;
   recommendedReasonMy: string;
   patterns: [PatternVoiceoverPlan, PatternVoiceoverPlan, PatternVoiceoverPlan];
+}
+
+function buildPatternVoiceoverReasonMy(
+  patternId: StudioPatternId,
+  categoryMeta: VoiceoverStyleCategoryMeta,
+): string {
+  switch (patternId) {
+    case 'curiosity_reveal_satisfaction':
+      return `Pattern 1 · ${categoryMeta.labelEn} လေသံဖြင့် သိချင်စိတ် → ဖော်ပြ → ကျေနပ်မှု တစ်ဆက်တည်း ပြောပြရန်`;
+    case 'problem_solution_result':
+      return `Pattern 2 · ${categoryMeta.labelEn} လေသံဖြင့် ပြဿနာ → ဖြေရှင်းချက် → ရလဒ် တစ်ဆက်တည်း ရှင်းပြရန်`;
+    case 'visual_hook_action_beauty':
+      return `Pattern 3 · ${categoryMeta.labelEn} လေသံဖြင့် Visual Hook → Action → Beauty တစ်ဆက်တည်း ဆွဲခေါ်ရန်`;
+  }
 }
 
 function buildStageVoiceoverReasonMy(
@@ -1075,7 +1262,7 @@ function buildStageVoiceoverReasonMy(
 
 export function getProductPatternVoiceoverSuite(
   product: ProductItem,
-  perStageCount = 6,
+  perStageCount: number | 'all' = 'all',
 ): ProductPatternVoiceoverSuite {
   const { focus, scored } = scoreVoiceoverStylesForProduct(product, VOICEOVER_SCRIPT_STYLES);
   const recommendation = detectRecommendedPatternForProduct(product);
@@ -1084,81 +1271,122 @@ export function getProductPatternVoiceoverSuite(
   const safePool = scored.filter((item) => !item.hasStrictMismatch && item.score > -20);
   const fallbackPool = safePool.length >= 18 ? safePool : scored.filter((item) => item.score > -40);
 
-  const patternPlans = STUDIO_VIDEO_PATTERNS.map((pattern) => {
-    const usedIdsInPattern = new Set<VoiceoverStyleId>();
+  // Pattern-level ranked lists (one complete list per Pattern, distinct on initial pages across the 3 Patterns)
+  const patternBoosts = [30, 24, 19, 15, 12, 9, 7, 5];
+  const patternSortedLists = STUDIO_VIDEO_PATTERNS.map((pattern) => {
+    const rule = PATTERN_VOICEOVER_RULES[pattern.id];
+    const candidates = fallbackPool.map((entry) => {
+      let patternScore = entry.score;
+      const prefIdx = rule.preferredCategories.indexOf(entry.style.category);
+      if (prefIdx !== -1) {
+        patternScore += patternBoosts[prefIdx] ?? 4;
+      }
+      const sigText =
+        `${entry.style.id} ${entry.style.name} ${entry.style.descMy} ${entry.style.aiDirectionHint}`.toLowerCase();
+      if (rule.keywordPattern.test(sigText)) {
+        patternScore += 18;
+      }
+      patternScore +=
+        deterministicHash(`${product.id}:pattern:${pattern.id}:${entry.style.id}`) % 5;
 
-    const stagePlans = pattern.stages.map((stage) => {
+      return {
+        style: entry.style,
+        score: patternScore,
+      };
+    });
+
+    candidates.sort((a, b) => b.score - a.score || a.style.number - b.style.number);
+    return candidates;
+  }) as [
+    Array<{ style: VoiceoverScriptStyle; score: number }>,
+    Array<{ style: VoiceoverScriptStyle; score: number }>,
+    Array<{ style: VoiceoverScriptStyle; score: number }>,
+  ];
+
+  const selectedByPattern = selectStageCandidatesForPattern(
+    patternSortedLists,
+    (item) => item.style.id,
+    (item) => item.style.category,
+    perStageCount,
+    STUDIO_PATTERN_VOICEOVER_PAGE_SIZE,
+  );
+
+  const patternPlans = STUDIO_VIDEO_PATTERNS.map((pattern, patternIdx) => {
+    const stageBoosts = [34, 26, 20, 16, 12, 9];
+
+    const stageSortedLists = pattern.stages.map((stage) => {
       const rule = STAGE_VOICEOVER_RULES[stage.id];
-      const stageBoosts = [34, 26, 20, 16, 12, 9];
+      const stageCandidates = fallbackPool.map((entry) => {
+        let stageScore = entry.score;
+        const prefIdx = rule.preferredCategories.indexOf(entry.style.category);
+        if (prefIdx !== -1) {
+          stageScore += stageBoosts[prefIdx] ?? 6;
+        }
+        const sigText =
+          `${entry.style.id} ${entry.style.name} ${entry.style.descMy} ${entry.style.aiDirectionHint}`.toLowerCase();
+        if (rule.keywordPattern.test(sigText)) {
+          stageScore += 18;
+        }
+        stageScore +=
+          deterministicHash(`${product.id}:${pattern.id}:${stage.id}:${entry.style.id}`) % 5;
 
-      const stageCandidates = fallbackPool
-        .filter((entry) => !usedIdsInPattern.has(entry.style.id))
-        .map((entry) => {
-          let stageScore = entry.score;
-          const prefIdx = rule.preferredCategories.indexOf(entry.style.category);
-          if (prefIdx !== -1) {
-            stageScore += stageBoosts[prefIdx] ?? 6;
-          }
-          const sigText =
-            `${entry.style.id} ${entry.style.name} ${entry.style.descMy} ${entry.style.aiDirectionHint}`.toLowerCase();
-          if (rule.keywordPattern.test(sigText)) {
-            stageScore += 18;
-          }
-          stageScore +=
-            deterministicHash(`${product.id}:${pattern.id}:${stage.id}:${entry.style.id}`) % 5;
-
-          return {
-            style: entry.style,
-            score: stageScore,
-          };
-        });
+        return {
+          style: entry.style,
+          score: stageScore,
+        };
+      });
 
       stageCandidates.sort((a, b) => b.score - a.score || a.style.number - b.style.number);
+      return stageCandidates;
+    }) as [
+      Array<{ style: VoiceoverScriptStyle; score: number }>,
+      Array<{ style: VoiceoverScriptStyle; score: number }>,
+      Array<{ style: VoiceoverScriptStyle; score: number }>,
+    ];
 
-      const picked: PatternStageVoiceoverSuggestion[] = [];
-      const categoryCounts = new Map<VoiceoverStyleCategoryId, number>();
+    const selectedByStage = selectStageCandidatesForPattern(
+      stageSortedLists,
+      (item) => item.style.id,
+      (item) => item.style.category,
+      perStageCount,
+    );
 
-      // Pass 1: Diversify across categories (max 2 per category)
-      for (const candidate of stageCandidates) {
-        if (picked.length >= perStageCount) break;
-        if (usedIdsInPattern.has(candidate.style.id)) continue;
-        const count = categoryCounts.get(candidate.style.category) ?? 0;
-        if (count >= 2) continue;
-        usedIdsInPattern.add(candidate.style.id);
-        categoryCounts.set(candidate.style.category, count + 1);
-        const categoryMeta = getVoiceoverCategoryMeta(candidate.style.category);
-        picked.push({
-          style: candidate.style,
-          categoryMeta,
-          stageReasonMy: buildStageVoiceoverReasonMy(stage.id, categoryMeta),
-        });
-      }
-
-      // Pass 2: Backfill if needed
-      for (const candidate of stageCandidates) {
-        if (picked.length >= perStageCount) break;
-        if (usedIdsInPattern.has(candidate.style.id)) continue;
-        usedIdsInPattern.add(candidate.style.id);
-        const categoryMeta = getVoiceoverCategoryMeta(candidate.style.category);
-        picked.push({
-          style: candidate.style,
-          categoryMeta,
-          stageReasonMy: buildStageVoiceoverReasonMy(stage.id, categoryMeta),
-        });
-      }
+    const stagePlans = pattern.stages.map((stage, stageIdx) => {
+      const suggestions: PatternStageVoiceoverSuggestion[] = selectedByStage[stageIdx].map(
+        (candidate) => {
+          const categoryMeta = getVoiceoverCategoryMeta(candidate.style.category);
+          return {
+            style: candidate.style,
+            categoryMeta,
+            stageReasonMy: buildStageVoiceoverReasonMy(stage.id, categoryMeta),
+          };
+        },
+      );
 
       return {
         stage,
         stageTipMy: buildProductStageTipMy(focus.subtype, stage.id, product),
-        suggestions: picked,
+        suggestions,
       };
     }) as [PatternStageVoiceoverPlan, PatternStageVoiceoverPlan, PatternStageVoiceoverPlan];
+
+    const patternSuggestions: PatternStageVoiceoverSuggestion[] = selectedByPattern[patternIdx].map(
+      (candidate) => {
+        const categoryMeta = getVoiceoverCategoryMeta(candidate.style.category);
+        return {
+          style: candidate.style,
+          categoryMeta,
+          stageReasonMy: buildPatternVoiceoverReasonMy(pattern.id, categoryMeta),
+        };
+      },
+    );
 
     return {
       pattern,
       isRecommended: pattern.id === recommendation.patternId,
       recommendedReasonMy:
         pattern.id === recommendation.patternId ? recommendation.reasonMy : undefined,
+      suggestions: patternSuggestions,
       stages: stagePlans,
     };
   }) as [PatternVoiceoverPlan, PatternVoiceoverPlan, PatternVoiceoverPlan];
