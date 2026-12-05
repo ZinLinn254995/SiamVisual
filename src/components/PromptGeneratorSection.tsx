@@ -379,6 +379,8 @@ export function PromptGeneratorSection({
       apparel_luxury_unboxing: 0,
       two_hand_studio_showcase: 0,
       two_hand_lifestyle_demo: 0,
+      first_person_pov_showcase: 0,
+      pov_action_cinematic: 0,
     };
     for (const style of basePoolStyles) {
       counts[style.styleCategory] += 1;

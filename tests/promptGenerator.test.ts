@@ -44,8 +44,8 @@ function makeProduct(overrides: Partial<ProductItem> = {}): ProductItem {
   };
 }
 
-test('contains all 1400 unique categorized ready-made styles in exact order across 28 categories', () => {
-  assert.equal(READY_MADE_PROMPT_STYLES.length, 1400);
+test('contains all 1500 unique categorized ready-made styles in exact order across 30 categories', () => {
+  assert.equal(READY_MADE_PROMPT_STYLES.length, 1500);
   const first40Expected = [
     'Cinematic Luxury Reveal',
     'Magical Transformation',
@@ -156,23 +156,27 @@ test('contains all 1400 unique categorized ready-made styles in exact order acro
   assert.equal(READY_MADE_PROMPT_STYLES[1349].name, 'Studio Master Two-Hand Hero Showcase');
   assert.equal(READY_MADE_PROMPT_STYLES[1350].name, 'Sunlit Window UGC Two-Hand Hold');
   assert.equal(READY_MADE_PROMPT_STYLES[1399].name, 'Viral UGC #1400 Two-Hand Master Showcase');
+  assert.equal(READY_MADE_PROMPT_STYLES[1400].name, 'POV Desk Pick-Up & Close Look');
+  assert.equal(READY_MADE_PROMPT_STYLES[1449].name, 'Immersive POV #1450 Master Showcase');
+  assert.equal(READY_MADE_PROMPT_STYLES[1450].name, 'POV Hand-Wipe Lens Reveal');
+  assert.equal(READY_MADE_PROMPT_STYLES[1499].name, 'Grand Milestone #1500 Master Action POV');
   assert.deepEqual(
     READY_MADE_PROMPT_STYLES.map((s) => s.number),
-    Array.from({ length: 1400 }, (_, i) => i + 1),
+    Array.from({ length: 1500 }, (_, i) => i + 1),
   );
 
   // Unique IDs and unique names
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 1400);
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 1400);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 1500);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 1500);
 
-  // All 28 categories completed at 50 styles each (28 * 50 = 1400)
+  // All 30 categories completed at 50 styles each (30 * 50 = 1500)
   for (const category of PROMPT_STYLE_CATEGORIES) {
     const catCount = READY_MADE_PROMPT_STYLES.filter((s) => s.styleCategory === category.id).length;
     assert.equal(catCount, 50, `Expected ${category.id} to have 50 styles`);
   }
 
-  // Every style belongs to one of the 28 defined categories, and every category is populated
-  assert.equal(PROMPT_STYLE_CATEGORIES.length, 28);
+  // Every style belongs to one of the 30 defined categories, and every category is populated
+  assert.equal(PROMPT_STYLE_CATEGORIES.length, 30);
   const validCategoryIds = new Set(PROMPT_STYLE_CATEGORIES.map((c) => c.id));
   const usedCategoryIds = new Set<string>();
 
@@ -249,6 +253,27 @@ test('contains all 1400 unique categorized ready-made styles in exact order acro
       res.prompt,
       /\b(unbox|unboxing|parcel|mailer|shipping box|cardboard box|box cutter|packaging|tear open)\b/i,
       `Did not expect unboxing wording in ${style.id}`,
+    );
+  }
+
+  // Every First-Person POV & POV Action style explicitly enforces POV perspective
+  const povStyles = READY_MADE_PROMPT_STYLES.filter(
+    (s) =>
+      s.styleCategory === 'first_person_pov_showcase' ||
+      s.styleCategory === 'pov_action_cinematic',
+  );
+  assert.equal(povStyles.length, 100);
+  for (const style of povStyles) {
+    const res = generateReadyStylePrompt({
+      styleId: style.id,
+      product: makeProduct(),
+      hasReferenceImage: true,
+    });
+    assert.ok(res.prompt);
+    assert.match(
+      res.prompt,
+      /\b(first-person POV|POV)\b/i,
+      `Expected first-person POV framing in ${style.id}`,
     );
   }
 });
@@ -414,8 +439,8 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('Ready-Made Prompt'));
   assert.ok(withImageHtml.includes('data-testid="ai-custom-generate-btn"'));
   assert.ok(withImageHtml.includes('AI Custom Generate'));
-  assert.ok(withImageHtml.includes('Ready-Made Prompt Styles (1400)'));
-  assert.ok(withImageHtml.includes('All Categories (1400)'));
+  assert.ok(withImageHtml.includes('Ready-Made Prompt Styles (1500)'));
+  assert.ok(withImageHtml.includes('All Categories (1500)'));
   assert.ok(!withImageHtml.includes('Best for This Product'));
   assert.ok(!withImageHtml.includes('Best match for this product'));
   assert.ok(withImageHtml.includes('AI Creative Freedom'));
@@ -438,6 +463,8 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('Boutique &amp; Luxury Apparel Unboxing'));
   assert.ok(withImageHtml.includes('Two-Hand Studio &amp; Detail Showcase'));
   assert.ok(withImageHtml.includes('Two-Hand UGC &amp; Lifestyle Demo'));
+  assert.ok(withImageHtml.includes('First-Person POV Showcase'));
+  assert.ok(withImageHtml.includes('POV Action, Vlog &amp; Viral Hooks'));
   assert.ok(withImageHtml.includes('Giant Billboard Illusion'));
   assert.ok(withImageHtml.includes('Midnight Champagne Countdown'));
   assert.ok(withImageHtml.includes('Outfit Mirror Try-On'));
@@ -488,6 +515,10 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('Grand Atelier #1300 Master Unboxing'));
   assert.ok(withImageHtml.includes('Two-Hand Clean White Studio Cradle'));
   assert.ok(withImageHtml.includes('Viral UGC #1400 Two-Hand Master Showcase'));
+  assert.ok(withImageHtml.includes('POV Desk Pick-Up &amp; Close Look'));
+  assert.ok(withImageHtml.includes('Immersive POV #1450 Master Showcase'));
+  assert.ok(withImageHtml.includes('POV Hand-Wipe Lens Reveal'));
+  assert.ok(withImageHtml.includes('Grand Milestone #1500 Master Action POV'));
 
   const withoutImageHtml = renderToStaticMarkup(
     React.createElement(PromptGeneratorSection, {
@@ -560,7 +591,7 @@ test('pickRandomPromptCandidate samples across all 1100 ready-made styles and sa
   );
 });
 
-test('server AI style prompt service validates all 1400 style IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
+test('server AI style prompt service validates all 1500 style IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
   assert.equal(isValidPromptStyleId('cinematic_luxury_reveal'), true);
   assert.equal(isValidPromptStyleId('velvet_curtain_reveal'), true);
   assert.equal(isValidPromptStyleId('fashion_model_runway_hold'), true);
@@ -623,6 +654,10 @@ test('server AI style prompt service validates all 1400 style IDs, normalizes on
   assert.equal(isValidPromptStyleId('ths_studio_master_two_hand_finale'), true);
   assert.equal(isValidPromptStyleId('thl_sunlit_window_ugc_hold'), true);
   assert.equal(isValidPromptStyleId('thl_viral_ugc_two_hand_master'), true);
+  assert.equal(isValidPromptStyleId('pov_eye_level_pickup_desk'), true);
+  assert.equal(isValidPromptStyleId('pov_master_immersive_1450_pov'), true);
+  assert.equal(isValidPromptStyleId('pva_lens_hand_wipe_reveal'), true);
+  assert.equal(isValidPromptStyleId('pva_grand_milestone_1500_pov'), true);
   assert.equal(isValidPromptStyleId('nonexistent_style'), false);
 
   assert.equal(

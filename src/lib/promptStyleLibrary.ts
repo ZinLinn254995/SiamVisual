@@ -121,6 +121,14 @@ import {
   TWO_HAND_LIFESTYLE_READY_MADE_PROMPT_STYLES,
   type TwoHandLifestylePromptStyleId,
 } from './promptStyleTwoHandLifestyle';
+import {
+  POV_VIEW_READY_MADE_PROMPT_STYLES,
+  type PovViewPromptStyleId,
+} from './promptStylePovView';
+import {
+  POV_ACTION_READY_MADE_PROMPT_STYLES,
+  type PovActionPromptStyleId,
+} from './promptStylePovAction';
 
 export type ProductCategoryKey = Exclude<CategoryKey, 'all'>;
 
@@ -149,7 +157,9 @@ export type PromptStyleCategoryId =
   | 'apparel_parcel_unboxing'
   | 'apparel_luxury_unboxing'
   | 'two_hand_studio_showcase'
-  | 'two_hand_lifestyle_demo';
+  | 'two_hand_lifestyle_demo'
+  | 'first_person_pov_showcase'
+  | 'pov_action_cinematic';
 
 export interface PromptStyleCategoryMeta {
   id: PromptStyleCategoryId;
@@ -241,6 +251,16 @@ export const PROMPT_STYLE_CATEGORIES: PromptStyleCategoryMeta[] = [
     id: 'two_hand_lifestyle_demo',
     labelEn: 'Two-Hand UGC & Lifestyle Demo',
     labelMy: 'လက်နှစ်ဖက် UGC နှင့် Lifestyle ပြသမှု',
+  },
+  {
+    id: 'first_person_pov_showcase',
+    labelEn: 'First-Person POV Showcase',
+    labelMy: 'POV ရှုထောင့် ပြသမှု (First-Person)',
+  },
+  {
+    id: 'pov_action_cinematic',
+    labelEn: 'POV Action, Vlog & Viral Hooks',
+    labelMy: 'POV Action၊ Vlog နှင့် Viral Hook များ',
   },
 ];
 
@@ -337,7 +357,9 @@ export type PromptStyleId =
   | ApparelParcelUnboxingPromptStyleId
   | ApparelLuxuryUnboxingPromptStyleId
   | TwoHandStudioPromptStyleId
-  | TwoHandLifestylePromptStyleId;
+  | TwoHandLifestylePromptStyleId
+  | PovViewPromptStyleId
+  | PovActionPromptStyleId;
 
 export interface ReadyMadePromptStyle {
   id: PromptStyleId;
@@ -1170,6 +1192,8 @@ export const READY_MADE_PROMPT_STYLES: ReadyMadePromptStyle[] = [
   ...APPAREL_LUXURY_UNBOXING_READY_MADE_PROMPT_STYLES,
   ...TWO_HAND_STUDIO_READY_MADE_PROMPT_STYLES,
   ...TWO_HAND_LIFESTYLE_READY_MADE_PROMPT_STYLES,
+  ...POV_VIEW_READY_MADE_PROMPT_STYLES,
+  ...POV_ACTION_READY_MADE_PROMPT_STYLES,
 ];
 
 export function getReadyStyleById(styleId: PromptStyleId): ReadyMadePromptStyle {
@@ -2293,6 +2317,10 @@ function buildSuggestionReasonMy(
       return 'Unboxing မပါဘဲ လက်နှစ်ဖက်ဖြင့် Product အသေးစိတ်ကို Studio တွင် ရှင်းရှင်းလင်းလင်းပြရန်';
     case 'two_hand_lifestyle_demo':
       return 'Unboxing မပါဘဲ လက်နှစ်ဖက်ဖြင့် နေ့စဉ်ဘဝ Lifestyle ထဲတွင် သဘာဝကျကျကိုင်ပြရန်';
+    case 'first_person_pov_showcase':
+      return 'ကိုယ်တိုင်မျက်လုံးဖြင့် ကြည့်နေသလို First-Person POV ရှုထောင့်မှ ဆွဲဆောင်မှုရှိရှိပြရန်';
+    case 'pov_action_cinematic':
+      return 'သွက်လက်သော POV Vlog Transition နှင့် Action Hook များဖြင့် Scroll ရပ်ကြည့်စေရန်';
     default:
       return 'ဒီ Product အတွက် ထူးခြားဆွဲဆောင်မှုရှိမည့် Visual Angle';
   }
