@@ -199,6 +199,11 @@ export function VideoStudioView({
     savedStylePrompts && Object.keys(savedStylePrompts).length > 0
   );
   const [voiceoverSavedRevision, setVoiceoverSavedRevision] = useState(0);
+  const [manualCopyFallback, setManualCopyFallback] = useState<{
+    key: string;
+    text: string;
+  } | null>(null);
+  const manualCopyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const hasSavedVoiceoverScripts = useMemo(
     () =>
       Boolean(savedVoiceoverScripts && Object.keys(savedVoiceoverScripts).length > 0) ||
@@ -398,9 +403,12 @@ export function VideoStudioView({
   }, [kalodataStatus, kalodataLimits, enrichEstimatedCost, t]);
 
   async function copyText(key: string, text: string) {
-    const ok = await copyTextToClipboard(text);
+    const normalized = typeof text === 'string' ? text : '';
+    if (!normalized) return;
+
+    const ok = await copyTextToClipboard(normalized);
     if (!ok) {
-      onNotifyToast?.('Copy failed', 'error');
+      setManualCopyFallback({ key, text: normalized });
       return;
     }
     setCopiedKey(key);
@@ -409,6 +417,22 @@ export function VideoStudioView({
       setCopiedKey((current) => (current === key ? null : current));
     }, 1800);
   }
+
+  useEffect(() => {
+    if (!manualCopyFallback) return;
+    const timer = window.setTimeout(() => {
+      const el = manualCopyTextareaRef.current;
+      if (!el) return;
+      try {
+        el.focus({ preventScroll: true });
+        el.select();
+        el.setSelectionRange(0, el.value.length);
+      } catch {
+        // Ignore selection errors
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [manualCopyFallback]);
 
   const hasAnyDeepData = Boolean(
     hasFetchedDetailsLayer ||
@@ -1533,6 +1557,100 @@ export function VideoStudioView({
               className="h-11 sm:h-10 px-4 flex-1 sm:flex-none justify-center rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 active:scale-[0.98] transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
             >
               <span>{t.studio.leaveConfirmBtn}</span>
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* Manual Copy Fallback Dialog (shown only if browser/WebView blocks auto-clipboard) */}
+      <BottomSheet
+        isOpen={Boolean(manualCopyFallback)}
+        onClose={() => setManualCopyFallback(null)}
+        historyKey="studio_manual_copy"
+        variant="dialog"
+        maxWidthClass="max-w-lg"
+        labelledBy="manual-copy-title"
+        showMobileHandle={false}
+      >
+        <div
+          data-sheet-handle="true"
+          className="px-5 pt-4 sm:pt-5 pb-2.5 flex items-start justify-between gap-3 touch-none"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Copy className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+            <h3
+              id="manual-copy-title"
+              className="font-display text-base font-semibold text-slate-900 dark:text-slate-100"
+            >
+              Prompt Copy ကူးရန်
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => setManualCopyFallback(null)}
+            aria-label="Close"
+            className="h-9 w-9 sm:h-8 sm:w-8 inline-flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div
+          data-sheet-scroll="true"
+          className="flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-5 space-y-3"
+        >
+          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            Browser က Auto-Copy ကို ကန့်သတ်ထားပါတယ်။ အောက်က Prompt ကို Ctrl+C / Cmd+C သို့မဟုတ် Long-Press နှိပ်ပြီး Copy ကူးနိုင်ပါတယ်။
+          </p>
+          <textarea
+            ref={manualCopyTextareaRef}
+            readOnly
+            value={manualCopyFallback?.text ?? ''}
+            onFocus={(e) => {
+              e.currentTarget.select();
+            }}
+            rows={5}
+            className="w-full rounded-lg bg-slate-50 dark:bg-[#0D131A] border border-slate-200 dark:border-slate-700 px-3 py-2.5 text-xs font-mono text-slate-900 dark:text-slate-100 leading-relaxed focus:outline-none focus:ring-2 focus:ring-teal-500/50"
+          />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const el = manualCopyTextareaRef.current;
+                if (!el) return;
+                el.focus();
+                el.select();
+                el.setSelectionRange(0, el.value.length);
+              }}
+              className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center cursor-pointer"
+            >
+              Select All
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                if (!manualCopyFallback) return;
+                const ok = await copyTextToClipboard(manualCopyFallback.text);
+                if (ok) {
+                  const key = manualCopyFallback.key;
+                  setManualCopyFallback(null);
+                  setCopiedKey(key);
+                  onNotifyToast?.(t.studio.copied, 'neutral');
+                  setTimeout(() => {
+                    setCopiedKey((current) => (current === key ? null : current));
+                  }, 1800);
+                } else {
+                  const el = manualCopyTextareaRef.current;
+                  if (el) {
+                    el.focus();
+                    el.select();
+                    el.setSelectionRange(0, el.value.length);
+                  }
+                }
+              }}
+              className="h-9 px-4 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Copy</span>
             </button>
           </div>
         </div>

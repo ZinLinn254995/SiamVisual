@@ -113,6 +113,14 @@ import {
   APPAREL_LUXURY_UNBOXING_READY_MADE_PROMPT_STYLES,
   type ApparelLuxuryUnboxingPromptStyleId,
 } from './promptStyleApparelLuxuryUnboxing';
+import {
+  TWO_HAND_STUDIO_READY_MADE_PROMPT_STYLES,
+  type TwoHandStudioPromptStyleId,
+} from './promptStyleTwoHandStudio';
+import {
+  TWO_HAND_LIFESTYLE_READY_MADE_PROMPT_STYLES,
+  type TwoHandLifestylePromptStyleId,
+} from './promptStyleTwoHandLifestyle';
 
 export type ProductCategoryKey = Exclude<CategoryKey, 'all'>;
 
@@ -139,7 +147,9 @@ export type PromptStyleCategoryId =
   | 'mens_neckdown_tryon'
   | 'womens_neckdown_tryon'
   | 'apparel_parcel_unboxing'
-  | 'apparel_luxury_unboxing';
+  | 'apparel_luxury_unboxing'
+  | 'two_hand_studio_showcase'
+  | 'two_hand_lifestyle_demo';
 
 export interface PromptStyleCategoryMeta {
   id: PromptStyleCategoryId;
@@ -221,6 +231,16 @@ export const PROMPT_STYLE_CATEGORIES: PromptStyleCategoryMeta[] = [
     id: 'apparel_luxury_unboxing',
     labelEn: 'Boutique & Luxury Apparel Unboxing',
     labelMy: 'Boutique နှင့် Luxury အဝတ်အစား Unboxing',
+  },
+  {
+    id: 'two_hand_studio_showcase',
+    labelEn: 'Two-Hand Studio & Detail Showcase',
+    labelMy: 'လက်နှစ်ဖက် Studio နှင့် Detail ပြသမှု',
+  },
+  {
+    id: 'two_hand_lifestyle_demo',
+    labelEn: 'Two-Hand UGC & Lifestyle Demo',
+    labelMy: 'လက်နှစ်ဖက် UGC နှင့် Lifestyle ပြသမှု',
   },
 ];
 
@@ -315,7 +335,9 @@ export type PromptStyleId =
   | MensNeckdownPromptStyleId
   | WomensNeckdownPromptStyleId
   | ApparelParcelUnboxingPromptStyleId
-  | ApparelLuxuryUnboxingPromptStyleId;
+  | ApparelLuxuryUnboxingPromptStyleId
+  | TwoHandStudioPromptStyleId
+  | TwoHandLifestylePromptStyleId;
 
 export interface ReadyMadePromptStyle {
   id: PromptStyleId;
@@ -1146,6 +1168,8 @@ export const READY_MADE_PROMPT_STYLES: ReadyMadePromptStyle[] = [
   ...WOMENS_NECKDOWN_READY_MADE_PROMPT_STYLES,
   ...APPAREL_PARCEL_UNBOXING_READY_MADE_PROMPT_STYLES,
   ...APPAREL_LUXURY_UNBOXING_READY_MADE_PROMPT_STYLES,
+  ...TWO_HAND_STUDIO_READY_MADE_PROMPT_STYLES,
+  ...TWO_HAND_LIFESTYLE_READY_MADE_PROMPT_STYLES,
 ];
 
 export function getReadyStyleById(styleId: PromptStyleId): ReadyMadePromptStyle {
@@ -2265,6 +2289,10 @@ function buildSuggestionReasonMy(
       return 'အဝတ်အစား ပါဆယ်ဖောက်ပြပြီး အထည်သားနှင့် Quality ယုံကြည်မှုတိုးစေရန်';
     case 'apparel_luxury_unboxing':
       return 'Boutique/Luxury ဘူးဖွင့်ပြပြီး အဝတ်အစား Brand တန်ဖိုးမြှင့်တင်ရန်';
+    case 'two_hand_studio_showcase':
+      return 'Unboxing မပါဘဲ လက်နှစ်ဖက်ဖြင့် Product အသေးစိတ်ကို Studio တွင် ရှင်းရှင်းလင်းလင်းပြရန်';
+    case 'two_hand_lifestyle_demo':
+      return 'Unboxing မပါဘဲ လက်နှစ်ဖက်ဖြင့် နေ့စဉ်ဘဝ Lifestyle ထဲတွင် သဘာဝကျကျကိုင်ပြရန်';
     default:
       return 'ဒီ Product အတွက် ထူးခြားဆွဲဆောင်မှုရှိမည့် Visual Angle';
   }

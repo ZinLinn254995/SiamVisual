@@ -377,6 +377,8 @@ export function PromptGeneratorSection({
       womens_neckdown_tryon: 0,
       apparel_parcel_unboxing: 0,
       apparel_luxury_unboxing: 0,
+      two_hand_studio_showcase: 0,
+      two_hand_lifestyle_demo: 0,
     };
     for (const style of basePoolStyles) {
       counts[style.styleCategory] += 1;

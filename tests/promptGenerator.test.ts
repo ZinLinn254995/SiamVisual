@@ -44,8 +44,8 @@ function makeProduct(overrides: Partial<ProductItem> = {}): ProductItem {
   };
 }
 
-test('contains all 1300 unique categorized ready-made styles in exact order across 26 categories', () => {
-  assert.equal(READY_MADE_PROMPT_STYLES.length, 1300);
+test('contains all 1400 unique categorized ready-made styles in exact order across 28 categories', () => {
+  assert.equal(READY_MADE_PROMPT_STYLES.length, 1400);
   const first40Expected = [
     'Cinematic Luxury Reveal',
     'Magical Transformation',
@@ -152,23 +152,27 @@ test('contains all 1300 unique categorized ready-made styles in exact order acro
   assert.equal(READY_MADE_PROMPT_STYLES[1249].name, 'Viral Apparel Haul Master Unboxing');
   assert.equal(READY_MADE_PROMPT_STYLES[1250].name, 'Magnetic Fashion Box Apparel Unbox');
   assert.equal(READY_MADE_PROMPT_STYLES[1299].name, 'Grand Atelier #1300 Master Unboxing');
+  assert.equal(READY_MADE_PROMPT_STYLES[1300].name, 'Two-Hand Clean White Studio Cradle');
+  assert.equal(READY_MADE_PROMPT_STYLES[1349].name, 'Studio Master Two-Hand Hero Showcase');
+  assert.equal(READY_MADE_PROMPT_STYLES[1350].name, 'Sunlit Window UGC Two-Hand Hold');
+  assert.equal(READY_MADE_PROMPT_STYLES[1399].name, 'Viral UGC #1400 Two-Hand Master Showcase');
   assert.deepEqual(
     READY_MADE_PROMPT_STYLES.map((s) => s.number),
-    Array.from({ length: 1300 }, (_, i) => i + 1),
+    Array.from({ length: 1400 }, (_, i) => i + 1),
   );
 
   // Unique IDs and unique names
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 1300);
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 1300);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 1400);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 1400);
 
-  // All 26 categories completed at 50 styles each (26 * 50 = 1300)
+  // All 28 categories completed at 50 styles each (28 * 50 = 1400)
   for (const category of PROMPT_STYLE_CATEGORIES) {
     const catCount = READY_MADE_PROMPT_STYLES.filter((s) => s.styleCategory === category.id).length;
     assert.equal(catCount, 50, `Expected ${category.id} to have 50 styles`);
   }
 
-  // Every style belongs to one of the 26 defined categories, and every category is populated
-  assert.equal(PROMPT_STYLE_CATEGORIES.length, 26);
+  // Every style belongs to one of the 28 defined categories, and every category is populated
+  assert.equal(PROMPT_STYLE_CATEGORIES.length, 28);
   const validCategoryIds = new Set(PROMPT_STYLE_CATEGORIES.map((c) => c.id));
   const usedCategoryIds = new Set<string>();
 
@@ -219,6 +223,32 @@ test('contains all 1300 unique categorized ready-made styles in exact order acro
       res.prompt,
       /(unbox|unboxing|parcel|mailer|pouch|box|garment|tissue|ribbon|bag|sleeve|wrap)/i,
       `Expected apparel unboxing framing in ${style.id}`,
+    );
+  }
+
+  // Every Two-Hand Showcase style explicitly uses both hands and strictly avoids unboxing/packaging
+  const twoHandStyles = READY_MADE_PROMPT_STYLES.filter(
+    (s) =>
+      s.styleCategory === 'two_hand_studio_showcase' ||
+      s.styleCategory === 'two_hand_lifestyle_demo',
+  );
+  assert.equal(twoHandStyles.length, 100);
+  for (const style of twoHandStyles) {
+    const res = generateReadyStylePrompt({
+      styleId: style.id,
+      product: makeProduct(),
+      hasReferenceImage: true,
+    });
+    assert.ok(res.prompt);
+    assert.match(
+      res.prompt,
+      /(both hands|two hands|two [a-z- ]+hands|two open palms|two gently cupped hands|left hand.*right hand|one hand.*other hand|left palm.*right palm)/i,
+      `Expected two-hand presentation in ${style.id}`,
+    );
+    assert.doesNotMatch(
+      res.prompt,
+      /\b(unbox|unboxing|parcel|mailer|shipping box|cardboard box|box cutter|packaging|tear open)\b/i,
+      `Did not expect unboxing wording in ${style.id}`,
     );
   }
 });
@@ -384,8 +414,8 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('Ready-Made Prompt'));
   assert.ok(withImageHtml.includes('data-testid="ai-custom-generate-btn"'));
   assert.ok(withImageHtml.includes('AI Custom Generate'));
-  assert.ok(withImageHtml.includes('Ready-Made Prompt Styles (1300)'));
-  assert.ok(withImageHtml.includes('All Categories (1300)'));
+  assert.ok(withImageHtml.includes('Ready-Made Prompt Styles (1400)'));
+  assert.ok(withImageHtml.includes('All Categories (1400)'));
   assert.ok(!withImageHtml.includes('Best for This Product'));
   assert.ok(!withImageHtml.includes('Best match for this product'));
   assert.ok(withImageHtml.includes('AI Creative Freedom'));
@@ -406,6 +436,8 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('Women&#x27;s Neck-Down Try-On'));
   assert.ok(withImageHtml.includes('Apparel Parcel &amp; Haul Unboxing'));
   assert.ok(withImageHtml.includes('Boutique &amp; Luxury Apparel Unboxing'));
+  assert.ok(withImageHtml.includes('Two-Hand Studio &amp; Detail Showcase'));
+  assert.ok(withImageHtml.includes('Two-Hand UGC &amp; Lifestyle Demo'));
   assert.ok(withImageHtml.includes('Giant Billboard Illusion'));
   assert.ok(withImageHtml.includes('Midnight Champagne Countdown'));
   assert.ok(withImageHtml.includes('Outfit Mirror Try-On'));
@@ -454,6 +486,8 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('Women&#x27;s 180° Neck-Down Hero Orbit'));
   assert.ok(withImageHtml.includes('Apparel Poly Mailer Bed Tear'));
   assert.ok(withImageHtml.includes('Grand Atelier #1300 Master Unboxing'));
+  assert.ok(withImageHtml.includes('Two-Hand Clean White Studio Cradle'));
+  assert.ok(withImageHtml.includes('Viral UGC #1400 Two-Hand Master Showcase'));
 
   const withoutImageHtml = renderToStaticMarkup(
     React.createElement(PromptGeneratorSection, {
@@ -526,7 +560,7 @@ test('pickRandomPromptCandidate samples across all 1100 ready-made styles and sa
   );
 });
 
-test('server AI style prompt service validates all 1300 style IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
+test('server AI style prompt service validates all 1400 style IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
   assert.equal(isValidPromptStyleId('cinematic_luxury_reveal'), true);
   assert.equal(isValidPromptStyleId('velvet_curtain_reveal'), true);
   assert.equal(isValidPromptStyleId('fashion_model_runway_hold'), true);
@@ -585,6 +619,10 @@ test('server AI style prompt service validates all 1300 style IDs, normalizes on
   assert.equal(isValidPromptStyleId('aunb_tiktok_shop_viral_haul_finale'), true);
   assert.equal(isValidPromptStyleId('blux_magnetic_fashion_box_open'), true);
   assert.equal(isValidPromptStyleId('blux_couture_atelier_grand_unboxing'), true);
+  assert.equal(isValidPromptStyleId('ths_white_backdrop_cradle'), true);
+  assert.equal(isValidPromptStyleId('ths_studio_master_two_hand_finale'), true);
+  assert.equal(isValidPromptStyleId('thl_sunlit_window_ugc_hold'), true);
+  assert.equal(isValidPromptStyleId('thl_viral_ugc_two_hand_master'), true);
   assert.equal(isValidPromptStyleId('nonexistent_style'), false);
 
   assert.equal(
@@ -1019,4 +1057,39 @@ test('auto-saves and preserves all older AI generations without overwriting acro
     }
   }
 });
+
+test('copyTextToClipboard succeeds via sync execCommand and async Clipboard API fallbacks cleanly', async () => {
+  const { copyTextToClipboard } = await import('../src/lib/clipboard');
+
+  // Empty string safely returns false
+  assert.equal(await copyTextToClipboard(''), false);
+
+  // Async Clipboard API fallback when DOM is unavailable or execCommand is unavailable
+  const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let writtenText = '';
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      clipboard: {
+        writeText: async (text: string) => {
+          writtenText = text;
+        },
+      },
+    },
+  });
+
+  try {
+    const sample = 'One-line AI prompt preserving the exact product from the reference image unchanged.';
+    const ok = await copyTextToClipboard(sample);
+    assert.equal(ok, true);
+    assert.equal(writtenText, sample);
+  } finally {
+    if (prevNavigator) {
+      Object.defineProperty(globalThis, 'navigator', prevNavigator);
+    } else {
+      delete (globalThis as Record<string, unknown>).navigator;
+    }
+  }
+});
+
 

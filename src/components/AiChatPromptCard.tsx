@@ -29,7 +29,7 @@ export function AiChatPromptCard({ product, t, onNotifyToast }: AiChatPromptCard
       window.setTimeout(() => setCopied(false), 1800);
     } else {
       setShowPreview(true);
-      onNotifyToast?.('Copy failed', 'error');
+      onNotifyToast?.('Preview ဖွင့်ပေးထားပါတယ် — စာကို Select လုပ်ပြီး Copy ကူးနိုင်ပါတယ်', 'neutral');
     }
   }
 
