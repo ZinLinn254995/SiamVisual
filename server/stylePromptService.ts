@@ -4,6 +4,13 @@ import {
   detectProductPromptProfile,
   type PromptStyleId,
 } from '../src/lib/promptStyleLibrary.ts';
+import {
+  getStudioPatternStageMeta,
+  isValidStudioPatternId,
+  isValidStudioPatternStageId,
+  type StudioPatternId,
+  type StudioPatternStageId,
+} from '../src/lib/studioPatternSuggestions.ts';
 import type { ProductItem } from '../src/types.ts';
 import { generateStructuredJsonStream } from './gemini.ts';
 
@@ -24,6 +31,8 @@ export interface GenerateAiStylePromptInput {
   hasReferenceImage: boolean;
   customNote?: string;
   previousPrompt?: string;
+  patternId?: StudioPatternId;
+  stageId?: StudioPatternStageId;
 }
 
 const VALID_STYLE_IDS = new Set<string>(READY_MADE_PROMPT_STYLES.map((s) => s.id));
@@ -59,6 +68,11 @@ export async function generateCustomStylePromptWithAi(
   const categoryEn = input.product.categoryLabel?.en?.trim() || profile.labelEn;
   const customNote = (input.customNote ?? '').trim().slice(0, 240);
   const previousPrompt = (input.previousPrompt ?? '').trim().slice(0, 600);
+  const patternStageMeta =
+    isValidStudioPatternId(input.patternId) &&
+    (!input.stageId || isValidStudioPatternStageId(input.stageId))
+      ? getStudioPatternStageMeta(input.patternId, input.stageId)
+      : null;
 
   const systemInstruction = `You are a commercial AI video & image prompt director.
 Your ONLY task is to write ONE simple, natural, cinematic one-line English sentence prompt tailored to the chosen visual style and the exact product type.
@@ -78,6 +92,9 @@ Reference Quality Examples (match this exact simplicity and rhythm):
   const contents = [
     `Selected Style: #${style.number} ${style.name} (${style.descMy})`,
     `Style Best-Fit Context: ${style.bestForLabelEn}`,
+    patternStageMeta
+      ? `Video Narrative Pattern & Stage Role: Pattern "${patternStageMeta.pattern.titleEn}" → Step ${patternStageMeta.stage.stepNumber} (${patternStageMeta.stage.labelEn}). ${patternStageMeta.stage.promptGoalEn} Adapt the shot creatively to fit this specific product rather than using rigid formulaic camera clichés.`
+      : null,
     `Product Category: ${categoryEn} (Profile: ${profile.labelEn})`,
     `Product Name: ${productTitleEn}${productTitleMy ? ` (${productTitleMy})` : ''}`,
     whatItIsEn ? `Product Summary: ${whatItIsEn}` : null,

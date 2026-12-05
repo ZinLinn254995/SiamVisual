@@ -5,12 +5,10 @@ import {
   Copy,
   ImageOff,
   ImagePlus,
-  Info,
   Loader2,
   RefreshCw,
   Search,
   Shuffle,
-  Sparkles,
   Trash2,
   Wand2,
   X,
@@ -19,7 +17,6 @@ import {
   PROMPT_STYLE_CATEGORIES,
   READY_MADE_PROMPT_STYLES,
   detectProductPromptFocus,
-  detectProductPromptProfile,
   generateReadyStylePrompt,
   getProductPromptSuggestions,
   getPromptStyleCategoryMeta,
@@ -28,6 +25,12 @@ import {
   type PromptStyleCategoryId,
   type PromptStyleId,
 } from '../lib/promptStyleLibrary';
+import {
+  getProductPatternPromptSuite,
+  getStudioPatternStageMeta,
+  type StudioPatternContext,
+  type StudioPatternId,
+} from '../lib/studioPatternSuggestions';
 import {
   deleteStylePromptVersionForProduct,
   getStylePromptVersions,
@@ -105,33 +108,6 @@ function pickLatestSavedStyleId(
   return bestId;
 }
 
-function HintTooltipIcon({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <span className="relative inline-flex items-center shrink-0 group">
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        onBlur={() => setOpen(false)}
-        aria-label={text}
-        title={text}
-        className="inline-flex items-center justify-center w-6 h-6 rounded-md text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors focus:outline-none focus:ring-1 focus:ring-teal-500/50"
-      >
-        <Info className="w-3.5 h-3.5" />
-      </button>
-      <span
-        role="tooltip"
-        className={`pointer-events-none absolute right-0 bottom-full mb-1.5 z-20 w-max max-w-[240px] rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-2.5 py-1.5 text-[11px] leading-snug shadow-md transition-opacity ${
-          open ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
-        }`}
-      >
-        {text}
-      </span>
-    </span>
-  );
-}
-
 export function PromptGeneratorSection({
   product,
   copiedKey,
@@ -142,9 +118,9 @@ export function PromptGeneratorSection({
   externalSelectedStyleId,
 }: PromptGeneratorSectionProps) {
   const productImages = useMemo(() => getValidProductReferenceImages(product), [product]);
-  const productProfile = useMemo(() => detectProductPromptProfile(product), [product]);
   const productFocus = useMemo(() => detectProductPromptFocus(product), [product]);
   const productSuggestions = useMemo(() => getProductPromptSuggestions(product, 18), [product]);
+  const patternPromptSuite = useMemo(() => getProductPatternPromptSuite(product, 6), [product]);
 
   const [selectedProductImageIdx, setSelectedProductImageIdx] = useState<number>(
     () => loadPromptGeneratorUiState(product.id)?.selectedProductImageIdx ?? 0,
@@ -165,7 +141,14 @@ export function PromptGeneratorSection({
     );
   });
   const [selectedAiVersionId, setSelectedAiVersionId] = useState<string | null>(null);
+  const [pickerTab, setPickerTab] = useState<'patterns' | 'catalog'>('patterns');
   const [suggestionPage, setSuggestionPage] = useState(0);
+  const [activePatternId, setActivePatternId] = useState<StudioPatternId>(
+    () => patternPromptSuite.recommendedPatternId,
+  );
+  const [selectedPatternContext, setSelectedPatternContext] = useState<StudioPatternContext | null>(
+    null,
+  );
   const [selectedCategory, setSelectedCategory] = useState<'all' | PromptStyleCategoryId>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
@@ -217,6 +200,8 @@ export function PromptGeneratorSection({
     setLastRandomCopied(null);
     pendingRandomAiVersionRef.current = null;
     setSuggestionPage(0);
+    setActivePatternId(patternPromptSuite.recommendedPatternId);
+    setSelectedPatternContext(null);
     setSelectedStyleId(
       resolveValidStyleId(externalSelectedStyleId) ??
         resolveValidStyleId(savedUi?.selectedStyleId) ??
@@ -224,7 +209,7 @@ export function PromptGeneratorSection({
         productSuggestions[0]?.style.id ??
         'cinematic_luxury_reveal',
     );
-  }, [product.id, savedStylePrompts, externalSelectedStyleId, productSuggestions]);
+  }, [product.id, savedStylePrompts, externalSelectedStyleId, productSuggestions, patternPromptSuite.recommendedPatternId]);
 
   useEffect(() => {
     const validExternal = resolveValidStyleId(externalSelectedStyleId);
@@ -459,8 +444,12 @@ export function PromptGeneratorSection({
     setUploadNotice(null);
   };
 
-  const handleSelectStyle = (styleId: PromptStyleId) => {
+  const handleSelectStyle = (
+    styleId: PromptStyleId,
+    patternContext: StudioPatternContext | null = null,
+  ) => {
     setSelectedStyleId(styleId);
+    setSelectedPatternContext(patternContext);
     setAiError(null);
     if (outputRef.current && typeof window !== 'undefined') {
       const rect = outputRef.current.getBoundingClientRect();
@@ -490,6 +479,8 @@ export function PromptGeneratorSection({
           hasReferenceImage: true,
           customNote: customNote.trim() || undefined,
           previousPrompt,
+          patternId: selectedPatternContext?.patternId,
+          stageId: selectedPatternContext?.stageId,
         }),
       });
 
@@ -611,8 +602,22 @@ export function PromptGeneratorSection({
     });
   };
 
+  const activePatternPlan =
+    patternPromptSuite.patterns.find((item) => item.pattern.id === activePatternId) ??
+    patternPromptSuite.patterns[0];
+  const perStageVisible = 2;
+  const maxStageSuggestions = Math.max(
+    ...activePatternPlan.stages.map((s) => s.suggestions.length),
+  );
+  const totalPages = Math.max(1, Math.ceil(maxStageSuggestions / perStageVisible));
+  const safePage = suggestionPage % totalPages;
+  const startIdx = safePage * perStageVisible;
+  const activePatternMeta = selectedPatternContext
+    ? getStudioPatternStageMeta(selectedPatternContext.patternId, selectedPatternContext.stageId)
+    : null;
+
   return (
-    <section aria-label="Prompt generator" className="mt-3.5 space-y-3.5">
+    <section aria-label="Prompt generator" className="mt-4 space-y-4">
       <input
         ref={fileInputRef}
         type="file"
@@ -622,16 +627,22 @@ export function PromptGeneratorSection({
         aria-label="Upload reference product image"
       />
 
-      {/* 1. Reference Product Image Gate + Output Workspace (Single Elevation) */}
+      {/* Card 1: Active Prompt Workspace */}
       <div
         ref={outputRef}
         className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 overflow-hidden"
       >
-        {/* Reference Product Image Strip */}
+        {/* Compact Unified Header: Image Thumbnail + Active Style + Quick Actions */}
         <div className="px-4 py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             {activeReferenceImageUrl ? (
-              <div className="w-14 h-14 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shrink-0">
+              <button
+                type="button"
+                onClick={handleOpenUpload}
+                title="Change reference product image"
+                aria-label="Change reference product image"
+                className="group relative w-11 h-11 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shrink-0 cursor-pointer"
+              >
                 <img
                   src={activeReferenceImageUrl}
                   alt={product.clearTitle.en || product.thaiTitle || 'Reference product'}
@@ -649,43 +660,57 @@ export function PromptGeneratorSection({
                   }}
                   className="w-full h-full object-cover"
                 />
-              </div>
+                <span className="absolute inset-0 bg-slate-950/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                  <ImagePlus className="w-3.5 h-3.5" />
+                </span>
+              </button>
             ) : (
               <button
                 type="button"
                 onClick={handleOpenUpload}
-                className="w-14 h-14 rounded-lg border border-dashed border-amber-400/90 dark:border-amber-500/60 bg-amber-50/70 dark:bg-amber-950/20 flex flex-col items-center justify-center text-amber-700 dark:text-amber-300 hover:bg-amber-100/70 dark:hover:bg-amber-950/40 transition-colors shrink-0"
+                className="w-11 h-11 rounded-lg border border-dashed border-amber-400/90 dark:border-amber-500/60 bg-amber-50/70 dark:bg-amber-950/20 flex items-center justify-center text-amber-700 dark:text-amber-300 hover:bg-amber-100/70 dark:hover:bg-amber-950/40 transition-colors shrink-0 cursor-pointer"
                 title="Upload reference product image"
+                aria-label="Upload reference product image"
               >
                 <ImagePlus className="w-4 h-4" />
               </button>
             )}
 
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                <span className="font-semibold text-slate-900 dark:text-slate-100">
-                  Reference Product Image
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="font-mono text-xs font-semibold tabular-nums text-teal-600 dark:text-teal-400">
+                  #{formattedNumber}
                 </span>
-                <span className="text-slate-300 dark:text-slate-700">·</span>
-                <span
-                  className={
-                    hasReferenceImage
-                      ? 'font-medium text-emerald-700 dark:text-emerald-400'
-                      : 'font-medium text-amber-700 dark:text-amber-400'
-                  }
-                >
-                  {hasReferenceImage
-                    ? uploadedImage
-                      ? `Uploaded (${uploadedImage.name})`
-                      : 'Ready from product'
-                    : 'Required to generate'}
+                <h2 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white truncate">
+                  {readyResult.style.name}
+                </h2>
+                <span className="text-xs text-slate-400 dark:text-slate-500 truncate">
+                  · {activeStyleCategoryMeta.labelEn}
                 </span>
               </div>
-              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                Product ပုံထည့်ထားမှ Prompt ထုတ်ပေးမည် · မူရင်း Product ဒီဇိုင်း၊ Logo နှင့် အရောင်ကို မပြောင်းလဲစေပါ။
-              </p>
+
+              {activePatternMeta ? (
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-teal-700 dark:text-teal-300">
+                  <span className="font-medium">
+                    Pattern {activePatternMeta.pattern.number} · Step {activePatternMeta.stage.stepNumber}: {activePatternMeta.stage.labelEn}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPatternContext(null)}
+                    aria-label="Clear active pattern stage"
+                    className="inline-flex items-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ) : (
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">
+                  {readyResult.style.descMy}
+                </p>
+              )}
+
               {uploadNotice && (
-                <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                <p className="mt-0.5 text-[11px] font-medium text-rose-600 dark:text-rose-400">
                   {uploadNotice}
                 </p>
               )}
@@ -694,8 +719,8 @@ export function PromptGeneratorSection({
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {workingProductImages.length > 1 && (
-              <div className="flex items-center gap-1 mr-1">
-                {workingProductImages.slice(0, 5).map((url, idx) => {
+              <div className="flex items-center gap-1">
+                {workingProductImages.slice(0, 4).map((url, idx) => {
                   const isActive =
                     !uploadedImage &&
                     !isImageCleared &&
@@ -706,10 +731,10 @@ export function PromptGeneratorSection({
                       type="button"
                       onClick={() => handleSelectProductImage(idx)}
                       aria-label={`Use product image ${idx + 1}`}
-                      className={`w-8 h-8 rounded-md overflow-hidden border transition-all ${
+                      className={`w-7 h-7 rounded-md overflow-hidden border transition-all cursor-pointer ${
                         isActive
                           ? 'border-teal-600 dark:border-teal-400 ring-1 ring-teal-500/40'
-                          : 'border-slate-200 dark:border-slate-700 opacity-70 hover:opacity-100'
+                          : 'border-slate-200 dark:border-slate-700 opacity-65 hover:opacity-100'
                       }`}
                     >
                       <img
@@ -735,19 +760,20 @@ export function PromptGeneratorSection({
               <button
                 type="button"
                 onClick={handleRestoreProductImage}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors whitespace-nowrap"
+                className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors whitespace-nowrap cursor-pointer"
               >
-                Use product image
+                Use product photo
               </button>
             )}
 
             <button
               type="button"
               onClick={handleOpenUpload}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors whitespace-nowrap"
+              title={hasReferenceImage ? 'Change reference image' : 'Upload reference image'}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors whitespace-nowrap cursor-pointer"
             >
               <ImagePlus className="w-3.5 h-3.5" />
-              {hasReferenceImage ? 'Change image' : 'Upload image'}
+              <span className="hidden sm:inline">{hasReferenceImage ? 'Change' : 'Upload'}</span>
             </button>
 
             {hasReferenceImage && (
@@ -756,41 +782,18 @@ export function PromptGeneratorSection({
                 onClick={handleClearReferenceImage}
                 title="Remove reference image"
                 aria-label="Remove reference image"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
             )}
-          </div>
-        </div>
-
-        {/* Generated One-Line Prompt Output Area */}
-        <div className="p-4 sm:p-5">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="font-mono text-xs font-semibold tabular-nums text-teal-600 dark:text-teal-400">
-                  {formattedNumber}
-                </span>
-                <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
-                  {readyResult.style.name}
-                </h2>
-                <span className="text-slate-300 dark:text-slate-700">·</span>
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {activeStyleCategoryMeta.labelEn}
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                {readyResult.style.descMy}
-              </p>
-            </div>
 
             {readyPromptText && (
               <button
                 type="button"
                 data-testid="random-prompt-copy-btn"
                 onClick={handleRandomPromptCopy}
-                title="ရှိသမျှ Prompt အားလုံးထဲမှ Random Prompt တစ်ခုကို ချက်ချင်း Copy ကူးမည်"
+                title="Random Prompt တစ်ခုကို ချက်ချင်း Copy ကူးမည်"
                 className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
                   isRandomCopied
                     ? 'bg-emerald-600 border-emerald-600 text-white'
@@ -813,106 +816,67 @@ export function PromptGeneratorSection({
               </button>
             )}
           </div>
+        </div>
 
+        {/* Workspace Output Body */}
+        <div className="p-4 sm:p-5">
           {readyPromptText ? (
-            <div className="mt-3.5 space-y-3.5">
-              {/* Ready-Made Prompt Box (Dedicated — never mixed with AI Custom) */}
-              <div className="space-y-1.5">
+            <div className="space-y-4">
+              {/* Ready-Made Prompt Output */}
+              <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                     Ready-Made Prompt
                   </span>
-                  <HintTooltipIcon text="One-line prompt · Attach reference product image" />
-                </div>
-
-                <div className="relative rounded-lg bg-slate-50 dark:bg-[#0D131A] border border-slate-200/90 dark:border-slate-800 px-3.5 py-3 pr-11">
-                  <p
-                    data-testid="generated-one-line-prompt"
-                    className="text-[13.5px] leading-relaxed text-slate-900 dark:text-slate-100 select-all"
-                  >
-                    {readyPromptText}
-                  </p>
                   <button
                     type="button"
                     data-testid="copy-ready-made-prompt-btn"
                     onClick={() => onCopyText(readyCopyKey, readyPromptText)}
                     aria-label={isReadyCopied ? 'Copied Ready-Made Prompt' : 'Copy Ready-Made Prompt'}
-                    title={isReadyCopied ? 'Copied' : 'Copy Ready-Made Prompt'}
-                    className={`absolute top-2.5 right-2.5 inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                       isReadyCopied
                         ? 'bg-emerald-600 text-white'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-teal-700 dark:hover:text-teal-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                        : 'text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200/80 dark:hover:bg-slate-700/80'
                     }`}
                   >
                     {isReadyCopied ? (
-                      <Check className="w-3.5 h-3.5" />
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Copied</span>
+                      </>
                     ) : (
-                      <Copy className="w-3.5 h-3.5" />
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy</span>
+                      </>
                     )}
                   </button>
                 </div>
 
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {readyResult.fitNoteMy}
-                </p>
+                <div className="rounded-lg bg-slate-50 dark:bg-[#0D131A] border border-slate-200/90 dark:border-slate-800 px-3.5 py-3">
+                  <p
+                    data-testid="generated-one-line-prompt"
+                    className="text-[13.5px] leading-[1.65] text-slate-900 dark:text-slate-100 select-all"
+                  >
+                    {readyPromptText}
+                  </p>
+                </div>
               </div>
 
-              {/* Dedicated AI Custom Prompt section (AI output sits separately above the input) */}
-              <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800/80 space-y-2.5">
-                {savedAiStylesSummary.length > 0 && (
-                  <div
-                    data-testid="saved-ai-prompts-summary"
-                    className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D131A]/70 px-3 py-2 space-y-1.5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      <span className="font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
-                        Saved AI Prompts ({totalSavedAiVersions})
+              {/* AI Custom Prompt Output (shown cleanly only when generated) */}
+              {activeAiVersion && (
+                <div className="space-y-2 pt-3 border-t border-slate-200/70 dark:border-slate-800/80">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <span className="text-xs font-semibold text-teal-700 dark:text-teal-300">
+                        AI Custom · {activeAiVersion.angleLabel}
                       </span>
-                      <span className="text-slate-400 dark:text-slate-500">
-                        အသစ်ထုတ်တိုင်း အဟောင်းများကိုပါ အလိုအလျောက်သိမ်းပေးထားသည်
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                      {savedAiStylesSummary.map((item) => {
-                        const isCurrent = item.styleId === selectedStyleId;
-                        return (
-                          <button
-                            key={item.styleId}
-                            type="button"
-                            onClick={() => handleSelectStyle(item.styleId)}
-                            className={`h-7 px-2.5 rounded-md text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                              isCurrent
-                                ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
-                                : 'bg-white dark:bg-[#131B24] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-teal-400 dark:hover:border-teal-600'
-                            }`}
-                          >
-                            <span className="font-mono tabular-nums opacity-75">
-                              #{String(item.styleNumber).padStart(2, '0')}
-                            </span>
-                            <span className="max-w-[140px] truncate">{item.styleName}</span>
-                            {item.versionCount > 1 && (
-                              <span className="font-mono tabular-nums opacity-80">
-                                · {item.versionCount}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
 
-                {activeAiVersion && (
-                  <div className="space-y-2">
-                    {activeAiVersions.length > 0 && (
-                      <div
-                        data-testid="ai-style-prompt-versions-bar"
-                        className="flex flex-wrap items-center justify-between gap-2"
-                      >
-                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 tabular-nums">
-                            Auto-saved ({activeAiVersions.length})
-                          </span>
+                      {activeAiVersions.length > 0 && (
+                        <div
+                          data-testid="ai-style-prompt-versions-bar"
+                          className="flex items-center gap-1 overflow-x-auto no-scrollbar"
+                        >
                           {activeAiVersions.map((ver, idx) => {
                             const isSelectedVer = activeAiVersion.id === ver.id;
                             const num = String(idx + 1).padStart(2, '0');
@@ -920,10 +884,10 @@ export function PromptGeneratorSection({
                             return (
                               <div
                                 key={ver.id}
-                                className={`h-7 pl-2 pr-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                                className={`h-6 pl-2 pr-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
                                   isSelectedVer
                                     ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
-                                    : 'bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                                    : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300'
                                 }`}
                               >
                                 <button
@@ -931,11 +895,10 @@ export function PromptGeneratorSection({
                                   onClick={() => setSelectedAiVersionId(ver.id)}
                                   className="inline-flex items-center gap-1 cursor-pointer"
                                 >
-                                  <span className="font-mono tabular-nums opacity-80">#{num}</span>
-                                  <span>{idx === 0 ? 'Latest' : ver.angleLabel}</span>
+                                  <span className="font-mono tabular-nums">#{num}</span>
                                   {timeStr && (
                                     <span className="font-mono tabular-nums opacity-75">
-                                      · {timeStr}
+                                      {timeStr}
                                     </span>
                                   )}
                                 </button>
@@ -946,145 +909,167 @@ export function PromptGeneratorSection({
                                     e.stopPropagation();
                                     handleDeleteAiVersion(selectedStyleId, ver.id);
                                   }}
-                                  className={`w-5 h-5 rounded inline-flex items-center justify-center cursor-pointer transition-colors ${
+                                  className={`w-4 h-4 rounded inline-flex items-center justify-center cursor-pointer transition-colors ${
                                     isSelectedVer
                                       ? 'hover:bg-white/20 text-white dark:text-slate-950'
-                                      : 'hover:bg-slate-200/80 dark:hover:bg-slate-800 text-slate-400 hover:text-rose-500'
+                                      : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-rose-500'
                                   }`}
                                 >
-                                  <Trash2 className="w-3 h-3" />
+                                  <Trash2 className="w-2.5 h-2.5" />
                                 </button>
                               </div>
                             );
                           })}
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
 
-                    <div className="space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-teal-700 dark:text-teal-300">
-                          AI Custom Prompt · {activeAiVersion.angleLabel}
-                        </span>
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                          AI tailored for {productProfile.labelMy}
-                        </span>
-                      </div>
+                    <button
+                      type="button"
+                      data-testid="copy-ai-custom-prompt-btn"
+                      onClick={() => onCopyText(aiCopyKey, activeAiVersion.prompt)}
+                      aria-label={isAiCopied ? 'Copied AI Custom Prompt' : 'Copy AI Custom Prompt'}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer shrink-0 ${
+                        isAiCopied
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-900/60'
+                      }`}
+                    >
+                      {isAiCopied ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
 
-                      <div className="relative rounded-lg bg-teal-50/45 dark:bg-teal-950/20 border border-teal-200/80 dark:border-teal-800/60 px-3.5 py-3 pr-11">
-                        <p
-                          data-testid="generated-ai-custom-prompt"
-                          className="text-[13.5px] leading-relaxed text-slate-900 dark:text-slate-100 select-all"
-                        >
-                          {activeAiVersion.prompt}
-                        </p>
+                  <div className="rounded-lg bg-teal-50/45 dark:bg-teal-950/20 border border-teal-200/80 dark:border-teal-800/60 px-3.5 py-3">
+                    <p
+                      data-testid="generated-ai-custom-prompt"
+                      className="text-[13.5px] leading-[1.65] text-slate-900 dark:text-slate-100 select-all"
+                    >
+                      {activeAiVersion.prompt}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {aiError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-rose-200 dark:border-rose-900/70 bg-rose-50/70 dark:bg-rose-950/25 px-3 py-2 text-xs text-rose-700 dark:text-rose-300"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                  <span>{aiError}</span>
+                </div>
+              )}
+
+              {/* Compact 1-Row Inline AI Composer */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleGenerateAiCustomPrompt();
+                }}
+                className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1"
+              >
+                <input
+                  type="text"
+                  value={customNote}
+                  onChange={(e) => setCustomNote(e.target.value)}
+                  maxLength={240}
+                  disabled={isGeneratingAi}
+                  placeholder="Optional note (e.g. sunset glow, marble desk, slow pan)"
+                  aria-label="Optional custom direction for AI prompt generation"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg text-xs bg-slate-50 dark:bg-[#0D131A] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-teal-500 dark:focus:border-teal-400"
+                />
+
+                <button
+                  type="submit"
+                  data-testid="ai-custom-generate-btn"
+                  disabled={isGeneratingAi}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {isGeneratingAi ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600 dark:text-teal-400" />
+                      <span>Generating...</span>
+                    </>
+                  ) : aiEntryForActiveStyle ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                      <span>AI Regenerate</span>
+                    </>
+                  ) : (
+                    <>
+                      <Wand2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                      <span>AI Custom Generate</span>
+                    </>
+                  )}
+                </button>
+              </form>
+
+              {/* Compact 1-Line Saved History Strip */}
+              {savedAiStylesSummary.length > 0 && (
+                <div
+                  data-testid="saved-ai-prompts-summary"
+                  className="flex items-center gap-2 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/80 overflow-x-auto no-scrollbar"
+                >
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 tabular-nums">
+                    Saved ({totalSavedAiVersions})
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {savedAiStylesSummary.map((item) => {
+                      const isCurrent = item.styleId === selectedStyleId;
+                      return (
                         <button
+                          key={item.styleId}
                           type="button"
-                          data-testid="copy-ai-custom-prompt-btn"
-                          onClick={() => onCopyText(aiCopyKey, activeAiVersion.prompt)}
-                          aria-label={isAiCopied ? 'Copied AI Custom Prompt' : 'Copy AI Custom Prompt'}
-                          title={isAiCopied ? 'Copied' : 'Copy AI Custom Prompt'}
-                          className={`absolute top-2.5 right-2.5 inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
-                            isAiCopied
-                              ? 'bg-emerald-600 text-white'
-                              : 'text-teal-700/80 dark:text-teal-300/80 hover:text-teal-800 dark:hover:text-teal-200 hover:bg-teal-100/80 dark:hover:bg-teal-900/50'
+                          onClick={() => handleSelectStyle(item.styleId)}
+                          className={`h-6 px-2 rounded-md text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                            isCurrent
+                              ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
+                              : 'bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-slate-700/80'
                           }`}
                         >
-                          {isAiCopied ? (
-                            <Check className="w-3.5 h-3.5" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
+                          <span className="font-mono tabular-nums opacity-75">
+                            #{String(item.styleNumber).padStart(2, '0')}
+                          </span>
+                          <span className="max-w-[130px] truncate">{item.styleName}</span>
+                          {item.versionCount > 1 && (
+                            <span className="font-mono tabular-nums opacity-75">
+                              · {item.versionCount}
+                            </span>
                           )}
                         </button>
-                      </div>
-
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {activeAiVersion.fitNoteMy}
-                      </p>
-                    </div>
+                      );
+                    })}
                   </div>
-                )}
-
-                {aiError && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-2 rounded-lg border border-rose-200 dark:border-rose-900/70 bg-rose-50/70 dark:bg-rose-950/25 px-3 py-2 text-xs text-rose-700 dark:text-rose-300"
-                  >
-                    <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                    <span>{aiError}</span>
-                  </div>
-                )}
-
-                {/* Optional direction input + full-width AI Custom Generate button */}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void handleGenerateAiCustomPrompt();
-                  }}
-                  className="space-y-2"
-                >
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={customNote}
-                      onChange={(e) => setCustomNote(e.target.value)}
-                      maxLength={240}
-                      disabled={isGeneratingAi}
-                      placeholder="AI အတွက် ထပ်ဖြည့်လိုသော Mood/အသေးစိတ် (Optional — ဥပမာ sunset glow, marble surface, calm pace)"
-                      aria-label="Optional custom direction for AI prompt generation"
-                      className="flex-1 min-w-0 px-3 py-1.5 rounded-lg text-xs bg-white dark:bg-[#0D131A] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-teal-500 dark:focus:border-teal-400"
-                    />
-                    <HintTooltipIcon text="Style + Product အမျိုးအစားအလိုက် AI မှ သီးသန့်ရေးပေးမည်" />
-                  </div>
-
-                  <button
-                    type="submit"
-                    data-testid="ai-custom-generate-btn"
-                    disabled={isGeneratingAi}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/60 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 transition-colors whitespace-nowrap"
-                  >
-                    {isGeneratingAi ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600 dark:text-teal-400" />
-                        AI Generating...
-                      </>
-                    ) : aiEntryForActiveStyle ? (
-                      <>
-                        <RefreshCw className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                        AI Regenerate
-                      </>
-                    ) : (
-                      <>
-                        <Wand2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                        AI Custom Generate
-                      </>
-                    )}
-                  </button>
-                </form>
-              </div>
+                </div>
+              )}
             </div>
           ) : (
             <div
               data-testid="reference-image-required-gate"
-              className="mt-3.5 rounded-lg border border-dashed border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-amber-950/15 px-4 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className="rounded-lg border border-dashed border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-amber-950/15 px-4 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
-              <div className="flex items-start gap-2.5">
-                <ImageOff className="w-4 h-4 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
-                <div>
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    Reference Product Image ထည့်မှသာ Prompt ထုတ်ပေးနိုင်ပါမည်
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
-                    ပုံထည့်ပြီးတာနဲ့ Ready-made Style သို့မဟုတ် AI Custom Generate ဖြင့် Product မူရင်းပုံစံမပျက် One-line Prompt ကိုချက်ချင်းထုတ်ပေးပါမည်။
-                  </p>
-                </div>
+              <div className="flex items-center gap-2.5">
+                <ImageOff className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <p className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                  Reference Product Image ထည့်မှသာ Prompt ထုတ်ပေးနိုင်ပါမည်။
+                </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {workingProductImages.length > 0 && (
                   <button
                     type="button"
                     onClick={handleRestoreProductImage}
-                    className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     Use product photo
                   </button>
@@ -1092,7 +1077,7 @@ export function PromptGeneratorSection({
                 <button
                   type="button"
                   onClick={handleOpenUpload}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <ImagePlus className="w-3.5 h-3.5" />
                   Upload Product Image
@@ -1103,85 +1088,349 @@ export function PromptGeneratorSection({
         </div>
       </div>
 
-      {/* 2. Product-Matched Prompt Suggestions */}
-      {productSuggestions.length > 0 && (() => {
-        const pageSize = 6;
-        const totalPages = Math.max(1, Math.ceil(productSuggestions.length / pageSize));
-        const safePage = suggestionPage % totalPages;
-        const startIdx = safePage * pageSize;
-        const pageItems = productSuggestions.slice(startIdx, startIdx + pageSize);
-        const endIdx = startIdx + pageItems.length;
-
-        return (
+      {/* Card 2: Unified Style Picker (2 Clean Modes: Pattern Suggestions vs Full Library) */}
+      <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 overflow-hidden">
+        {/* Mode Switcher + Contextual Controls */}
+        <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div
-            data-testid="product-prompt-suggestions"
-            className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 overflow-hidden"
+            role="tablist"
+            aria-label="Prompt style picker view"
+            className="inline-flex items-center rounded-lg border border-slate-200/90 dark:border-slate-800 bg-slate-50 dark:bg-[#0D131A] p-0.5 self-start"
           >
-            <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    Prompt Suggestions
-                  </h3>
-                  <span className="text-[11px] text-teal-700 dark:text-teal-400 font-medium">
-                    · {productFocus.labelMy}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  ဒီ Product အမျိုးအစားနဲ့ အကိုက်ညီဆုံး Visual Style များကို ရွေးထုတ်အကြံပြုပေးထားပါသည်
-                </p>
-              </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={pickerTab === 'patterns'}
+              onClick={() => setPickerTab('patterns')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                pickerTab === 'patterns'
+                  ? 'bg-white dark:bg-[#19232F] text-slate-900 dark:text-white shadow-xs border border-slate-200/80 dark:border-slate-700/80'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              Prompt Suggestions
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={pickerTab === 'catalog'}
+              onClick={() => setPickerTab('catalog')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
+                pickerTab === 'catalog'
+                  ? 'bg-white dark:bg-[#19232F] text-slate-900 dark:text-white shadow-xs border border-slate-200/80 dark:border-slate-700/80'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              Ready-Made Prompt Styles ({READY_MADE_PROMPT_STYLES.length})
+            </button>
+          </div>
 
+          {pickerTab === 'patterns' && (
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-[11px] font-medium text-teal-700 dark:text-teal-400 truncate max-w-[180px]">
+                {productFocus.labelMy}
+              </span>
               {totalPages > 1 && (
-                <div className="flex items-center gap-2 shrink-0">
+                <>
                   <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
-                    {startIdx + 1}–{endIdx} / {productSuggestions.length}
+                    {safePage + 1}/{totalPages}
                   </span>
                   <button
                     type="button"
                     data-testid="cycle-prompt-suggestions-btn"
                     onClick={() => setSuggestionPage((prev) => (prev + 1) % totalPages)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <RefreshCw className="w-3 h-3 text-teal-600 dark:text-teal-400" />
                     More ideas
                   </button>
-                </div>
+                </>
               )}
             </div>
+          )}
+        </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-              {pageItems.map((suggestion, index) => {
-                const { style, categoryMeta, reasonMy } = suggestion;
+        {/* Tab Panel 1: 3-Pattern Step-by-Step Suggestions */}
+        <div
+          role="tabpanel"
+          hidden={pickerTab !== 'patterns'}
+          data-testid="product-prompt-suggestions"
+        >
+          {/* 3-Pattern Selector Bar */}
+          <div className="px-4 py-2.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0D131A]/50 flex flex-col gap-2">
+            <div
+              role="tablist"
+              aria-label="Video narrative patterns for prompt suggestions"
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+            >
+              {patternPromptSuite.patterns.map((plan) => {
+                const isActive = plan.pattern.id === activePatternPlan.pattern.id;
+                return (
+                  <button
+                    key={plan.pattern.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    data-testid={`prompt-pattern-tab-${plan.pattern.id}`}
+                    onClick={() => {
+                      setActivePatternId(plan.pattern.id);
+                      setSuggestionPage(0);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 border cursor-pointer ${
+                      isActive
+                        ? 'border-teal-600/80 dark:border-teal-400/70 bg-white dark:bg-[#19232F] text-teal-800 dark:text-teal-200'
+                        : 'border-slate-200/80 dark:border-slate-800 bg-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <span className="font-mono tabular-nums opacity-70 mr-1">
+                      {plan.pattern.number}.
+                    </span>
+                    <span>{plan.pattern.shortTitleEn}</span>
+                    {plan.isRecommended && (
+                      <span className="ml-1.5 text-[11px] font-semibold text-teal-600 dark:text-teal-400">
+                        · Best fit
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              <span className="font-medium text-slate-700 dark:text-slate-300">
+                {activePatternPlan.pattern.titleMy}
+              </span>
+              {' — '}
+              {activePatternPlan.pattern.summaryMy}
+            </p>
+          </div>
+
+          {/* 3-Column Stage Progression: Step 1 -> Step 2 -> Step 3 */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80 dark:divide-slate-800">
+            {activePatternPlan.stages.map((stagePlan) => {
+              const visibleStageItems = stagePlan.suggestions.slice(
+                startIdx,
+                startIdx + perStageVisible,
+              );
+              const fallbackItems =
+                visibleStageItems.length > 0
+                  ? visibleStageItems
+                  : stagePlan.suggestions.slice(0, perStageVisible);
+
+              return (
+                <div
+                  key={stagePlan.stage.id}
+                  data-testid={`prompt-pattern-stage-${stagePlan.stage.id}`}
+                  className="flex flex-col"
+                >
+                  <div className="px-4 py-2.5 border-b border-slate-200/70 dark:border-slate-800/80 bg-slate-50/40 dark:bg-slate-900/20">
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="font-mono text-[11px] font-semibold tabular-nums text-teal-700 dark:text-teal-400">
+                        0{stagePlan.stage.stepNumber}
+                      </span>
+                      <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        {stagePlan.stage.labelEn}
+                      </h4>
+                      <span className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
+                        · {stagePlan.stage.labelMy}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {stagePlan.stageTipMy}
+                    </p>
+                  </div>
+
+                  <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 flex-1 flex flex-col">
+                    {fallbackItems.map(({ style, categoryMeta }) => {
+                      const isSelected =
+                        style.id === selectedStyleId &&
+                        (!selectedPatternContext ||
+                          (selectedPatternContext.patternId === activePatternPlan.pattern.id &&
+                            selectedPatternContext.stageId === stagePlan.stage.id));
+                      const num = String(style.number).padStart(2, '0');
+                      const quickCopyKey = `suggestion-prompt-${product.id}-${activePatternPlan.pattern.id}-${stagePlan.stage.id}-${style.id}`;
+                      const isQuickCopied = copiedKey === quickCopyKey;
+
+                      return (
+                        <div
+                          key={style.id}
+                          className={`relative flex-1 flex items-center transition-colors ${
+                            isSelected
+                              ? 'bg-teal-50/75 dark:bg-teal-950/30'
+                              : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/35'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleSelectStyle(style.id, {
+                                patternId: activePatternPlan.pattern.id,
+                                stageId: stagePlan.stage.id,
+                              })
+                            }
+                            aria-pressed={isSelected}
+                            className={`text-left flex-1 min-w-0 px-4 py-3 ${hasReferenceImage ? 'pr-12' : ''} flex flex-col gap-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500 cursor-pointer`}
+                          >
+                            <div className="flex items-baseline gap-1.5 min-w-0">
+                              <span
+                                className={`font-mono text-[11px] font-semibold tabular-nums shrink-0 ${
+                                  isSelected
+                                    ? 'text-teal-700 dark:text-teal-400'
+                                    : 'text-slate-400 dark:text-slate-500'
+                                }`}
+                              >
+                                #{num}
+                              </span>
+                              <span
+                                className={`text-[13px] font-semibold truncate ${
+                                  isSelected
+                                    ? 'text-teal-900 dark:text-teal-200'
+                                    : 'text-slate-900 dark:text-slate-100'
+                                }`}
+                              >
+                                {style.name}
+                              </span>
+                            </div>
+                            <span className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
+                              {categoryMeta.labelEn}
+                            </span>
+                            <p className="text-[11.5px] text-slate-600 dark:text-slate-300 truncate">
+                              {style.descMy}
+                            </p>
+                          </button>
+
+                          {hasReferenceImage && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const quick = generateReadyStylePrompt({
+                                  styleId: style.id,
+                                  product,
+                                  hasReferenceImage: true,
+                                });
+                                if (quick.prompt) {
+                                  onCopyText(quickCopyKey, quick.prompt);
+                                }
+                              }}
+                              aria-label={
+                                isQuickCopied
+                                  ? `Copied ${style.name} prompt`
+                                  : `Copy ${style.name} prompt`
+                              }
+                              title={isQuickCopied ? 'Copied' : `Copy ${style.name}`}
+                              className={`absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 rounded-md transition-colors cursor-pointer ${
+                                isQuickCopied
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'text-slate-400 dark:text-slate-500 hover:text-teal-700 dark:hover:text-teal-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              {isQuickCopied ? (
+                                <Check className="w-3.5 h-3.5" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Tab Panel 2: Bounded Searchable Full Style Library (Hidden until tab selected) */}
+        <div role="tabpanel" hidden={pickerTab !== 'catalog'}>
+          <div className="px-4 py-2.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0D131A]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <select
+              value={selectedCategory}
+              onChange={(e) =>
+                setSelectedCategory(e.target.value as 'all' | PromptStyleCategoryId)
+              }
+              aria-label="Filter prompt style category"
+              className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-teal-500 dark:focus:border-teal-400 sm:max-w-[260px]"
+            >
+              <option value="all">All Categories ({basePoolStyles.length})</option>
+              {PROMPT_STYLE_CATEGORIES.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.labelEn} ({categoryCounts[category.id]})
+                </option>
+              ))}
+            </select>
+
+            <div className="relative flex-1 sm:max-w-xs">
+              <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search styles..."
+                aria-label="Search ready-made prompt styles"
+                className="w-full pl-8 pr-7 py-1.5 rounded-lg text-xs bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-teal-500 dark:focus:border-teal-400"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {visibleStyles.length === 0 ? (
+            <div className="px-4 py-8 text-center">
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                ကိုက်ညီသော Style မတွေ့ပါ။
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory('all');
+                  setSearchQuery('');
+                }}
+                className="mt-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                Reset filters
+              </button>
+            </div>
+          ) : (
+            <div className="max-h-[460px] overflow-y-auto grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 divide-slate-200/70 dark:divide-slate-800/80">
+              {visibleStyles.map((style, index) => {
                 const isSelected = style.id === selectedStyleId;
+                const savedCount = getStylePromptVersions(aiPromptsByStyle[style.id]).length;
+                const catMeta = getPromptStyleCategoryMeta(style.styleCategory);
                 const num = String(style.number).padStart(2, '0');
-                const quickCopyKey = `suggestion-prompt-${product.id}-${style.id}`;
-                const isQuickCopied = copiedKey === quickCopyKey;
-
-                const borderClasses = [
-                  index > 0 ? 'border-t sm:border-t-0 border-slate-200/70 dark:border-slate-800/80' : '',
-                  index >= 2 ? 'sm:border-t lg:border-t-0 border-slate-200/70 dark:border-slate-800/80' : '',
-                  index >= 3 ? 'lg:border-t border-slate-200/70 dark:border-slate-800/80' : '',
-                  index % 2 === 1 ? 'sm:border-l lg:border-l-0 border-slate-200/70 dark:border-slate-800/80' : '',
-                  index % 3 !== 0 ? 'lg:border-l border-slate-200/70 dark:border-slate-800/80' : '',
-                ].join(' ');
+                const isRightCol = index % 2 === 1;
+                const hasBottomBorder =
+                  index < visibleStyles.length - (visibleStyles.length % 2 === 0 ? 2 : 1);
 
                 return (
-                  <div
+                  <button
                     key={style.id}
-                    className={`relative flex flex-col transition-colors ${borderClasses} ${
+                    type="button"
+                    onClick={() => handleSelectStyle(style.id)}
+                    aria-pressed={isSelected}
+                    className={`text-left px-4 py-3 transition-colors flex flex-col gap-0.5 cursor-pointer ${
+                      isRightCol
+                        ? 'md:border-l md:border-slate-200/70 md:dark:border-slate-800/80'
+                        : ''
+                    } ${
+                      hasBottomBorder
+                        ? 'md:border-b md:border-slate-200/70 md:dark:border-slate-800/80'
+                        : ''
+                    } ${
                       isSelected
                         ? 'bg-teal-50/75 dark:bg-teal-950/30'
                         : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/35'
                     }`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => handleSelectStyle(style.id)}
-                      aria-pressed={isSelected}
-                      className={`text-left flex-1 px-4 py-3.5 ${hasReferenceImage ? 'pr-11' : ''} flex flex-col gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500`}
-                    >
-                      <div className="flex items-baseline gap-1.5 min-w-0">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <div className="flex items-baseline gap-2 min-w-0">
                         <span
                           className={`font-mono text-[11px] font-semibold tabular-nums shrink-0 ${
                             isSelected
@@ -1189,7 +1438,7 @@ export function PromptGeneratorSection({
                               : 'text-slate-400 dark:text-slate-500'
                           }`}
                         >
-                          #{num}
+                          {num}
                         </span>
                         <span
                           className={`text-[13px] font-semibold truncate ${
@@ -1201,237 +1450,28 @@ export function PromptGeneratorSection({
                           {style.name}
                         </span>
                       </div>
-
-                      <span className="text-[11px] font-medium text-teal-700/85 dark:text-teal-400/85 truncate">
-                        {categoryMeta.labelEn}
-                      </span>
-
-                      <p className="text-xs text-slate-700 dark:text-slate-200 leading-snug">
-                        {reasonMy}
-                      </p>
-
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug line-clamp-2">
-                        {style.descMy}
-                      </p>
-                    </button>
-
-                    {hasReferenceImage && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const quick = generateReadyStylePrompt({
-                            styleId: style.id,
-                            product,
-                            hasReferenceImage: true,
-                          });
-                          if (quick.prompt) {
-                            onCopyText(quickCopyKey, quick.prompt);
-                          }
-                        }}
-                        aria-label={isQuickCopied ? `Copied ${style.name} prompt` : `Copy ${style.name} prompt`}
-                        title={isQuickCopied ? 'Copied' : `Copy one-line prompt (${style.name})`}
-                        className={`absolute top-3 right-3 inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
-                          isQuickCopied
-                            ? 'bg-emerald-600 text-white'
-                            : 'text-slate-400 dark:text-slate-500 hover:text-teal-700 dark:hover:text-teal-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        {isQuickCopied ? (
-                          <Check className="w-3.5 h-3.5" />
+                      <span className="text-[11px] shrink-0 whitespace-nowrap tabular-nums">
+                        {savedCount > 0 ? (
+                          <span className="font-medium text-teal-700 dark:text-teal-400">
+                            {savedCount > 1 ? `Saved · ${savedCount}` : 'Saved'}
+                          </span>
                         ) : (
-                          <Copy className="w-3.5 h-3.5" />
+                          <span className="text-slate-400 dark:text-slate-500">
+                            {catMeta.labelEn}
+                          </span>
                         )}
-                      </button>
-                    )}
-                  </div>
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate pl-6">
+                      {style.descMy}
+                    </p>
+                  </button>
                 );
               })}
             </div>
-          </div>
-        );
-      })()}
-
-      {/* 3. Ready-Made Styles Selector (1100 Categorized Styles) */}
-      <div className="rounded-xl bg-white dark:bg-[#131B24] border border-slate-200/90 dark:border-slate-800 overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-              <div>
-                <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                  Ready-Made Prompt Styles ({READY_MADE_PROMPT_STYLES.length})
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Detected product type: {productProfile.labelMy} ({productProfile.labelEn})
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 sm:flex-initial sm:w-56 min-w-[180px]">
-                <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search styles..."
-                  aria-label="Search ready-made prompt styles"
-                  className="w-full pl-8 pr-7 py-1.5 rounded-lg text-xs bg-slate-50 dark:bg-[#0D131A] border border-slate-200/90 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-teal-500 dark:focus:border-teal-400"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Clear search"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Style Category Filter Bar (8 Categories) */}
-          <div
-            role="tablist"
-            aria-label="Prompt style categories"
-            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={selectedCategory === 'all'}
-              onClick={() => setSelectedCategory('all')}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums border ${
-                selectedCategory === 'all'
-                  ? 'border-teal-600/80 dark:border-teal-400/70 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-200'
-                  : 'border-slate-200/90 dark:border-slate-800 bg-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/50'
-              }`}
-            >
-              All Categories ({basePoolStyles.length})
-            </button>
-
-            {PROMPT_STYLE_CATEGORIES.map((category) => {
-              const count = categoryCounts[category.id];
-              const isActive = selectedCategory === category.id;
-              return (
-                <button
-                  key={category.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setSelectedCategory(category.id)}
-                  title={category.labelMy}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums border ${
-                    isActive
-                      ? 'border-teal-600/80 dark:border-teal-400/70 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-200'
-                      : 'border-slate-200/90 dark:border-slate-800 bg-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                  }`}
-                >
-                  {category.labelEn} ({count})
-                </button>
-              );
-            })}
-          </div>
+          )}
         </div>
-
-        {visibleStyles.length === 0 ? (
-          <div className="px-4 py-8 text-center">
-            <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
-              ရွေးထားသော Category သို့မဟုတ် ရှာဖွေမှုနှင့် ကိုက်ညီသော Style မတွေ့ပါ။
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCategory('all');
-                setSearchQuery('');
-              }}
-              className="mt-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-            >
-              Reset filters
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 divide-slate-200/70 dark:divide-slate-800/80">
-            {visibleStyles.map((style, index) => {
-              const isSelected = style.id === selectedStyleId;
-              const savedCount = getStylePromptVersions(aiPromptsByStyle[style.id]).length;
-              const catMeta = getPromptStyleCategoryMeta(style.styleCategory);
-              const num = String(style.number).padStart(2, '0');
-              const isRightCol = index % 2 === 1;
-              const hasBottomBorder =
-                index < visibleStyles.length - (visibleStyles.length % 2 === 0 ? 2 : 1);
-
-              return (
-                <button
-                  key={style.id}
-                  type="button"
-                  onClick={() => handleSelectStyle(style.id)}
-                  aria-pressed={isSelected}
-                  className={`text-left px-4 py-3.5 transition-colors flex flex-col gap-1 ${
-                    isRightCol
-                      ? 'md:border-l md:border-slate-200/70 md:dark:border-slate-800/80'
-                      : ''
-                  } ${
-                    hasBottomBorder
-                      ? 'md:border-b md:border-slate-200/70 md:dark:border-slate-800/80'
-                      : ''
-                  } ${
-                    isSelected
-                      ? 'bg-teal-50/75 dark:bg-teal-950/30'
-                      : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/35'
-                  }`}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <div className="flex items-baseline gap-2 min-w-0">
-                      <span
-                        className={`font-mono text-[11px] font-semibold tabular-nums shrink-0 ${
-                          isSelected
-                            ? 'text-teal-700 dark:text-teal-400'
-                            : 'text-slate-400 dark:text-slate-500'
-                        }`}
-                      >
-                        {num}
-                      </span>
-                      <span
-                        className={`text-[13px] font-semibold truncate ${
-                          isSelected
-                            ? 'text-teal-900 dark:text-teal-200'
-                            : 'text-slate-900 dark:text-slate-100'
-                        }`}
-                      >
-                        {style.name}
-                      </span>
-                    </div>
-                    <span className="text-[11px] shrink-0 whitespace-nowrap tabular-nums">
-                      {savedCount > 0 ? (
-                        <span className="font-medium text-teal-700 dark:text-teal-400">
-                          {savedCount > 1 ? `Saved · ${savedCount}` : 'AI saved'}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400 dark:text-slate-500">
-                          {catMeta.labelEn}
-                        </span>
-                      )}
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed pl-6">
-                    {style.descMy}
-                  </p>
-
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed pl-6">
-                    <span className="font-medium text-slate-600 dark:text-slate-300">
-                      Best for:
-                    </span>{' '}
-                    {style.bestForLabelMy}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        )}
       </div>
     </section>
   );

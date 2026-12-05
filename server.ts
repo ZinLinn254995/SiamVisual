@@ -60,6 +60,10 @@ import {
   isValidPromptStyleId,
 } from './server/stylePromptService.ts';
 import {
+  isValidStudioPatternId,
+  isValidStudioPatternStageId,
+} from './src/lib/studioPatternSuggestions.ts';
+import {
   downloadAllowedProductImage,
   ImageDownloadError,
   sanitizeDownloadFilename,
@@ -2307,6 +2311,8 @@ export function createApiApp(): express.Express {
         typeof body?.previousPrompt === 'string'
           ? body.previousPrompt.trim().slice(0, 600)
           : undefined;
+      const patternId = isValidStudioPatternId(body?.patternId) ? body.patternId : undefined;
+      const stageId = isValidStudioPatternStageId(body?.stageId) ? body.stageId : undefined;
 
       if (!hasReferenceImage) {
         res.status(400).json({
@@ -2338,6 +2344,8 @@ export function createApiApp(): express.Express {
         hasReferenceImage: true,
         customNote,
         previousPrompt,
+        patternId,
+        stageId,
       });
 
       // Immediately persist generated AI Custom Prompt to server disk cache
@@ -2385,6 +2393,8 @@ export function createApiApp(): express.Express {
         typeof body?.previousScript === 'string'
           ? body.previousScript.trim().slice(0, 1200)
           : undefined;
+      const patternId = isValidStudioPatternId(body?.patternId) ? body.patternId : undefined;
+      const stageId = isValidStudioPatternStageId(body?.stageId) ? body.stageId : undefined;
 
       if (
         !product ||
@@ -2414,6 +2424,8 @@ export function createApiApp(): express.Express {
         includePrice,
         customNote,
         previousScript,
+        patternId,
+        stageId,
       });
 
       res.json(result);

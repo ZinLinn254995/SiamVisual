@@ -605,12 +605,21 @@ function deterministicTieBreaker(seed: string): number {
   return Math.abs(hash) % 3;
 }
 
-export function recommendVoiceoverStylesForProduct(
+export interface ScoredVoiceoverStyleCandidate {
+  style: VoiceoverScriptStyle;
+  score: number;
+  hasExactNicheHit: boolean;
+  hasStrictMismatch: boolean;
+}
+
+export function scoreVoiceoverStylesForProduct(
   product: ProductItem,
   styles: VoiceoverScriptStyle[],
-  getCategoryMeta: (categoryId: VoiceoverStyleCategoryId) => VoiceoverStyleCategoryMeta,
-  limit = 6,
-): ProductVoiceoverStyleSuggestion[] {
+): {
+  focus: ProductPromptFocusMeta;
+  primarySpecialty: VoiceoverStyleCategoryId | null;
+  scored: ScoredVoiceoverStyleCandidate[];
+} {
   const focus = detectProductPromptFocus(product);
   const haystack = buildProductVoiceoverHaystack(product);
   const productTokens = extractMeaningfulProductTokens(haystack);
@@ -637,7 +646,7 @@ export function recommendVoiceoverStylesForProduct(
       SPECIALTY_CATEGORIES.has(style.category) &&
       !specialtyPolicy.allowed.has(style.category)
     ) {
-      return { style, score: -120, hasExactNicheHit: false };
+      return { style, score: -120, hasExactNicheHit: false, hasStrictMismatch: true };
     }
 
     let score = 0;
@@ -715,7 +724,7 @@ export function recommendVoiceoverStylesForProduct(
     // 7. Gentle deterministic tie-breaker per product so similar products still feel fresh
     score += deterministicTieBreaker(`${product.id}:${style.id}`);
 
-    return { style, score, hasExactNicheHit };
+    return { style, score, hasExactNicheHit, hasStrictMismatch };
   });
 
   scored.sort(
@@ -724,6 +733,22 @@ export function recommendVoiceoverStylesForProduct(
       Number(b.hasExactNicheHit) - Number(a.hasExactNicheHit) ||
       a.style.number - b.style.number,
   );
+
+  return {
+    focus,
+    primarySpecialty: specialtyPolicy.primary,
+    scored,
+  };
+}
+
+export function recommendVoiceoverStylesForProduct(
+  product: ProductItem,
+  styles: VoiceoverScriptStyle[],
+  getCategoryMeta: (categoryId: VoiceoverStyleCategoryId) => VoiceoverStyleCategoryMeta,
+  limit = 6,
+): ProductVoiceoverStyleSuggestion[] {
+  const { focus, primarySpecialty, scored } = scoreVoiceoverStylesForProduct(product, styles);
+  const specialtyPolicy = { primary: primarySpecialty };
 
   const eligible = scored.filter((item) => item.score >= 12);
   const pool = eligible.length >= limit ? eligible : scored.filter((item) => item.score > -20);

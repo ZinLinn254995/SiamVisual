@@ -11,6 +11,13 @@ import {
   type VoiceoverStyleId,
 } from '../src/lib/voiceoverStyleLibrary.ts';
 import { detectProductPromptFocus } from '../src/lib/promptStyleLibrary.ts';
+import {
+  getStudioPatternStageMeta,
+  isValidStudioPatternId,
+  isValidStudioPatternStageId,
+  type StudioPatternId,
+  type StudioPatternStageId,
+} from '../src/lib/studioPatternSuggestions.ts';
 import type { ProductItem } from '../src/types.ts';
 import { generateStructuredJsonStream } from './gemini.ts';
 
@@ -47,6 +54,8 @@ export interface GenerateVoiceoverScriptInput {
   includePrice?: boolean;
   customNote?: string;
   previousScript?: string;
+  patternId?: StudioPatternId;
+  stageId?: StudioPatternStageId;
 }
 
 /**
@@ -119,6 +128,11 @@ export async function generateVoiceoverScriptWithAi(
   const includePrice = input.includePrice !== false && priceThb !== null;
   const customNote = (input.customNote ?? '').trim().slice(0, 240);
   const previousScript = (input.previousScript ?? '').trim().slice(0, 1200);
+  const patternStageMeta =
+    isValidStudioPatternId(input.patternId) &&
+    (!input.stageId || isValidStudioPatternStageId(input.stageId))
+      ? getStudioPatternStageMeta(input.patternId, input.stageId)
+      : null;
 
   const deep = input.product.deepInsights;
   const highlights = Array.isArray(deep?.highlights) ? deep.highlights.slice(0, 5) : [];
@@ -156,6 +170,9 @@ ${voiceCatalogPrompt}
   const contents = [
     `Selected Voiceover Style: #${style.number} ${style.name} (${style.descMy})`,
     `Style Creative Direction: ${style.aiDirectionHint}`,
+    patternStageMeta
+      ? `Video Narrative Structure Pattern: "${patternStageMeta.pattern.titleEn}" (${patternStageMeta.pattern.titleMy}) — structure the spoken Burmese script smoothly across all 3 beats (${patternStageMeta.pattern.stages.map((s) => `${s.stepNumber}. ${s.labelEn}`).join(' → ')}) with NO visible headings or labels, while giving special emphasis to Step ${patternStageMeta.stage.stepNumber} (${patternStageMeta.stage.labelEn}): ${patternStageMeta.stage.voiceoverGoalEn}`
+      : null,
     `Default TTS Preset Hint: Voice=${style.ttsPreset.voiceName} (Alt=${style.ttsPreset.altVoiceName}), Temp=${style.ttsPreset.temperature}, StyleSeed="${style.ttsPreset.styleInstructionSeed}"`,
     `Target Duration: ${durationMeta.labelEn} (${durationMeta.secondsRange}) — ${durationMeta.guidanceEn}`,
     `Product Focus: ${focus.labelEn} (${focus.labelMy})`,
