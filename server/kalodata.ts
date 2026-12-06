@@ -26,7 +26,9 @@ import {
   parseStrictFiniteNumber,
 } from '../src/lib/metricFoundation.ts';
 import { sanitizeRevenueTrendArray } from '../src/lib/revenueTrendAnalyzer.ts';
+import { inspectQueryLink } from '../src/lib/productLinkInspector.ts';
 import { sanitizeExternalUrl } from './gemini.ts';
+import { extractProductIdFromTikTokUrl } from './tiktokLinkResolver.ts';
 
 export interface KalodataRawProduct {
   id: string;
@@ -288,118 +290,7 @@ export function parseProductLinkInput(rawInput: string): {
   productId: string | null;
   isShortLink: boolean;
 } {
-  const trimmed = rawInput.trim();
-  if (!trimmed) {
-    return { isLinkOrId: false, productId: null, isShortLink: false };
-  }
-
-  // Raw numeric TikTok Shop Product ID (e.g. 1729384729182736451)
-  if (/^\d{12,24}$/.test(trimmed)) {
-    return { isLinkOrId: true, productId: trimmed, isShortLink: false };
-  }
-
-  const explicitUrlMatch = trimmed.match(/https?:\/\/[^\s<>"'`]+/i);
-  const bareUrlMatch = !explicitUrlMatch
-    ? trimmed.match(
-        /(?:^|[\s(])((?:[a-z0-9-]+\.)?(?:tiktok\.com|tiktokv\.com|kalodata\.com)\/[^\s<>"'`]+)/i
-      )
-    : null;
-  const extractedUrl = explicitUrlMatch?.[0]
-    ? explicitUrlMatch[0].replace(/[.,!?;:)\]}]+$/, '')
-    : bareUrlMatch?.[1]
-      ? `https://${bareUrlMatch[1].replace(/[.,!?;:)\]}]+$/, '')}`
-      : null;
-
-  const looksLikeUrl =
-    Boolean(extractedUrl) ||
-    /^https?:\/\//i.test(trimmed) ||
-    /(?:tiktok\.com|tiktokv\.com|kalodata\.com)/i.test(trimmed);
-
-  if (!looksLikeUrl) {
-    return { isLinkOrId: false, productId: null, isShortLink: false };
-  }
-
-  // Try structured URL parsing first
-  try {
-    const normalized =
-      extractedUrl ?? (/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
-    const url = new URL(normalized);
-    const host = url.hostname.toLowerCase();
-    const pathname = url.pathname;
-
-    for (const paramKey of ['product_id', 'productId', 'item_id']) {
-      const val = url.searchParams.get(paramKey)?.trim();
-      if (val && /^\d{12,24}$/.test(val)) {
-        return { isLinkOrId: true, productId: val, isShortLink: false };
-      }
-    }
-
-    const genericId = url.searchParams.get('id')?.trim();
-    if (
-      genericId &&
-      /^\d{12,24}$/.test(genericId) &&
-      (host.includes('kalodata.com') || /\/(?:product|pdp|shop)\b/i.test(pathname))
-    ) {
-      return { isLinkOrId: true, productId: genericId, isShortLink: false };
-    }
-
-    const productPathPatterns = [
-      /\/view\/product\/(\d{12,24})(?:\/|$)/i,
-      /\/product\/(\d{12,24})(?:\/|$)/i,
-      /\/shop\/(?:[a-z]{2}\/)?pdp\/(?:[^/]+\/)?(\d{12,24})(?:\/|$)/i,
-      /\/pdp\/(?:[^/]+\/)?(\d{12,24})(?:\/|$)/i,
-    ];
-    for (const pattern of productPathPatterns) {
-      const pathMatch = pathname.match(pattern);
-      if (pathMatch?.[1]) {
-        return { isLinkOrId: true, productId: pathMatch[1], isShortLink: false };
-      }
-    }
-
-    for (const jsonKey of ['ec_search_share_params', 'og_info', 'share_params']) {
-      const rawParam = url.searchParams.get(jsonKey);
-      if (!rawParam) continue;
-      const jsonId = rawParam.match(/"(?:product_id|productId)"\s*:\s*"?(\d{12,24})"?/);
-      if (jsonId?.[1]) {
-        return { isLinkOrId: true, productId: jsonId[1], isShortLink: false };
-      }
-    }
-
-    if (
-      host === 'vt.tiktok.com' ||
-      host === 'vm.tiktok.com' ||
-      ((host === 'tiktok.com' || host.endsWith('.tiktok.com')) &&
-        /^\/t\/[A-Za-z0-9_-]+/i.test(pathname))
-    ) {
-      return { isLinkOrId: true, productId: null, isShortLink: true };
-    }
-
-    if (/\/@[^/]+\/video\/\d+/i.test(pathname)) {
-      return { isLinkOrId: true, productId: null, isShortLink: false };
-    }
-
-    const fallbackPathMatch = pathname.match(/(\d{12,24})/);
-    if (fallbackPathMatch?.[1]) {
-      return { isLinkOrId: true, productId: fallbackPathMatch[1], isShortLink: false };
-    }
-  } catch {
-    // Fallback regex extraction if URL has extra pasted text around it
-  }
-
-  if (/(?:v[tm]\.tiktok\.com\/|tiktok\.com\/t\/)/i.test(trimmed)) {
-    return { isLinkOrId: true, productId: null, isShortLink: true };
-  }
-
-  const anyIdMatch = trimmed.match(/\b(\d{12,24})\b/);
-  if (anyIdMatch?.[1] && !/\/@[^/]+\/video\/\d+/i.test(trimmed)) {
-    return { isLinkOrId: true, productId: anyIdMatch[1], isShortLink: false };
-  }
-
-  return {
-    isLinkOrId: true,
-    productId: null,
-    isShortLink: false,
-  };
+  return inspectQueryLink(rawInput);
 }
 
 function sanitizeEnvSecret(raw: string | undefined): string | null {
@@ -702,7 +593,7 @@ export function parseRawProductRow(
   const imageUrl = primaryImageUrl ?? extractedImages[0];
   const imageUrls = extractedImages.length > 0 ? extractedImages : undefined;
 
-  const productUrl = sanitizeExternalUrl(
+  const rawProductUrl = sanitizeExternalUrl(
     row.product_url ??
       row.tiktok_url ??
       row.share_url ??
@@ -710,6 +601,23 @@ export function parseRawProductRow(
       row.shop_product_url ??
       row.url
   );
+  let productUrl = rawProductUrl;
+  if (/^\d{10,24}$/.test(productId)) {
+    const canonicalProductUrl = `https://www.tiktok.com/view/product/${productId}?region=TH&local=th`;
+    if (rawProductUrl) {
+      try {
+        const parsedUrl = new URL(rawProductUrl);
+        if (/(?:^|\.)(?:tiktok|tiktokv)\.com$/i.test(parsedUrl.hostname)) {
+          const urlPid = extractProductIdFromTikTokUrl(rawProductUrl);
+          if (urlPid !== productId) {
+            productUrl = canonicalProductUrl;
+          }
+        }
+      } catch {
+        productUrl = canonicalProductUrl;
+      }
+    }
+  }
 
   const description = row.product_description
     ? flattenRichText(row.product_description).slice(0, 600)
@@ -1614,21 +1522,41 @@ export async function fetchSingleKalodataProductById(params: {
       20000
     );
 
+    const rawDetailObj =
+      detail && typeof detail === 'object'
+        ? detail.product &&
+          typeof detail.product === 'object' &&
+          !Array.isArray(detail.product) &&
+          !detail.product_name &&
+          !detail.product_id
+          ? (detail.product as Record<string, unknown>)
+          : detail
+        : null;
+
+    // Guard against upstream returning a different/unrelated product_id than requested
+    const returnedId = rawDetailObj
+      ? String(rawDetailObj.product_id ?? rawDetailObj.id ?? '').trim()
+      : '';
+    const isIdMismatch =
+      Boolean(returnedId) && /^\d{10,24}$/.test(returnedId) && returnedId !== cleanId;
+
     const fetchedAt = new Date().toISOString();
-    if (detail && typeof detail === 'object') {
+    if (rawDetailObj && !isIdMismatch) {
       const layerKey = `${hashKeyPrefix(apiKey)}|detail|${effectiveDateRange}|${cleanId}`;
       detailLayerCache.set(layerKey, {
         expiresAt: Date.now() + ENRICH_LAYER_CACHE_TTL_MS,
         fetchedAt,
-        data: detail,
+        data: rawDetailObj,
       });
     }
 
     const parsed =
-      detail && typeof detail === 'object'
-        ? parseRawProductRow(detail, cleanId, 'detail', fetchedAt, { dateRange: effectiveDateRange })
+      rawDetailObj && !isIdMismatch
+        ? parseRawProductRow(rawDetailObj, cleanId, 'detail', fetchedAt, {
+            dateRange: effectiveDateRange,
+          })
         : null;
-    const products = parsed ? [parsed] : [];
+    const products = parsed && parsed.id === cleanId ? [parsed] : [];
 
     if (products.length > 0) {
       searchCache.set(cacheKey, {

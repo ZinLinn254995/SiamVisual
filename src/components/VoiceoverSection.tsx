@@ -288,15 +288,10 @@ export function VoiceoverSection({
 
   const categoryCounts = useMemo(() => {
     const counts: Record<VoiceoverStyleCategoryId, number> = {
-      viral_hooks: 0,
       honest_review: 0,
       problem_selling: 0,
+      viral_hooks: 0,
       story_aesthetic: 0,
-      comedy_category: 0,
-      fashion_apparel_vo: 0,
-      beauty_wellness_vo: 0,
-      home_lifestyle_vo: 0,
-      seasonal_gifting_vo: 0,
       live_authority_vo: 0,
     };
     for (const style of VOICEOVER_SCRIPT_STYLES) {

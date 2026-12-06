@@ -64,7 +64,7 @@ export interface StudioPatternContext {
 }
 
 export const STUDIO_PATTERN_STAGE_PAGE_SIZE = 5;
-export const STUDIO_PATTERN_VOICEOVER_PAGE_SIZE = 8;
+export const STUDIO_PATTERN_VOICEOVER_PAGE_SIZE = 6;
 
 function interleaveByCategoryInBatches<T, C extends string>(
   sortedItems: T[],
@@ -617,16 +617,11 @@ function buildProductStageTipMy(
 }
 
 // ============================================================================
-// PROMPT STYLE STAGE SCORING (from all 1,700 styles)
+// PROMPT STYLE STAGE SCORING (from curated 150 Core 6 styles)
 // ============================================================================
 
 const APPAREL_ONLY_PROMPT_CATEGORIES: ReadonlySet<PromptStyleCategoryId> = new Set([
-  'mens_neckdown_tryon',
-  'womens_neckdown_tryon',
-  'apparel_parcel_unboxing',
-  'apparel_luxury_unboxing',
-  'fashion_runway_lookbook',
-  'apparel_fabric_display',
+  'apparel_tryon',
 ]);
 
 interface StagePromptRule {
@@ -638,131 +633,97 @@ interface StagePromptRule {
 const STAGE_PROMPT_RULES: Record<StudioPatternStageId, StagePromptRule> = {
   curiosity: {
     preferredCategories: [
-      'hook_curiosity_problem_openers',
-      'hook_scroll_stop_visual',
-      'viral_tiktok_hooks',
-      'asmr_sensory',
-      'cinematic_camera',
-      'impact_reveal',
-      'first_person_pov_showcase',
-      'apparel_parcel_unboxing',
-      'unboxing_demo_lab',
-      'two_hand_studio_showcase',
+      'scroll_stop_hooks',
+      'aesthetic_closeup',
+      'first_person_pov',
+      'two_hand_demo',
+      'raw_phone_ugc',
     ],
     keywordPattern:
       /\b(macro|close.?up|detail|teaser|silhouette|shadow|zipper|stitch|mystery|peek|focus|zoom|hook|scroll|texture|glint|edge|unveil|partial|whisper|tactile|dramatic|reveal|curiosity|opener)\b/i,
   },
   reveal: {
     preferredCategories: [
-      'unboxing_demo_lab',
-      'two_hand_studio_showcase',
-      'apparel_parcel_unboxing',
-      'apparel_luxury_unboxing',
-      'mens_neckdown_tryon',
-      'womens_neckdown_tryon',
-      'first_person_pov_showcase',
-      'impact_reveal',
-      'cinematic_camera',
+      'two_hand_demo',
+      'first_person_pov',
+      'apparel_tryon',
+      'raw_phone_ugc',
+      'aesthetic_closeup',
     ],
     keywordPattern:
       /\b(reveal|unbox|open|pull|full|orbit|360|turn|present|display|showcase|hero|hold|show|parcel|box|front|angle|inside|compartment|unfold|try.?on)\b/i,
   },
   satisfaction: {
     preferredCategories: [
-      'luxury_editorial',
-      'asmr_sensory',
-      'lifestyle_scene',
-      'two_hand_lifestyle_demo',
-      'nature_elements',
-      'apparel_fabric_display',
-      'fashion_runway_lookbook',
-      'cinematic_camera',
+      'aesthetic_closeup',
+      'raw_phone_ugc',
+      'two_hand_demo',
+      'apparel_tryon',
+      'first_person_pov',
     ],
     keywordPattern:
       /\b(glow|beauty|aesthetic|satisfying|golden|warm|cozy|luxury|smooth|finish|editorial|calm|sunlight|drape|radiant|silk|velvet|serene|clean|soft|elegant|polished)\b/i,
   },
   problem: {
     preferredCategories: [
-      'hook_curiosity_problem_openers',
-      'raw_phone_ugc_home',
-      'raw_phone_outdoor_daily',
-      'comedy_funny',
-      'viral_tiktok_hooks',
-      'first_person_pov_showcase',
-      'lifestyle_scene',
+      'scroll_stop_hooks',
+      'raw_phone_ugc',
+      'first_person_pov',
+      'two_hand_demo',
     ],
     keywordPattern:
       /\b(raw|phone|handheld|daily|morning|mess|busy|real|relatable|commute|desk|home|routine|pov|ugc|quick|mirror|bed|kitchen|street|carry|everyday|authentic|candid|vlog|problem|opener|hook|clutter|rescue|struggle)\b/i,
   },
   solution: {
     preferredCategories: [
-      'unboxing_demo_lab',
-      'two_hand_studio_showcase',
-      'two_hand_lifestyle_demo',
-      'character_in_use',
-      'pov_action_cinematic',
-      'first_person_pov_showcase',
-      'mens_neckdown_tryon',
-      'womens_neckdown_tryon',
-      'raw_phone_ugc_home',
+      'two_hand_demo',
+      'first_person_pov',
+      'raw_phone_ugc',
+      'apparel_tryon',
+      'aesthetic_closeup',
     ],
     keywordPattern:
       /\b(demo|test|use|apply|action|hand|hands|how|fit|wear|pack|organize|pour|wipe|press|switch|check|feature|proof|try|hold|practical|closeup|detail|work)\b/i,
   },
   result: {
     preferredCategories: [
-      'lifestyle_scene',
-      'character_in_use',
-      'raw_phone_outdoor_daily',
-      'raw_phone_ugc_home',
-      'two_hand_lifestyle_demo',
-      'luxury_editorial',
-      'nature_elements',
-      'fashion_runway_lookbook',
+      'raw_phone_ugc',
+      'aesthetic_closeup',
+      'two_hand_demo',
+      'apparel_tryon',
+      'first_person_pov',
     ],
     keywordPattern:
       /\b(result|clean|calm|organized|glow|confident|comfort|ready|polished|smooth|happy|effortless|fresh|outdoor|cafe|morning|sunlit|walk|daily|lifestyle|cozy|relaxed)\b/i,
   },
   visual_hook: {
     preferredCategories: [
-      'hook_scroll_stop_visual',
-      'hook_curiosity_problem_openers',
-      'impact_reveal',
-      'viral_tiktok_hooks',
-      'pov_action_cinematic',
-      'asmr_sensory',
-      'sports_extreme_action',
-      'cinematic_camera',
-      'magic_fantasy',
+      'scroll_stop_hooks',
+      'first_person_pov',
+      'aesthetic_closeup',
+      'two_hand_demo',
+      'raw_phone_ugc',
     ],
     keywordPattern:
       /\b(hook|impact|splash|drop|macro|whip|transition|flash|spark|dramatic|kinetic|fast|snap|freeze|burst|stop|dynamic|pulse|sweep|explosion|glint|bold|scroll|opener)\b/i,
   },
   action: {
     preferredCategories: [
-      'two_hand_lifestyle_demo',
-      'pov_action_cinematic',
-      'character_in_use',
-      'two_hand_studio_showcase',
-      'first_person_pov_showcase',
-      'sports_extreme_action',
-      'mens_neckdown_tryon',
-      'womens_neckdown_tryon',
-      'raw_phone_outdoor_daily',
+      'first_person_pov',
+      'two_hand_demo',
+      'raw_phone_ugc',
+      'apparel_tryon',
+      'scroll_stop_hooks',
     ],
     keywordPattern:
       /\b(action|motion|walk|move|spin|apply|pour|hold|use|try|wear|glide|sweep|dynamic|hand|hands|pov|active|grab|lift|turn|stride|routine|demo)\b/i,
   },
   beauty: {
     preferredCategories: [
-      'luxury_editorial',
-      'cinematic_camera',
-      'nature_elements',
-      'abstract_art',
-      'apparel_luxury_unboxing',
-      'fashion_runway_lookbook',
-      'apparel_fabric_display',
-      'asmr_sensory',
+      'aesthetic_closeup',
+      'apparel_tryon',
+      'two_hand_demo',
+      'raw_phone_ugc',
     ],
     keywordPattern:
       /\b(luxury|beauty|editorial|golden|velvet|silk|marble|sunlight|botanical|hero|iconic|sculpture|minimal|radiant|glamour|portrait|museum|gallery|champagne|crystal|dreamy)\b/i,
@@ -823,10 +784,10 @@ function scorePromptStyleForProduct(
     if (!isApparel) {
       return -140;
     }
-    if (style.styleCategory === 'mens_neckdown_tryon' && isWomen && !isMen) {
+    if (/^mnd_/i.test(style.id) && isWomen && !isMen) {
       return -120;
     }
-    if (style.styleCategory === 'womens_neckdown_tryon' && isMen && !isWomen) {
+    if (/^wnd_/i.test(style.id) && isMen && !isWomen) {
       return -120;
     }
   }
@@ -847,55 +808,41 @@ function scorePromptStyleForProduct(
 
   // Subtype-specific category boosts
   if (isApparel) {
-    if (style.styleCategory === 'mens_neckdown_tryon' && isMen) score += 26;
-    if (style.styleCategory === 'womens_neckdown_tryon' && isWomen) score += 26;
-    if (
-      style.styleCategory === 'apparel_parcel_unboxing' ||
-      style.styleCategory === 'apparel_luxury_unboxing' ||
-      style.styleCategory === 'fashion_runway_lookbook' ||
-      style.styleCategory === 'apparel_fabric_display'
-    ) {
+    if (/^mnd_/i.test(style.id) && isMen) score += 26;
+    if (/^wnd_/i.test(style.id) && isWomen) score += 26;
+    if (style.styleCategory === 'apparel_tryon') {
       score += 18;
     }
   } else if (focus.subtype === 'skincare_makeup' || focus.subtype === 'fragrance_jewelry') {
     if (
-      style.styleCategory === 'luxury_editorial' ||
-      style.styleCategory === 'asmr_sensory' ||
-      style.styleCategory === 'two_hand_studio_showcase' ||
-      style.styleCategory === 'first_person_pov_showcase' ||
-      style.styleCategory === 'raw_phone_ugc_home'
+      style.styleCategory === 'aesthetic_closeup' ||
+      style.styleCategory === 'two_hand_demo' ||
+      style.styleCategory === 'raw_phone_ugc'
     ) {
       score += 16;
     }
   } else if (focus.subtype === 'tech_gadget' || focus.subtype === 'home_kitchen') {
     if (
-      style.styleCategory === 'unboxing_demo_lab' ||
-      style.styleCategory === 'two_hand_studio_showcase' ||
-      style.styleCategory === 'two_hand_lifestyle_demo' ||
-      style.styleCategory === 'first_person_pov_showcase' ||
-      style.styleCategory === 'raw_phone_ugc_home' ||
-      style.styleCategory === 'pov_action_cinematic'
+      style.styleCategory === 'two_hand_demo' ||
+      style.styleCategory === 'first_person_pov' ||
+      style.styleCategory === 'raw_phone_ugc'
     ) {
       score += 16;
     }
   } else if (focus.subtype === 'bags_accessories' || focus.subtype === 'footwear_sneakers') {
     if (
-      style.styleCategory === 'two_hand_lifestyle_demo' ||
-      style.styleCategory === 'two_hand_studio_showcase' ||
-      style.styleCategory === 'first_person_pov_showcase' ||
-      style.styleCategory === 'pov_action_cinematic' ||
-      style.styleCategory === 'raw_phone_outdoor_daily' ||
-      style.styleCategory === 'luxury_editorial'
+      style.styleCategory === 'two_hand_demo' ||
+      style.styleCategory === 'first_person_pov' ||
+      style.styleCategory === 'raw_phone_ugc' ||
+      style.styleCategory === 'scroll_stop_hooks'
     ) {
       score += 16;
     }
   } else if (focus.subtype === 'food_beverage') {
     if (
-      style.styleCategory === 'asmr_sensory' ||
-      style.styleCategory === 'lifestyle_scene' ||
-      style.styleCategory === 'first_person_pov_showcase' ||
-      style.styleCategory === 'raw_phone_ugc_home' ||
-      style.styleCategory === 'impact_reveal'
+      style.styleCategory === 'aesthetic_closeup' ||
+      style.styleCategory === 'first_person_pov' ||
+      style.styleCategory === 'raw_phone_ugc'
     ) {
       score += 16;
     }
@@ -1069,89 +1016,49 @@ interface StageVoiceoverRule {
 
 const STAGE_VOICEOVER_RULES: Record<StudioPatternStageId, StageVoiceoverRule> = {
   curiosity: {
-    preferredCategories: ['viral_hooks', 'comedy_category', 'story_aesthetic'],
+    preferredCategories: ['viral_hooks', 'story_aesthetic', 'honest_review'],
     keywordPattern:
-      /\b(wait|secret|curious|guess|mystery|hook|stop|scroll|plot|twist|shock|surprise|nobody|hidden|why|first|unbelievable|catch|secret)\b/i,
+      /\b(wait|secret|curious|guess|mystery|hook|stop|scroll|plot|twist|shock|surprise|nobody|hidden|why|first|unbelievable|catch|curiosity)\b/i,
   },
   reveal: {
-    preferredCategories: [
-      'honest_review',
-      'live_authority_vo',
-      'fashion_apparel_vo',
-      'beauty_wellness_vo',
-      'home_lifestyle_vo',
-    ],
+    preferredCategories: ['honest_review', 'live_authority_vo', 'problem_selling'],
     keywordPattern:
       /\b(unbox|reveal|detail|feature|inside|look|closer|design|demo|breakdown|first_impression|real_test|honest|check|spec|pocket|fabric|texture)\b/i,
   },
   satisfaction: {
-    preferredCategories: [
-      'story_aesthetic',
-      'seasonal_gifting_vo',
-      'honest_review',
-      'beauty_wellness_vo',
-      'fashion_apparel_vo',
-      'home_lifestyle_vo',
-    ],
+    preferredCategories: ['story_aesthetic', 'honest_review', 'live_authority_vo'],
     keywordPattern:
-      /\b(aesthetic|worth|love|cozy|luxury|glow|calm|obsessed|favorite|treat|soft|satisfy|quiet|elevate|gift|boutique|dreamy|bestie|repurchase)\b/i,
+      /\b(aesthetic|worth|love|cozy|luxury|glow|calm|obsessed|favorite|treat|soft|satisfy|quiet|elevate|gift|boutique|dreamy|bestie|repeat)\b/i,
   },
   problem: {
-    preferredCategories: ['problem_selling', 'viral_hooks', 'comedy_category'],
+    preferredCategories: ['problem_selling', 'viral_hooks', 'honest_review'],
     keywordPattern:
-      /\b(problem|tired|struggle|pain|annoy|mess|hate|fix|before|stop|frustrat|hot|humid|oily|tangled|crowded|busy|lazy|broke|mistake|regret)\b/i,
+      /\b(problem|tired|struggle|pain|annoy|mess|hate|fix|before|stop|frustrat|busy|mistake|doubt|myth)\b/i,
   },
   solution: {
-    preferredCategories: [
-      'problem_selling',
-      'honest_review',
-      'live_authority_vo',
-      'home_lifestyle_vo',
-      'beauty_wellness_vo',
-      'fashion_apparel_vo',
-    ],
+    preferredCategories: ['problem_selling', 'live_authority_vo', 'honest_review'],
     keywordPattern:
-      /\b(solution|demo|how|test|proof|works|switch|smart|try|ingredient|fabric|fit|practical|step|guide|hack|organizer|easy|quick)\b/i,
+      /\b(solution|demo|how|test|proof|works|switch|smart|try|practical|step|guide|hack|easy|quick|saver|upgrade)\b/i,
   },
   result: {
-    preferredCategories: [
-      'honest_review',
-      'story_aesthetic',
-      'live_authority_vo',
-      'fashion_apparel_vo',
-      'beauty_wellness_vo',
-      'home_lifestyle_vo',
-    ],
+    preferredCategories: ['honest_review', 'story_aesthetic', 'live_authority_vo'],
     keywordPattern:
-      /\b(result|after|change|life_saver|daily|routine|comfort|confident|fresh|clean|easy|worth|repurchase|upgrade|all_day|smooth|relief|happy)\b/i,
+      /\b(result|after|change|daily|routine|comfort|confident|fresh|clean|easy|worth|repeat|upgrade|smooth|relief|verdict)\b/i,
   },
   visual_hook: {
-    preferredCategories: ['viral_hooks', 'story_aesthetic', 'comedy_category'],
+    preferredCategories: ['viral_hooks', 'story_aesthetic', 'live_authority_vo'],
     keywordPattern:
-      /\b(visual|pov|hook|stop|look|watch|instant|first|aesthetic|trend|tiktok|scroll|glow|viral|attention|bold)\b/i,
+      /\b(visual|pov|hook|stop|look|watch|instant|first|aesthetic|trend|tiktok|scroll|glow|viral|attention|bold|7s)\b/i,
   },
   action: {
-    preferredCategories: [
-      'honest_review',
-      'fashion_apparel_vo',
-      'beauty_wellness_vo',
-      'home_lifestyle_vo',
-      'live_authority_vo',
-      'problem_selling',
-    ],
+    preferredCategories: ['honest_review', 'problem_selling', 'live_authority_vo'],
     keywordPattern:
-      /\b(texture|swatch|try|wear|grwm|routine|demo|hands|feel|fit|action|move|real_wear|daily|walk|apply|pour|styling|ootd|clean)\b/i,
+      /\b(texture|swatch|try|wear|routine|demo|hands|feel|fit|action|move|daily|apply|pour|unbox|verdict)\b/i,
   },
   beauty: {
-    preferredCategories: [
-      'story_aesthetic',
-      'seasonal_gifting_vo',
-      'fashion_apparel_vo',
-      'beauty_wellness_vo',
-      'home_lifestyle_vo',
-    ],
+    preferredCategories: ['story_aesthetic', 'honest_review', 'live_authority_vo'],
     keywordPattern:
-      /\b(beauty|luxury|editorial|glow|vibe|aesthetic|compliment|dreamy|soft|boutique|cinematic|elevate|hero|quiet|cafe|korean|minimal)\b/i,
+      /\b(beauty|luxury|editorial|glow|vibe|aesthetic|compliment|dreamy|soft|boutique|cinematic|elevate|hero|quiet|minimal|cozy)\b/i,
   },
 };
 
@@ -1159,42 +1066,35 @@ const PATTERN_VOICEOVER_RULES: Record<StudioPatternId, StageVoiceoverRule> = {
   curiosity_reveal_satisfaction: {
     preferredCategories: [
       'viral_hooks',
-      'story_aesthetic',
       'honest_review',
-      'comedy_category',
-      'seasonal_gifting_vo',
-      'fashion_apparel_vo',
-      'beauty_wellness_vo',
-      'home_lifestyle_vo',
+      'story_aesthetic',
+      'live_authority_vo',
+      'problem_selling',
     ],
     keywordPattern:
-      /\b(curious|secret|wait|unbox|reveal|twist|surprise|mystery|detail|discover|aesthetic|satisfy|worth|obsessed|hidden|nobody|first_impression|closer|love|cozy|repurchase)\b/i,
+      /\b(curious|secret|wait|unbox|reveal|twist|surprise|mystery|detail|discover|aesthetic|satisfy|worth|obsessed|hidden|first_impression|closer|love|cozy|repeat)\b/i,
   },
   problem_solution_result: {
     preferredCategories: [
       'problem_selling',
-      'honest_review',
       'live_authority_vo',
-      'home_lifestyle_vo',
-      'beauty_wellness_vo',
-      'fashion_apparel_vo',
+      'honest_review',
       'viral_hooks',
+      'story_aesthetic',
     ],
     keywordPattern:
-      /\b(problem|solution|fix|tired|struggle|pain|mess|hack|demo|proof|works|test|before|after|result|change|life_saver|practical|upgrade|switch|relief|organizer|easy|daily|comfortable)\b/i,
+      /\b(problem|solution|fix|tired|struggle|pain|mess|hack|demo|proof|works|test|before|after|result|change|practical|upgrade|switch|relief|easy|daily|doubt|saver)\b/i,
   },
   visual_hook_action_beauty: {
     preferredCategories: [
       'story_aesthetic',
       'viral_hooks',
-      'fashion_apparel_vo',
-      'beauty_wellness_vo',
-      'home_lifestyle_vo',
       'honest_review',
-      'seasonal_gifting_vo',
+      'live_authority_vo',
+      'problem_selling',
     ],
     keywordPattern:
-      /\b(visual|pov|hook|aesthetic|glow|beauty|luxury|editorial|texture|swatch|wear|grwm|ootd|vibe|dreamy|soft|boutique|cinematic|cafe|korean|compliment|elevate|trend|scroll|feel)\b/i,
+      /\b(visual|pov|hook|aesthetic|glow|beauty|luxury|editorial|texture|wear|routine|vibe|dreamy|soft|boutique|cinematic|elevate|trend|scroll|feel|asmr|7s)\b/i,
   },
 };
 

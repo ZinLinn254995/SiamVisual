@@ -247,3 +247,233 @@ test('resolveTikTokShortLinkProductId rejects non-product TikTok videos and SSRF
   assert.equal(blockedDirect.reason, 'blocked_host');
   assert.equal(directCalls, 0);
 });
+
+test('ignores TikTok video item_id, store IDs, Kalodata shop/video IDs, and extracts exact product ID from nested/hyphenated URLs', () => {
+  // Video item_id present alongside real /view/product/ ID must NOT hijack the product ID
+  const urlWithVideoItemId =
+    'https://www.tiktok.com/view/product/1732824442872301494?item_id=7412345678901234567&user_id=7641829209836618753';
+  assert.equal(extractProductIdFromTikTokUrl(urlWithVideoItemId), '1732824442872301494');
+  assert.deepEqual(inspectQueryLink(urlWithVideoItemId), {
+    isLinkOrId: true,
+    productId: '1732824442872301494',
+    isShortLink: false,
+  });
+  assert.deepEqual(parseProductLinkInput(urlWithVideoItemId), {
+    isLinkOrId: true,
+    productId: '1732824442872301494',
+    isShortLink: false,
+  });
+
+  // Short link carrying ?item_id=videoId must still resolve as a short link (never treat video item_id as productId)
+  const shortLinkWithItemId =
+    'https://vt.tiktok.com/ZS9Pbdv6TfLcg-TvJcg/?item_id=7412345678901234567&share_iid=7709425135912290049';
+  assert.deepEqual(inspectQueryLink(shortLinkWithItemId), {
+    isLinkOrId: true,
+    productId: null,
+    isShortLink: true,
+  });
+
+  // Hyphenated regional PDP slug and regional shop-th subdomain
+  const hyphenatedPdp =
+    'https://shop-th.tiktok.com/shop/th/pdp/korean-crossbody-bag-1732824442872301494?item_id=7412345678901234567';
+  assert.equal(extractProductIdFromTikTokUrl(hyphenatedPdp), '1732824442872301494');
+  assert.equal(inspectQueryLink(hyphenatedPdp).productId, '1732824442872301494');
+
+  // Nested URL-encoded redirect_url & og_info og_url
+  const nestedRedirectUrl =
+    'https://www.tiktok.com/link/v2?redirect_url=https%3A%2F%2Fwww.tiktok.com%2Fview%2Fproduct%2F1732824442872301494%3Fregion%3DTH';
+  assert.equal(extractProductIdFromTikTokUrl(nestedRedirectUrl), '1732824442872301494');
+  assert.equal(inspectQueryLink(nestedRedirectUrl).productId, '1732824442872301494');
+
+  const ogInfoUrl =
+    'https://oec-api.tiktokv.com/share?og_info=%7B%22og_url%22%3A%22https%3A%2F%2Fshop.tiktok.com%2Fview%2Fproduct%2F1732824442872301494%22%7D';
+  assert.equal(extractProductIdFromTikTokUrl(ogInfoUrl), '1732824442872301494');
+
+  // Non-product links with 19-digit IDs (TikTok store, Kalodata shop/video) must NEVER be mistaken for a Product ID
+  const nonProductLinks = [
+    'https://www.tiktok.com/shop/store/7495123456789012345?user_id=7641829209836618753',
+    'https://www.kalodata.com/shop/detail?id=7495123456789012345',
+    'https://www.kalodata.com/video/detail?id=7412345678901234567',
+    'https://www.kalodata.com/creator/detail?id=7641829209836618753',
+  ];
+  for (const link of nonProductLinks) {
+    assert.equal(inspectQueryLink(link).productId, null, `Must not extract productId from ${link}`);
+    assert.equal(parseProductLinkInput(link).productId, null, `Server must not extract productId from ${link}`);
+  }
+
+  // Kalodata product detail URL MUST still extract exact product ID
+  assert.equal(
+    inspectQueryLink('https://www.kalodata.com/product/detail?id=1732824442872301494').productId,
+    '1732824442872301494'
+  );
+});
+
+test('extractProductIdFromHtml ignores recommended/related products and non-product canonical pages', () => {
+  // Recommended products appear BEFORE main product_base in hydration JSON
+  const htmlWithRecommendationsFirst = `
+    <html><body><script>
+      window.__DATA__ = {
+        "recommend_list": [{"product_id": "9999999999999999991"}, {"product_id": "9999999999999999992"}],
+        "product_base": {"product_id": "1732824442872301494", "title": "Real Product"}
+      };
+    </script></body></html>
+  `;
+  assert.equal(extractProductIdFromHtml(htmlWithRecommendationsFirst), '1732824442872301494');
+
+  // AppLink deep link meta tag overrides any recommended product IDs in body
+  const htmlWithAppLink = `
+    <html>
+      <head>
+        <meta name="al:android:url" content="snssdk1233://ec/pdp?product_id=1732824442872301494&amp;enter_from=share" />
+      </head>
+      <body><script>{"recommend_list":[{"product_id":"8888888888888888888"}]}</script></body>
+    </html>
+  `;
+  assert.equal(extractProductIdFromHtml(htmlWithAppLink), '1732824442872301494');
+
+  // Unicode-escaped regional PDP URL inside script
+  const htmlWithEscapedRegionalPdp = `
+    <html><body><script>
+      {"canonicalUrl":"https:\\u002F\\u002Fshop-th.tiktok.com\\u002Fshop\\u002Fth\\u002Fpdp\\u002Fthai-item\\u002F1732824442872301494"}
+    </script></body></html>
+  `;
+  assert.equal(extractProductIdFromHtml(htmlWithEscapedRegionalPdp), '1732824442872301494');
+
+  // Generic TikTok homepage or video canonical page with trending/recommended product_ids must return null
+  const genericHomepageHtml = `
+    <html>
+      <head><link rel="canonical" href="https://www.tiktok.com/" /></head>
+      <body><script>{"product_id":"9999999999999999999"}</script></body>
+    </html>
+  `;
+  assert.equal(extractProductIdFromHtml(genericHomepageHtml), null);
+
+  const videoPageWithBasketHtml = `
+    <html>
+      <head><meta property="og:url" content="https://www.tiktok.com/@creator/video/7412345678901234567" /></head>
+      <body><script>{"product_id":"9999999999999999999"}</script></body>
+    </html>
+  `;
+  assert.equal(extractProductIdFromHtml(videoPageWithBasketHtml), null);
+});
+
+test('resolveTikTokShortLinkProductId follows HTML meta-refresh redirects safely within TikTok domains', async () => {
+  clearShortLinkResolverCacheForTests();
+  let calls = 0;
+
+  const mockFetch: typeof fetch = async (input) => {
+    calls += 1;
+    if (String(input).includes('ZSMetaRefresh')) {
+      return new Response(
+        '<html><head><meta http-equiv="refresh" content="0;url=https://shop.tiktok.com/view/product/1732824442872301494?region=TH"></head></html>',
+        { status: 200, headers: { 'content-type': 'text/html' } }
+      );
+    }
+    return new Response('unexpected', { status: 404 });
+  };
+
+  const res = await resolveTikTokShortLinkProductId('https://vt.tiktok.com/ZSMetaRefresh/', {
+    fetchImpl: mockFetch,
+  });
+  assert.equal(res.reason, 'resolved');
+  assert.equal(res.productId, '1732824442872301494');
+  assert.equal(calls, 1);
+});
+
+test('guards against mismatched productUrl and mismatched Kalodata detail product_id responses', async () => {
+  const { getTikTokShopProductUrl } = await import('../src/lib/tiktokLink.ts');
+  const {
+    clearKalodataCachesForTests,
+    clearSessionKalodataKey,
+    fetchSingleKalodataProductById,
+    parseRawProductRow,
+    setSessionKalodataKey,
+  } = await import('../server/kalodata.ts');
+
+  // 1) getTikTokShopProductUrl replaces mismatched or generic TikTok productUrl with canonical PDP for product.id
+  assert.equal(
+    getTikTokShopProductUrl({
+      id: '1732824442872301494',
+      productUrl: 'https://www.tiktok.com/view/product/9999999999999999999?region=TH',
+    }),
+    'https://www.tiktok.com/view/product/1732824442872301494?region=TH&local=th'
+  );
+  assert.equal(
+    getTikTokShopProductUrl({
+      id: '1732824442872301494',
+      productUrl: 'https://www.tiktok.com/@creator/video/7412345678901234567',
+    }),
+    'https://www.tiktok.com/view/product/1732824442872301494?region=TH&local=th'
+  );
+  assert.equal(
+    getTikTokShopProductUrl({
+      id: '1732824442872301494',
+      productUrl: 'https://shop.tiktok.com/view/product/1732824442872301494?region=TH',
+    }),
+    'https://shop.tiktok.com/view/product/1732824442872301494?region=TH'
+  );
+
+  // 2) parseRawProductRow normalizes mismatched TikTok product_url to canonical PDP for the row's product_id
+  const parsed = parseRawProductRow(
+    {
+      product_id: '1732824442872301494',
+      product_name: 'Korean Bag TH',
+      product_url: 'https://www.tiktok.com/view/product/8888888888888888888',
+    },
+    '1732824442872301494',
+    'detail'
+  );
+  assert.equal(
+    parsed?.productUrl,
+    'https://www.tiktok.com/view/product/1732824442872301494?region=TH&local=th'
+  );
+
+  // 3) fetchSingleKalodataProductById rejects an upstream response whose product_id does not match requested ID
+  const originalFetch = globalThis.fetch;
+  const originalKey = process.env.KALODATA_API_KEY;
+  try {
+    delete process.env.KALODATA_API_KEY;
+    clearKalodataCachesForTests();
+    clearSessionKalodataKey();
+    setSessionKalodataKey('test-only-dummy-key-1234567890');
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/credit/balance')) {
+        return new Response(
+          JSON.stringify({ success: true, data: { totalRemain: 10, mainRemain: 10 } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.endsWith('/tiktok/product/detail')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              product_id: '9999999999999999999',
+              product_name: 'Unrelated Product Returned By Upstream',
+              unit_price: 250,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    }) as typeof fetch;
+
+    const result = await fetchSingleKalodataProductById({
+      productId: '1732824442872301494',
+      forceRefresh: true,
+    });
+    assert.equal(result.products.length, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearSessionKalodataKey();
+    clearKalodataCachesForTests();
+    if (originalKey !== undefined) {
+      process.env.KALODATA_API_KEY = originalKey;
+    } else {
+      delete process.env.KALODATA_API_KEY;
+    }
+  }
+});

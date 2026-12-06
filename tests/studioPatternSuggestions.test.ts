@@ -89,14 +89,7 @@ test('generates unique, domain-safe stage-by-stage prompt suggestions for every 
   const bagSuite = getProductPatternPromptSuite(backpack, 6);
   assert.equal(bagSuite.recommendedPatternId, 'problem_solution_result');
 
-  const apparelOnlyCats = new Set([
-    'mens_neckdown_tryon',
-    'womens_neckdown_tryon',
-    'apparel_parcel_unboxing',
-    'apparel_luxury_unboxing',
-    'fashion_runway_lookbook',
-    'apparel_fabric_display',
-  ]);
+  const apparelOnlyCats = new Set(['apparel_tryon']);
 
   for (const plan of bagSuite.patterns) {
     const seenIds = new Set<string>();
@@ -119,12 +112,12 @@ test('generates unique, domain-safe stage-by-stage prompt suggestions for every 
     }
   }
 
-  // Men's shirt must never receive women's neck-down try-on
+  // Men's shirt must never receive women's neck-down try-on (wnd_*)
   const menSuite = getProductPatternPromptSuite(mensShirt, 6);
   for (const plan of menSuite.patterns) {
     for (const stagePlan of plan.stages) {
       for (const item of stagePlan.suggestions) {
-        assert.notEqual(item.style.styleCategory, 'womens_neckdown_tryon');
+        assert.equal(/^wnd_/i.test(item.style.id), false);
       }
     }
   }
@@ -134,7 +127,7 @@ test('generates unique, domain-safe stage-by-stage prompt suggestions for every 
   assert.equal(perfumeSuite.recommendedPatternId, 'visual_hook_action_beauty');
 });
 
-test('generates unique, micro-niche-safe stage-by-stage voiceover suggestions for every pattern', () => {
+test('generates unique, clean stage-by-stage voiceover suggestions for every pattern', () => {
   const backpack = makeProduct({ id: 'bag_travel_vo' });
   const kitchenTool = makeProduct({
     id: 'kitchen_organizer',
@@ -162,11 +155,6 @@ test('generates unique, micro-niche-safe stage-by-stage voiceover suggestions fo
             `Duplicate voiceover style ${item.style.id} within pattern ${plan.pattern.id}`,
           );
           seenIds.add(item.style.id);
-          assert.equal(
-            /sunscreen|cat_owner|dog_walk|lip_tint/i.test(item.style.id),
-            false,
-            `Unrelated micro-niche voiceover ${item.style.id} leaked for ${product.id}`,
-          );
         }
       }
     }
@@ -184,19 +172,19 @@ test('full-library mode ranks all suitable prompt and voiceover styles per stage
     visualTags: ['men', 'shirt', 'cotton'],
   });
 
-  // 1. Prompt Generator full pool
+  // 1. Prompt Generator full pool (150 Core 6 styles)
   const bagPromptSuite = getProductPatternPromptSuite(backpack, 'all');
   for (const plan of bagPromptSuite.patterns) {
     const leadSeenAcrossStages = new Set<string>();
     for (const stagePlan of plan.stages) {
-      // Non-apparel excludes 6 apparel-only categories (300 styles) -> 1,400 domain-safe styles per step
-      assert.equal(stagePlan.suggestions.length, 1400);
+      // Non-apparel excludes apparel_tryon (25 styles) -> 125 domain-safe styles per step
+      assert.equal(stagePlan.suggestions.length, 125);
       assert.equal(
         new Set(stagePlan.suggestions.map((s) => s.style.id)).size,
         stagePlan.suggestions.length,
         `Stage ${stagePlan.stage.id} must have zero duplicate prompt styles`,
       );
-      // Page 1 (first 5) should be category-diversified
+      // Page 1 (first 5) should be category-diversified across all 5 non-apparel categories
       const page1Categories = new Set(
         stagePlan.suggestions.slice(0, 5).map((s) => s.style.styleCategory),
       );
@@ -213,33 +201,34 @@ test('full-library mode ranks all suitable prompt and voiceover styles per stage
     }
   }
 
-  // Menswear full pool includes men's categories (1,650 styles) and still excludes women's neck-down
+  // Menswear full pool includes men's & display styles (140 styles) and strictly excludes women's neck-down (10 wnd_*)
   const menPromptSuite = getProductPatternPromptSuite(mensShirt, 'all');
   for (const plan of menPromptSuite.patterns) {
     for (const stagePlan of plan.stages) {
-      assert.equal(stagePlan.suggestions.length, 1650);
+      assert.equal(stagePlan.suggestions.length, 140);
       assert.equal(
-        stagePlan.suggestions.some((s) => s.style.styleCategory === 'womens_neckdown_tryon'),
+        stagePlan.suggestions.some((s) => /^wnd_/i.test(s.style.id)),
         false,
       );
     }
   }
 
-  // 2. Voiceover full pool (pattern-level direct suggestions + stage plans)
+  // 2. Voiceover full pool (30 curated Core 5 styles)
   const bagVoiceoverSuite = getProductPatternVoiceoverSuite(backpack, 'all');
   const patternLeadSeenAcrossPatterns = new Set<string>();
   for (const plan of bagVoiceoverSuite.patterns) {
-    assert.ok(
-      plan.suggestions.length >= 250,
-      `Expected full suitable pattern-level voiceover pool (>=250), got ${plan.suggestions.length}`,
+    assert.equal(
+      plan.suggestions.length,
+      30,
+      `Expected full 30-style voiceover pool, got ${plan.suggestions.length}`,
     );
     assert.equal(
       new Set(plan.suggestions.map((s) => s.style.id)).size,
       plan.suggestions.length,
       `Pattern ${plan.pattern.id} must have zero duplicate voiceover styles`,
     );
-    // First 24 items (first 3 pages of 8) must not overlap across the 3 Patterns
-    for (const item of plan.suggestions.slice(0, 24)) {
+    // Page 1 (first 6 items) must not overlap across the 3 Patterns (6 * 3 = 18 distinct lead items)
+    for (const item of plan.suggestions.slice(0, 6)) {
       assert.equal(
         patternLeadSeenAcrossPatterns.has(item.style.id),
         false,
@@ -247,39 +236,27 @@ test('full-library mode ranks all suitable prompt and voiceover styles per stage
       );
       patternLeadSeenAcrossPatterns.add(item.style.id);
     }
-    for (const item of plan.suggestions) {
-      assert.equal(
-        /sunscreen|cat_owner|dog_walk|lip_tint/i.test(item.style.id),
-        false,
-        `Unrelated micro-niche voiceover ${item.style.id} leaked in pattern pool`,
-      );
-    }
 
     const leadSeenAcrossStages = new Set<string>();
     for (const stagePlan of plan.stages) {
-      assert.ok(
-        stagePlan.suggestions.length >= 250,
-        `Expected full suitable voiceover pool (>=250), got ${stagePlan.suggestions.length}`,
+      assert.equal(
+        stagePlan.suggestions.length,
+        30,
+        `Expected full 30-style stage voiceover pool, got ${stagePlan.suggestions.length}`,
       );
       assert.equal(
         new Set(stagePlan.suggestions.map((s) => s.style.id)).size,
         stagePlan.suggestions.length,
         `Stage ${stagePlan.stage.id} must have zero duplicate voiceover styles`,
       );
-      for (const item of stagePlan.suggestions.slice(0, 15)) {
+      // First 10 items (first 2 pages of 5) must not overlap across Steps 1, 2, 3 (10 * 3 = 30)
+      for (const item of stagePlan.suggestions.slice(0, 10)) {
         assert.equal(
           leadSeenAcrossStages.has(item.style.id),
           false,
           `Voiceover lead overlap ${item.style.id} across stages in ${plan.pattern.id}`,
         );
         leadSeenAcrossStages.add(item.style.id);
-      }
-      for (const item of stagePlan.suggestions) {
-        assert.equal(
-          /sunscreen|cat_owner|dog_walk|lip_tint/i.test(item.style.id),
-          false,
-          `Unrelated micro-niche voiceover ${item.style.id} leaked in full pool`,
-        );
       }
     }
   }

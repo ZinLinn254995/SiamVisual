@@ -426,11 +426,7 @@ const MICRO_NICHE_RULES: MicroNicheRule[] = [
   },
 ];
 
-const SPECIALTY_CATEGORIES: ReadonlySet<VoiceoverStyleCategoryId> = new Set([
-  'fashion_apparel_vo',
-  'beauty_wellness_vo',
-  'home_lifestyle_vo',
-]);
+const SPECIALTY_CATEGORIES: ReadonlySet<VoiceoverStyleCategoryId> = new Set();
 
 function buildProductVoiceoverHaystack(product: ProductItem): string {
   return [
@@ -451,106 +447,32 @@ function buildProductVoiceoverHaystack(product: ProductItem): string {
 
 function getAllowedSpecialtyCategories(
   subtype: ProductPromptSubtype,
-  haystack: string,
+  _haystack: string,
 ): { primary: VoiceoverStyleCategoryId | null; allowed: Set<VoiceoverStyleCategoryId> } {
+  const allUniversal = new Set<VoiceoverStyleCategoryId>([
+    'honest_review',
+    'problem_selling',
+    'viral_hooks',
+    'story_aesthetic',
+    'live_authority_vo',
+  ]);
   switch (subtype) {
-    case 'clothing_apparel':
-    case 'footwear_sneakers':
-    case 'bags_accessories':
-      return {
-        primary: 'fashion_apparel_vo',
-        allowed: new Set<VoiceoverStyleCategoryId>(['fashion_apparel_vo']),
-      };
+    case 'fragrance_jewelry':
+      return { primary: 'story_aesthetic', allowed: allUniversal };
+    case 'home_kitchen':
+    case 'tech_gadget':
+    case 'wellness_fitness':
+      return { primary: 'problem_selling', allowed: allUniversal };
     case 'skincare_makeup':
-      return {
-        primary: 'beauty_wellness_vo',
-        allowed: new Set<VoiceoverStyleCategoryId>(['beauty_wellness_vo']),
-      };
-    case 'fragrance_jewelry': {
-      const isPerfume = /\b(perfume|parfum|cologne|fragrance|body\s*mist|eau\s*de|scent)\b|น้ำหอม|ရေမွှေး/i.test(
-        haystack,
-      );
-      const isHomeScent = /\b(candle|diffuser|room\s*spray|air\s*freshener)\b|เทียนหอม|ก้านไม้หอม/i.test(
-        haystack,
-      );
-      if (isHomeScent) {
-        return {
-          primary: 'home_lifestyle_vo',
-          allowed: new Set<VoiceoverStyleCategoryId>(['home_lifestyle_vo', 'beauty_wellness_vo']),
-        };
-      }
-      if (isPerfume) {
-        return {
-          primary: 'beauty_wellness_vo',
-          allowed: new Set<VoiceoverStyleCategoryId>(['beauty_wellness_vo']),
-        };
-      }
-      return {
-        primary: 'fashion_apparel_vo',
-        allowed: new Set<VoiceoverStyleCategoryId>(['fashion_apparel_vo']),
-      };
-    }
-    case 'wellness_fitness': {
-      const isWearableGym =
-        /\b(activewear|sportswear|sports\s*bra|leggings|gym\s*wear|shorts|shirt|shoe|sneaker)\b|ชุดออกกำลัง|สปอร์ตบรา/i.test(
-          haystack,
-        );
-      return {
-        primary: 'beauty_wellness_vo',
-        allowed: new Set<VoiceoverStyleCategoryId>(
-          isWearableGym ? ['beauty_wellness_vo', 'fashion_apparel_vo'] : ['beauty_wellness_vo'],
-        ),
-      };
-    }
-    case 'tech_gadget': {
-      const isBeautyDevice =
-        /\b(gua\s*sha|led\s*mask|facial\s*device|beauty\s*tool|hair\s*dryer|curler|epilator)\b|เครื่องนวดหน้า/i.test(
-          haystack,
-        );
-      return {
-        primary: 'home_lifestyle_vo',
-        allowed: new Set<VoiceoverStyleCategoryId>(
-          isBeautyDevice ? ['home_lifestyle_vo', 'beauty_wellness_vo'] : ['home_lifestyle_vo'],
-        ),
-      };
-    }
-    case 'home_kitchen': {
-      const isBathCare = /\b(body\s*wash|shower|soap|bath\s*bomb)\b|สบู่|ครีมอาบน้ำ/i.test(haystack);
-      return {
-        primary: 'home_lifestyle_vo',
-        allowed: new Set<VoiceoverStyleCategoryId>(
-          isBathCare ? ['home_lifestyle_vo', 'beauty_wellness_vo'] : ['home_lifestyle_vo'],
-        ),
-      };
-    }
+    case 'clothing_apparel':
+    case 'bags_accessories':
+    case 'footwear_sneakers':
+    case 'food_beverage':
     case 'pet_care':
-      return {
-        primary: 'home_lifestyle_vo',
-        allowed: new Set<VoiceoverStyleCategoryId>(['home_lifestyle_vo']),
-      };
-    case 'food_beverage': {
-      const isDrink =
-        /\b(coffee|tea|matcha|latte|drink|beverage|juice|soda|cocoa|milk\s*tea)\b|กาแฟ|มัทฉะ|ชาเขียว|ชานม|ชาไทย|เครื่องดื่ม/i.test(
-          haystack,
-        );
-      const isWellnessDrink =
-        /\b(protein|whey|collagen|fiber|detox|vitamin|probiotic|electrolyte|healthy)\b|คอลลาเจน|ไฟเบอร์|วิตามิน|โปรตีน/i.test(
-          haystack,
-        );
-      const allowed = new Set<VoiceoverStyleCategoryId>();
-      if (isDrink) allowed.add('home_lifestyle_vo');
-      if (isWellnessDrink) allowed.add('beauty_wellness_vo');
-      return {
-        primary: isDrink ? 'home_lifestyle_vo' : isWellnessDrink ? 'beauty_wellness_vo' : null,
-        allowed,
-      };
-    }
+      return { primary: 'honest_review', allowed: allUniversal };
     case 'general_product':
     default:
-      return {
-        primary: null,
-        allowed: new Set<VoiceoverStyleCategoryId>(),
-      };
+      return { primary: null, allowed: allUniversal };
   }
 }
 
