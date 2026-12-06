@@ -370,6 +370,8 @@ export function PromptGeneratorSection({
       pov_action_cinematic: 0,
       raw_phone_ugc_home: 0,
       raw_phone_outdoor_daily: 0,
+      hook_scroll_stop_visual: 0,
+      hook_curiosity_problem_openers: 0,
     };
     for (const style of basePoolStyles) {
       counts[style.styleCategory] += 1;

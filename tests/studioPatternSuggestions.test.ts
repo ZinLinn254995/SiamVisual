@@ -189,8 +189,8 @@ test('full-library mode ranks all suitable prompt and voiceover styles per stage
   for (const plan of bagPromptSuite.patterns) {
     const leadSeenAcrossStages = new Set<string>();
     for (const stagePlan of plan.stages) {
-      // Non-apparel excludes 6 apparel-only categories (300 styles) -> 1,300 domain-safe styles per step
-      assert.equal(stagePlan.suggestions.length, 1300);
+      // Non-apparel excludes 6 apparel-only categories (300 styles) -> 1,400 domain-safe styles per step
+      assert.equal(stagePlan.suggestions.length, 1400);
       assert.equal(
         new Set(stagePlan.suggestions.map((s) => s.style.id)).size,
         stagePlan.suggestions.length,
@@ -213,11 +213,11 @@ test('full-library mode ranks all suitable prompt and voiceover styles per stage
     }
   }
 
-  // Menswear full pool includes men's categories (1,550 styles) and still excludes women's neck-down
+  // Menswear full pool includes men's categories (1,650 styles) and still excludes women's neck-down
   const menPromptSuite = getProductPatternPromptSuite(mensShirt, 'all');
   for (const plan of menPromptSuite.patterns) {
     for (const stagePlan of plan.stages) {
-      assert.equal(stagePlan.suggestions.length, 1550);
+      assert.equal(stagePlan.suggestions.length, 1650);
       assert.equal(
         stagePlan.suggestions.some((s) => s.style.styleCategory === 'womens_neckdown_tryon'),
         false,

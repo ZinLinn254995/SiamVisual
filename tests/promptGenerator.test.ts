@@ -44,8 +44,8 @@ function makeProduct(overrides: Partial<ProductItem> = {}): ProductItem {
   };
 }
 
-test('contains all 1600 unique categorized ready-made styles in exact order across 32 categories', () => {
-  assert.equal(READY_MADE_PROMPT_STYLES.length, 1600);
+test('contains all 1700 unique categorized ready-made styles in exact order across 34 categories', () => {
+  assert.equal(READY_MADE_PROMPT_STYLES.length, 1700);
   const first40Expected = [
     'Cinematic Luxury Reveal',
     'Magical Transformation',
@@ -164,23 +164,27 @@ test('contains all 1600 unique categorized ready-made styles in exact order acro
   assert.equal(READY_MADE_PROMPT_STYLES[1549].name, 'Authentic Home Phone UGC Master');
   assert.equal(READY_MADE_PROMPT_STYLES[1550].name, 'Raw Phone City Sidewalk Walk Clip');
   assert.equal(READY_MADE_PROMPT_STYLES[1599].name, 'Authentic Daily Phone Vlog #1600 Master');
+  assert.equal(READY_MADE_PROMPT_STYLES[1600].name, '0-2s Crash-Zoom Macro Hook');
+  assert.equal(READY_MADE_PROMPT_STYLES[1649].name, 'Ultimate 0-2s Scroll-Stopper #1650 Hook');
+  assert.equal(READY_MADE_PROMPT_STYLES[1650].name, 'Partial Detail Mystery Hook');
+  assert.equal(READY_MADE_PROMPT_STYLES[1699].name, 'Master Curiosity & Problem #1700 Hook');
   assert.deepEqual(
     READY_MADE_PROMPT_STYLES.map((s) => s.number),
-    Array.from({ length: 1600 }, (_, i) => i + 1),
+    Array.from({ length: 1700 }, (_, i) => i + 1),
   );
 
   // Unique IDs and unique names
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 1600);
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 1600);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 1700);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 1700);
 
-  // All 32 categories completed at 50 styles each (32 * 50 = 1600)
+  // All 34 categories completed at 50 styles each (34 * 50 = 1700)
   for (const category of PROMPT_STYLE_CATEGORIES) {
     const catCount = READY_MADE_PROMPT_STYLES.filter((s) => s.styleCategory === category.id).length;
     assert.equal(catCount, 50, `Expected ${category.id} to have 50 styles`);
   }
 
-  // Every style belongs to one of the 32 defined categories, and every category is populated
-  assert.equal(PROMPT_STYLE_CATEGORIES.length, 32);
+  // Every style belongs to one of the 34 defined categories, and every category is populated
+  assert.equal(PROMPT_STYLE_CATEGORIES.length, 34);
   const validCategoryIds = new Set(PROMPT_STYLE_CATEGORIES.map((c) => c.id));
   const usedCategoryIds = new Set<string>();
 
@@ -299,6 +303,27 @@ test('contains all 1600 unique categorized ready-made styles in exact order acro
       res.prompt,
       /(smartphone|phone-camera|shot-on-phone|phone camera|phone lens|phone focus|handheld phone)/i,
       `Expected natural smartphone filming cue in ${style.id}`,
+    );
+  }
+
+  // Every dedicated Hook style explicitly enforces opening-hook framing
+  const dedicatedHookStyles = READY_MADE_PROMPT_STYLES.filter(
+    (s) =>
+      s.styleCategory === 'hook_scroll_stop_visual' ||
+      s.styleCategory === 'hook_curiosity_problem_openers',
+  );
+  assert.equal(dedicatedHookStyles.length, 100);
+  for (const style of dedicatedHookStyles) {
+    const res = generateReadyStylePrompt({
+      styleId: style.id,
+      product: makeProduct(),
+      hasReferenceImage: true,
+    });
+    assert.ok(res.prompt);
+    assert.match(
+      res.prompt,
+      /\bhook\b/i,
+      `Expected dedicated opening hook framing in ${style.id}`,
     );
   }
 });
@@ -463,12 +488,12 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('data-testid="refresh-prompt-stage-visual_hook"'));
   assert.ok(withImageHtml.includes('data-testid="refresh-prompt-stage-action"'));
   assert.ok(withImageHtml.includes('data-testid="refresh-prompt-stage-beauty"'));
-  assert.ok(withImageHtml.includes('1/260'));
+  assert.ok(withImageHtml.includes('1/280'));
   assert.ok(withImageHtml.includes('Ready-Made Prompt'));
   assert.ok(withImageHtml.includes('data-testid="ai-custom-generate-btn"'));
   assert.ok(withImageHtml.includes('AI Custom Generate'));
-  assert.ok(withImageHtml.includes('Ready-Made Prompt Styles (1600)'));
-  assert.ok(withImageHtml.includes('All Categories (1600)'));
+  assert.ok(withImageHtml.includes('Ready-Made Prompt Styles (1700)'));
+  assert.ok(withImageHtml.includes('All Categories (1700)'));
   assert.ok(!withImageHtml.includes('Best for This Product'));
   assert.ok(!withImageHtml.includes('Best match for this product'));
   assert.ok(withImageHtml.includes('AI Creative Freedom'));
@@ -495,6 +520,8 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('POV Action, Vlog &amp; Viral Hooks'));
   assert.ok(withImageHtml.includes('Raw Phone UGC &amp; Home Filming'));
   assert.ok(withImageHtml.includes('Phone Vlog &amp; Everyday Outings'));
+  assert.ok(withImageHtml.includes('Scroll-Stop Visual Hooks (0-3s)'));
+  assert.ok(withImageHtml.includes('Curiosity &amp; Problem Hook Openers'));
   assert.ok(withImageHtml.includes('Giant Billboard Illusion'));
   assert.ok(withImageHtml.includes('Midnight Champagne Countdown'));
   assert.ok(withImageHtml.includes('Outfit Mirror Try-On'));
@@ -551,6 +578,10 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('Grand Milestone #1500 Master Action POV'));
   assert.ok(withImageHtml.includes('Raw Phone Bedside Daylight Clip'));
   assert.ok(withImageHtml.includes('Authentic Daily Phone Vlog #1600 Master'));
+  assert.ok(withImageHtml.includes('0-2s Crash-Zoom Macro Hook'));
+  assert.ok(withImageHtml.includes('Ultimate 0-2s Scroll-Stopper #1650 Hook'));
+  assert.ok(withImageHtml.includes('Partial Detail Mystery Hook'));
+  assert.ok(withImageHtml.includes('Master Curiosity &amp; Problem #1700 Hook'));
 
   const withoutImageHtml = renderToStaticMarkup(
     React.createElement(PromptGeneratorSection, {
@@ -623,7 +654,7 @@ test('pickRandomPromptCandidate samples across all 1100 ready-made styles and sa
   );
 });
 
-test('server AI style prompt service validates all 1600 style IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
+test('server AI style prompt service validates all 1700 style IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
   assert.equal(isValidPromptStyleId('cinematic_luxury_reveal'), true);
   assert.equal(isValidPromptStyleId('velvet_curtain_reveal'), true);
   assert.equal(isValidPromptStyleId('fashion_model_runway_hold'), true);
@@ -694,6 +725,10 @@ test('server AI style prompt service validates all 1600 style IDs, normalizes on
   assert.equal(isValidPromptStyleId('rph_authentic_home_phone_master'), true);
   assert.equal(isValidPromptStyleId('pvd_sidewalk_walk_phone_clip'), true);
   assert.equal(isValidPromptStyleId('pvd_authentic_outdoor_phone_1600'), true);
+  assert.equal(isValidPromptStyleId('hss_crash_zoom_macro_hook'), true);
+  assert.equal(isValidPromptStyleId('hss_master_scroll_stop_1650_hook'), true);
+  assert.equal(isValidPromptStyleId('hcp_partial_detail_tease_hook'), true);
+  assert.equal(isValidPromptStyleId('hcp_master_curiosity_problem_1700_hook'), true);
   assert.equal(isValidPromptStyleId('nonexistent_style'), false);
 
   assert.equal(

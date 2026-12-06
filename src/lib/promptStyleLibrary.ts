@@ -137,6 +137,14 @@ import {
   RAW_PHONE_OUTDOOR_READY_MADE_PROMPT_STYLES,
   type RawPhoneOutdoorPromptStyleId,
 } from './promptStyleRawPhoneOutdoor';
+import {
+  HOOK_SCROLL_STOP_READY_MADE_PROMPT_STYLES,
+  type HookScrollStopPromptStyleId,
+} from './promptStyleHookScrollStop';
+import {
+  HOOK_CURIOSITY_PROBLEM_READY_MADE_PROMPT_STYLES,
+  type HookCuriosityProblemPromptStyleId,
+} from './promptStyleHookCuriosityProblem';
 
 export type ProductCategoryKey = Exclude<CategoryKey, 'all'>;
 
@@ -169,7 +177,9 @@ export type PromptStyleCategoryId =
   | 'first_person_pov_showcase'
   | 'pov_action_cinematic'
   | 'raw_phone_ugc_home'
-  | 'raw_phone_outdoor_daily';
+  | 'raw_phone_outdoor_daily'
+  | 'hook_scroll_stop_visual'
+  | 'hook_curiosity_problem_openers';
 
 export interface PromptStyleCategoryMeta {
   id: PromptStyleCategoryId;
@@ -282,6 +292,16 @@ export const PROMPT_STYLE_CATEGORIES: PromptStyleCategoryMeta[] = [
     labelEn: 'Phone Vlog & Everyday Outings',
     labelMy: 'အပြင်ထွက် ကိုယ်တိုင်ဖုန်းနဲ့ရိုက် Daily Vlog',
   },
+  {
+    id: 'hook_scroll_stop_visual',
+    labelEn: 'Scroll-Stop Visual Hooks (0-3s)',
+    labelMy: 'စစချင်း Scroll ရပ်စေမည့် Visual Hook များ (0-3s)',
+  },
+  {
+    id: 'hook_curiosity_problem_openers',
+    labelEn: 'Curiosity & Problem Hook Openers',
+    labelMy: 'သိချင်စိတ်နှင့် ပြဿနာနှိုးဆွ Hook အဖွင့်များ',
+  },
 ];
 
 export function getPromptStyleCategoryMeta(
@@ -381,7 +401,9 @@ export type PromptStyleId =
   | PovViewPromptStyleId
   | PovActionPromptStyleId
   | RawPhoneHomePromptStyleId
-  | RawPhoneOutdoorPromptStyleId;
+  | RawPhoneOutdoorPromptStyleId
+  | HookScrollStopPromptStyleId
+  | HookCuriosityProblemPromptStyleId;
 
 export interface ReadyMadePromptStyle {
   id: PromptStyleId;
@@ -1218,6 +1240,8 @@ export const READY_MADE_PROMPT_STYLES: ReadyMadePromptStyle[] = [
   ...POV_ACTION_READY_MADE_PROMPT_STYLES,
   ...RAW_PHONE_HOME_READY_MADE_PROMPT_STYLES,
   ...RAW_PHONE_OUTDOOR_READY_MADE_PROMPT_STYLES,
+  ...HOOK_SCROLL_STOP_READY_MADE_PROMPT_STYLES,
+  ...HOOK_CURIOSITY_PROBLEM_READY_MADE_PROMPT_STYLES,
 ];
 
 export function getReadyStyleById(styleId: PromptStyleId): ReadyMadePromptStyle {
@@ -2349,6 +2373,10 @@ function buildSuggestionReasonMy(
       return 'ကြော်ငြာမဆန်ဘဲ အိမ်တွင်းကိုယ်တိုင်ဖုန်းနဲ့ရိုက်ထားသလို ယုံကြည်မှုအမြင့်ဆုံး UGC ပြရန်';
     case 'raw_phone_outdoor_daily':
       return 'အပြင်ထွက် နေ့စဉ်သွားလာရင်း ကိုယ်တိုင်ဖုန်းနဲ့ရိုက်ထားသလို သဘာဝကျကျ Daily Vlog ပြရန်';
+    case 'hook_scroll_stop_visual':
+      return 'ပထမ ၂-၃ စက္ကန့်အတွင်း မျက်စိဖမ်းစားပြီး Scroll ချက်ချင်းရပ်သွားစေမည့် Visual Hook';
+    case 'hook_curiosity_problem_openers':
+      return 'အစမှာ သိချင်စိတ် သို့မဟုတ် လက်တွေ့လိုအပ်ချက် နှိုးဆွပေးမည့် Hook အဖွင့်';
     default:
       return 'ဒီ Product အတွက် ထူးခြားဆွဲဆောင်မှုရှိမည့် Visual Angle';
   }

@@ -617,7 +617,7 @@ function buildProductStageTipMy(
 }
 
 // ============================================================================
-// PROMPT STYLE STAGE SCORING (from all 1,600 styles)
+// PROMPT STYLE STAGE SCORING (from all 1,700 styles)
 // ============================================================================
 
 const APPAREL_ONLY_PROMPT_CATEGORIES: ReadonlySet<PromptStyleCategoryId> = new Set([
@@ -638,6 +638,8 @@ interface StagePromptRule {
 const STAGE_PROMPT_RULES: Record<StudioPatternStageId, StagePromptRule> = {
   curiosity: {
     preferredCategories: [
+      'hook_curiosity_problem_openers',
+      'hook_scroll_stop_visual',
       'viral_tiktok_hooks',
       'asmr_sensory',
       'cinematic_camera',
@@ -648,7 +650,7 @@ const STAGE_PROMPT_RULES: Record<StudioPatternStageId, StagePromptRule> = {
       'two_hand_studio_showcase',
     ],
     keywordPattern:
-      /\b(macro|close.?up|detail|teaser|silhouette|shadow|zipper|stitch|mystery|peek|focus|zoom|hook|scroll|texture|glint|edge|unveil|partial|whisper|tactile|dramatic|reveal)\b/i,
+      /\b(macro|close.?up|detail|teaser|silhouette|shadow|zipper|stitch|mystery|peek|focus|zoom|hook|scroll|texture|glint|edge|unveil|partial|whisper|tactile|dramatic|reveal|curiosity|opener)\b/i,
   },
   reveal: {
     preferredCategories: [
@@ -681,6 +683,7 @@ const STAGE_PROMPT_RULES: Record<StudioPatternStageId, StagePromptRule> = {
   },
   problem: {
     preferredCategories: [
+      'hook_curiosity_problem_openers',
       'raw_phone_ugc_home',
       'raw_phone_outdoor_daily',
       'comedy_funny',
@@ -689,7 +692,7 @@ const STAGE_PROMPT_RULES: Record<StudioPatternStageId, StagePromptRule> = {
       'lifestyle_scene',
     ],
     keywordPattern:
-      /\b(raw|phone|handheld|daily|morning|mess|busy|real|relatable|commute|desk|home|routine|pov|ugc|quick|mirror|bed|kitchen|street|carry|everyday|authentic|candid|vlog)\b/i,
+      /\b(raw|phone|handheld|daily|morning|mess|busy|real|relatable|commute|desk|home|routine|pov|ugc|quick|mirror|bed|kitchen|street|carry|everyday|authentic|candid|vlog|problem|opener|hook|clutter|rescue|struggle)\b/i,
   },
   solution: {
     preferredCategories: [
@@ -722,6 +725,8 @@ const STAGE_PROMPT_RULES: Record<StudioPatternStageId, StagePromptRule> = {
   },
   visual_hook: {
     preferredCategories: [
+      'hook_scroll_stop_visual',
+      'hook_curiosity_problem_openers',
       'impact_reveal',
       'viral_tiktok_hooks',
       'pov_action_cinematic',
@@ -731,7 +736,7 @@ const STAGE_PROMPT_RULES: Record<StudioPatternStageId, StagePromptRule> = {
       'magic_fantasy',
     ],
     keywordPattern:
-      /\b(hook|impact|splash|drop|macro|whip|transition|flash|spark|dramatic|kinetic|fast|snap|freeze|burst|stop|dynamic|pulse|sweep|explosion|glint|bold)\b/i,
+      /\b(hook|impact|splash|drop|macro|whip|transition|flash|spark|dramatic|kinetic|fast|snap|freeze|burst|stop|dynamic|pulse|sweep|explosion|glint|bold|scroll|opener)\b/i,
   },
   action: {
     preferredCategories: [
