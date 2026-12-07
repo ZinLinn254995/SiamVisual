@@ -48,15 +48,26 @@ import {
 import { AiChatPromptCard } from './AiChatPromptCard';
 import { BottomSheet } from './BottomSheet';
 import { ProductImageGallery } from './ProductImageGallery';
+import { OnScreenTextSection } from './OnScreenTextSection';
 import { PromptGeneratorSection } from './PromptGeneratorSection';
 import { ScoreRing } from './ScoreRing';
 import { TikTokSeoPackSection } from './TikTokSeoPackSection';
 import { VideoIdeasSection } from './VideoIdeasSection';
 import { VoiceoverSection } from './VoiceoverSection';
-import { getSavedSeoPacks, getVoiceoverScriptsForProduct } from '../lib/storage';
+import {
+  getOnScreenTextsForProduct,
+  getSavedSeoPacks,
+  getVoiceoverScriptsForProduct,
+} from '../lib/storage';
 import { useBackHistoryLayer } from '../lib/backHistory';
 
-export type StudioSubpage = 'data' | 'ideas' | 'seo' | 'prompt_generator' | 'voiceover';
+export type StudioSubpage =
+  | 'data'
+  | 'ideas'
+  | 'seo'
+  | 'prompt_generator'
+  | 'voiceover'
+  | 'on_screen_text';
 export type StudioIdeasTab = 'idea_0' | 'idea_1' | 'idea_2' | 'summary' | 'seo';
 export type StudioIdeaPlanSection = 'script' | 'prompts' | 'seo';
 
@@ -199,6 +210,7 @@ export function VideoStudioView({
     savedStylePrompts && Object.keys(savedStylePrompts).length > 0
   );
   const [voiceoverSavedRevision, setVoiceoverSavedRevision] = useState(0);
+  const [onScreenTextSavedRevision, setOnScreenTextSavedRevision] = useState(0);
   const [manualCopyFallback, setManualCopyFallback] = useState<{
     key: string;
     text: string;
@@ -209,6 +221,10 @@ export function VideoStudioView({
       Boolean(savedVoiceoverScripts && Object.keys(savedVoiceoverScripts).length > 0) ||
       Object.keys(getVoiceoverScriptsForProduct(product.id)).length > 0,
     [product.id, savedVoiceoverScripts, voiceoverSavedRevision]
+  );
+  const hasSavedOnScreenTexts = useMemo(
+    () => Object.keys(getOnScreenTextsForProduct(product.id)).length > 0,
+    [product.id, onScreenTextSavedRevision]
   );
   const tiktokShopUrl = getTikTokShopProductUrl(product);
   const kalodataProductUrl = getKalodataProductUrl(product.id);
@@ -689,6 +705,11 @@ export function VideoStudioView({
                   key: 'voiceover',
                   label: 'Voiceover',
                   ready: hasSavedVoiceoverScripts,
+                },
+                {
+                  key: 'on_screen_text',
+                  label: 'On-Screen Text',
+                  ready: hasSavedOnScreenTexts,
                 },
                 {
                   key: 'seo',
@@ -1488,7 +1509,7 @@ export function VideoStudioView({
         />
       )}
 
-      {/* Subpage 5: Myanmar Voiceover Script & Google AI Studio TTS Generator (100 styles) */}
+      {/* Subpage 5: Myanmar Voiceover Script & Google AI Studio TTS Generator */}
       {activeSubpage === 'voiceover' && (
         <VoiceoverSection
           product={product}
@@ -1498,6 +1519,16 @@ export function VideoStudioView({
           onSaveVoiceoverScript={onSaveVoiceoverScript}
           onDeleteVoiceoverScriptVersion={onDeleteVoiceoverScriptVersion}
           onVoiceoverSaved={() => setVoiceoverSavedRevision((prev) => prev + 1)}
+        />
+      )}
+
+      {/* Subpage 6: Stealth UGC + Story-Driven On-Screen Typing Text Generator */}
+      {activeSubpage === 'on_screen_text' && (
+        <OnScreenTextSection
+          product={product}
+          copiedKey={copiedKey}
+          onCopyText={copyText}
+          onTextSaved={() => setOnScreenTextSavedRevision((prev) => prev + 1)}
         />
       )}
 

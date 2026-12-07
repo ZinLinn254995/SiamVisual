@@ -736,6 +736,35 @@ export interface SavedVoiceoverScriptEntry extends Omit<SavedVoiceoverScriptVers
 
 export type ProductVoiceoverScriptsMap = Record<string, SavedVoiceoverScriptEntry>;
 
+export interface OnScreenTextLineItem {
+  lineNumber: number;
+  textMy: string;
+  timeRange: string;
+  sceneCueMy?: string;
+}
+
+export interface SavedOnScreenTextVersion {
+  id: string;
+  styleId: string;
+  styleName: string;
+  lineCount: 'lines_4' | 'lines_5' | 'lines_6';
+  animationMode: 'stack_down' | 'replace_in_place';
+  vibeTitleMy: string;
+  lines: OnScreenTextLineItem[];
+  typingTipMy: string;
+  estimatedSeconds: number;
+  generatedAt: string;
+  customNote?: string;
+}
+
+export interface SavedOnScreenTextEntry extends Omit<SavedOnScreenTextVersion, 'id'> {
+  id?: string;
+  /** Auto-saved previous generations for this style (newest first, never deleted on regenerate). */
+  previousVersions?: SavedOnScreenTextVersion[];
+}
+
+export type ProductOnScreenTextsMap = Record<string, SavedOnScreenTextEntry>;
+
 export interface BackupPayload {
   app: 'SiamVisual';
   version: 1 | 2 | 3 | 4 | 5;
@@ -749,6 +778,7 @@ export interface BackupPayload {
   ideaPlansCache?: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
   stylePromptsCache?: Record<string, ProductStylePromptsMap>;
   voiceoverScriptsCache?: Record<string, ProductVoiceoverScriptsMap>;
+  onScreenTextsCache?: Record<string, ProductOnScreenTextsMap>;
   productSnapshots?: Record<string, import('./types/metrics').ProductObservationSnapshot[]>;
   rankBoardSnapshot?: RankBoardSnapshot | null;
 }

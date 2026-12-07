@@ -577,8 +577,9 @@ test('buildExternalAiChatPrompt applies Part 1+2, SEO & VO/TTS silently in the b
   assert.ok(prompt.includes('Curiosity→Reveal→Satisfaction'));
   assert.ok(prompt.includes('Problem→Solution→Result'));
   assert.ok(prompt.includes('Visual Hook→Action→Beauty'));
+  assert.ok(prompt.includes('Stealth UGC + Story-Driven On-Screen Text'));
   assert.ok(prompt.includes('ON-DEMAND EXECUTION'));
-  for (let n = 1; n <= 8; n++) {
+  for (let n = 1; n <= 9; n++) {
     assert.ok(prompt.includes(`[${n}]`), `Missing interactive choice option [${n}]`);
   }
   const menuBlock = prompt.slice(

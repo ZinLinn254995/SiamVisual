@@ -108,10 +108,12 @@ import {
   loadStudioPromptsFromIdb,
   loadStudioSession,
   loadStylePromptsCache,
+  loadOnScreenTextsCache,
   loadThemePreference,
   loadVoiceoverScriptsCache,
   mergeIdeaPlansCaches,
   mergeKalodataMetrics,
+  mergeOnScreenTextsCaches,
   mergeProductAnalysisRecords,
   mergeRecentSearchLists,
   mergeRestoredHistory,
@@ -122,6 +124,7 @@ import {
   parseBackupFile,
   persistDeepInsightsCache,
   persistIdeaPlansCache,
+  persistOnScreenTextsCache,
   persistProductAnalysisCache,
   persistRecentSearches,
   persistStylePromptsCache,
@@ -4185,6 +4188,21 @@ export default function App() {
           );
           persistVoiceoverScriptsCache(mergedVoiceovers);
           setVoiceoverScriptsCache(mergedVoiceovers);
+          cachesRestored = true;
+        }
+      }
+      if (parsed.onScreenTextsCache) {
+        const filteredOnScreenTexts: typeof parsed.onScreenTextsCache = {};
+        for (const [productId, textMap] of Object.entries(parsed.onScreenTextsCache)) {
+          if (!importedIds.has(productId)) continue;
+          filteredOnScreenTexts[productId] = textMap;
+        }
+        if (Object.keys(filteredOnScreenTexts).length > 0) {
+          const mergedOnScreenTexts = mergeOnScreenTextsCaches(
+            loadOnScreenTextsCache(),
+            filteredOnScreenTexts
+          );
+          persistOnScreenTextsCache(mergedOnScreenTexts);
           cachesRestored = true;
         }
       }

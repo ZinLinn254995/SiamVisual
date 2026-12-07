@@ -13,6 +13,7 @@ import type {
   ProductItem,
   ProductKalodataMetrics,
   ProductObservationSnapshot,
+  ProductOnScreenTextsMap,
   ProductStylePromptsMap,
   ProductTikTokSeoPack,
   ProductValidatedMetrics,
@@ -26,6 +27,8 @@ import type {
   SavedCreatorEntry,
   SavedDeepInsightRecord,
   SavedHistoryEntry,
+  SavedOnScreenTextEntry,
+  SavedOnScreenTextVersion,
   SavedStylePromptEntry,
   SavedStylePromptVersion,
   SavedVoiceoverScriptEntry,
@@ -63,6 +66,8 @@ const STUDIO_SESSION_KEY = 'siamvisual_studio_session_v1';
 const PROMPT_GEN_UI_KEY = 'siamvisual_prompt_gen_ui_v1';
 const VOICEOVER_SCRIPTS_KEY = 'siamvisual_voiceover_scripts_v1';
 const VOICEOVER_UI_KEY = 'siamvisual_voiceover_ui_v1';
+const ON_SCREEN_TEXTS_KEY = 'siamvisual_on_screen_texts_v1';
+const ON_SCREEN_TEXT_UI_KEY = 'siamvisual_on_screen_text_ui_v1';
 const THEME_KEY = 'siamvisual_theme_v1';
 const LANG_KEY = 'siamvisual_lang_v1';
 const KALO_LIMITS_KEY = 'siamvisual_kalo_limits_v1';
@@ -1526,6 +1531,7 @@ export function buildBackupPayload(params: {
   ideaPlansCache?: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
   stylePromptsCache?: Record<string, ProductStylePromptsMap>;
   voiceoverScriptsCache?: Record<string, ProductVoiceoverScriptsMap>;
+  onScreenTextsCache?: Record<string, ProductOnScreenTextsMap>;
   productSnapshots?: Record<string, ProductObservationSnapshot[]>;
   exportedAt?: string;
 }): BackupPayload {
@@ -1540,6 +1546,8 @@ export function buildBackupPayload(params: {
     params.stylePromptsCache ?? pickRecordForIds(loadStylePromptsCache(), savedProductIds);
   const voiceoverScriptsCache =
     params.voiceoverScriptsCache ?? pickRecordForIds(loadVoiceoverScriptsCache(), savedProductIds);
+  const onScreenTextsCache =
+    params.onScreenTextsCache ?? pickRecordForIds(loadOnScreenTextsCache(), savedProductIds);
   const productSnapshots =
     params.productSnapshots ?? pickRecordForIds(loadProductSnapshotsFromStorage(), savedProductIds);
   const savedCreators = params.savedCreators ?? loadSavedCreators();
@@ -1555,6 +1563,7 @@ export function buildBackupPayload(params: {
     ideaPlansCache,
     ...(Object.keys(stylePromptsCache).length > 0 ? { stylePromptsCache } : {}),
     ...(Object.keys(voiceoverScriptsCache).length > 0 ? { voiceoverScriptsCache } : {}),
+    ...(Object.keys(onScreenTextsCache).length > 0 ? { onScreenTextsCache } : {}),
     productSnapshots,
   };
 }
@@ -1586,6 +1595,7 @@ export interface ParsedBackupResult {
   ideaPlansCache?: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>>;
   stylePromptsCache?: Record<string, ProductStylePromptsMap>;
   voiceoverScriptsCache?: Record<string, ProductVoiceoverScriptsMap>;
+  onScreenTextsCache?: Record<string, ProductOnScreenTextsMap>;
   productSnapshots?: Record<string, ProductObservationSnapshot[]>;
 }
 
@@ -1605,6 +1615,7 @@ export function parseBackupFile(
     let ideaPlansCache: Record<string, Partial<Record<VideoIdeaIndex, VideoAdPlan>>> | undefined;
     let stylePromptsCache: Record<string, ProductStylePromptsMap> | undefined;
     let voiceoverScriptsCache: Record<string, ProductVoiceoverScriptsMap> | undefined;
+    let onScreenTextsCache: Record<string, ProductOnScreenTextsMap> | undefined;
     let productSnapshots: Record<string, ProductObservationSnapshot[]> | undefined;
 
     if ('entries' in parsed && Array.isArray((parsed as BackupPayload).entries)) {
@@ -1652,6 +1663,13 @@ export function parseBackupFile(
         voiceoverScriptsCache = sanitizeVoiceoverScriptsCache(payload.voiceoverScriptsCache);
       }
       if (
+        payload.onScreenTextsCache &&
+        typeof payload.onScreenTextsCache === 'object' &&
+        !Array.isArray(payload.onScreenTextsCache)
+      ) {
+        onScreenTextsCache = sanitizeOnScreenTextsCache(payload.onScreenTextsCache);
+      }
+      if (
         payload.productSnapshots &&
         typeof payload.productSnapshots === 'object' &&
         !Array.isArray(payload.productSnapshots)
@@ -1679,6 +1697,7 @@ export function parseBackupFile(
       ideaPlansCache,
       stylePromptsCache,
       voiceoverScriptsCache,
+      onScreenTextsCache,
       productSnapshots,
     };
   } catch {
@@ -2652,7 +2671,7 @@ function openStudioPromptsIdb(): Promise<IDBDatabase | null> {
 }
 
 async function writeStudioPromptsIdb(
-  key: 'product_analysis' | 'idea_plans' | 'style_prompts' | 'voiceover_scripts',
+  key: 'product_analysis' | 'idea_plans' | 'style_prompts' | 'voiceover_scripts' | 'on_screen_texts',
   value: unknown
 ): Promise<void> {
   const db = await openStudioPromptsIdb();
@@ -3139,7 +3158,13 @@ export function mergeStylePromptsCaches(
 }
 
 // Active Product Studio Session Persistence (survives browser reloads right inside Studio)
-export type PersistedStudioSubpage = 'data' | 'ideas' | 'seo' | 'prompt_generator' | 'voiceover';
+export type PersistedStudioSubpage =
+  | 'data'
+  | 'ideas'
+  | 'seo'
+  | 'prompt_generator'
+  | 'voiceover'
+  | 'on_screen_text';
 
 export interface PersistedStudioSession {
   product: ProductItem;
@@ -3170,6 +3195,7 @@ export function loadStudioSession(): PersistedStudioSession | null {
       'seo',
       'prompt_generator',
       'voiceover',
+      'on_screen_text',
     ];
     const validReturns: Array<'discover' | 'rank_board' | 'history'> = [
       'discover',
@@ -3538,6 +3564,288 @@ export function saveVoiceoverUiState(
     current[productId] = state;
     const entries = Object.entries(current).slice(-80);
     localStorage.setItem(VOICEOVER_UI_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // Ignore gracefully
+  }
+}
+
+// Per-product On-Screen Text Sequences & UI State persistence (non-destructive version history)
+function isValidSavedOnScreenTextBase(value: unknown): value is SavedOnScreenTextEntry {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.styleId === 'string' &&
+    Array.isArray(obj.lines) &&
+    obj.lines.length > 0 &&
+    typeof obj.generatedAt === 'string'
+  );
+}
+
+function toOnScreenTextVersion(
+  entry: SavedOnScreenTextEntry | SavedOnScreenTextVersion
+): SavedOnScreenTextVersion {
+  const generatedAt = entry.generatedAt || new Date().toISOString();
+  const cleanLines = entry.lines
+    .filter((item) => item && typeof item.textMy === 'string' && item.textMy.trim().length > 0)
+    .map((item, idx) => ({
+      lineNumber: idx + 1,
+      textMy: item.textMy.trim(),
+      timeRange: typeof item.timeRange === 'string' && item.timeRange.trim() ? item.timeRange.trim() : `${(idx * 1.8).toFixed(1)}s–${((idx + 1) * 1.8).toFixed(1)}s`,
+      ...(typeof item.sceneCueMy === 'string' && item.sceneCueMy.trim()
+        ? { sceneCueMy: item.sceneCueMy.trim().slice(0, 140) }
+        : {}),
+    }));
+  const joinedText = cleanLines.map((l) => l.textMy).join('|');
+  const id =
+    typeof entry.id === 'string' && entry.id.trim()
+      ? entry.id.trim().slice(0, 96)
+      : makeStableVersionId('ost', generatedAt, joinedText);
+  return {
+    id,
+    styleId: entry.styleId,
+    styleName: entry.styleName || entry.styleId,
+    lineCount:
+      entry.lineCount === 'lines_4' || entry.lineCount === 'lines_6'
+        ? entry.lineCount
+        : 'lines_5',
+    animationMode:
+      entry.animationMode === 'replace_in_place' ? 'replace_in_place' : 'stack_down',
+    vibeTitleMy: typeof entry.vibeTitleMy === 'string' ? entry.vibeTitleMy.trim() : '',
+    lines: cleanLines,
+    typingTipMy: typeof entry.typingTipMy === 'string' ? entry.typingTipMy.trim() : '',
+    estimatedSeconds:
+      typeof entry.estimatedSeconds === 'number' && Number.isFinite(entry.estimatedSeconds)
+        ? entry.estimatedSeconds
+        : Math.round(cleanLines.length * 1.8),
+    generatedAt,
+    ...(typeof entry.customNote === 'string' && entry.customNote.trim()
+      ? { customNote: entry.customNote.trim().slice(0, 260) }
+      : {}),
+  };
+}
+
+export function getOnScreenTextVersions(
+  entry?: SavedOnScreenTextEntry | null
+): SavedOnScreenTextVersion[] {
+  if (!entry || !isValidSavedOnScreenTextBase(entry)) return [];
+  const rawList: SavedOnScreenTextVersion[] = [toOnScreenTextVersion(entry)];
+  if (Array.isArray(entry.previousVersions)) {
+    for (const item of entry.previousVersions) {
+      if (isValidSavedOnScreenTextBase(item)) {
+        rawList.push(toOnScreenTextVersion(item));
+      }
+    }
+  }
+  const deduped: SavedOnScreenTextVersion[] = [];
+  const seenIds = new Set<string>();
+  const seenContent = new Set<string>();
+  for (const v of rawList) {
+    if (v.lines.length === 0) continue;
+    const contentKey = `${v.lines.map((l) => l.textMy).join('|')}::${v.generatedAt}`;
+    if (seenIds.has(v.id) || seenContent.has(contentKey)) continue;
+    seenIds.add(v.id);
+    seenContent.add(contentKey);
+    deduped.push(v);
+  }
+  deduped.sort((a, b) => parseIsoMs(b.generatedAt) - parseIsoMs(a.generatedAt));
+  return deduped.slice(0, MAX_SAVED_VERSIONS_PER_ITEM);
+}
+
+function buildOnScreenTextEntryFromVersions(
+  versions: SavedOnScreenTextVersion[]
+): SavedOnScreenTextEntry | null {
+  if (versions.length === 0) return null;
+  const [latest, ...rest] = versions;
+  return {
+    ...latest,
+    ...(rest.length > 0 ? { previousVersions: rest } : {}),
+  };
+}
+
+export function mergeOnScreenTextEntries(
+  existing: SavedOnScreenTextEntry | undefined,
+  incoming: SavedOnScreenTextEntry | undefined
+): SavedOnScreenTextEntry | undefined {
+  if (!existing && !incoming) return undefined;
+  const combined = [
+    ...(incoming ? getOnScreenTextVersions(incoming) : []),
+    ...(existing ? getOnScreenTextVersions(existing) : []),
+  ];
+  const deduped: SavedOnScreenTextVersion[] = [];
+  const seenIds = new Set<string>();
+  const seenContent = new Set<string>();
+  for (const v of combined) {
+    const contentKey = `${v.lines.map((l) => l.textMy).join('|')}::${v.generatedAt}`;
+    if (seenIds.has(v.id) || seenContent.has(contentKey)) continue;
+    seenIds.add(v.id);
+    seenContent.add(contentKey);
+    deduped.push(v);
+  }
+  deduped.sort((a, b) => parseIsoMs(b.generatedAt) - parseIsoMs(a.generatedAt));
+  return buildOnScreenTextEntryFromVersions(deduped.slice(0, MAX_SAVED_VERSIONS_PER_ITEM)) ?? undefined;
+}
+
+export function sanitizeOnScreenTextsCache(
+  raw: unknown
+): Record<string, ProductOnScreenTextsMap> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, ProductOnScreenTextsMap> = {};
+  for (const [productId, styleMap] of Object.entries(raw as Record<string, unknown>)) {
+    if (!productId || !styleMap || typeof styleMap !== 'object' || Array.isArray(styleMap)) {
+      continue;
+    }
+    const cleanStyles: ProductOnScreenTextsMap = {};
+    for (const [styleId, entry] of Object.entries(styleMap as Record<string, unknown>)) {
+      if (!styleId || !isValidSavedOnScreenTextBase(entry)) continue;
+      const built = buildOnScreenTextEntryFromVersions(getOnScreenTextVersions(entry));
+      if (built) {
+        cleanStyles[styleId] = built;
+      }
+    }
+    if (Object.keys(cleanStyles).length > 0) {
+      result[productId] = cleanStyles;
+    }
+  }
+  return result;
+}
+
+export function loadOnScreenTextsCache(): Record<string, ProductOnScreenTextsMap> {
+  try {
+    const raw = localStorage.getItem(ON_SCREEN_TEXTS_KEY);
+    if (!raw) return {};
+    return sanitizeOnScreenTextsCache(JSON.parse(raw));
+  } catch {
+    return {};
+  }
+}
+
+export function persistOnScreenTextsCache(
+  cache: Record<string, ProductOnScreenTextsMap>
+): void {
+  const clean = sanitizeOnScreenTextsCache(cache);
+  void writeStudioPromptsIdb('on_screen_texts', clean);
+  try {
+    localStorage.setItem(ON_SCREEN_TEXTS_KEY, JSON.stringify(clean));
+  } catch {
+    const entries = Object.entries(clean)
+      .sort((a, b) => {
+        const latestA = Math.max(0, ...Object.values(a[1]).map((e) => parseIsoMs(e.generatedAt)));
+        const latestB = Math.max(0, ...Object.values(b[1]).map((e) => parseIsoMs(e.generatedAt)));
+        return latestB - latestA;
+      })
+      .slice(0, 120);
+    try {
+      localStorage.setItem(ON_SCREEN_TEXTS_KEY, JSON.stringify(Object.fromEntries(entries)));
+    } catch {
+      // Ignore gracefully — IndexedDB mirror still holds the full cache
+    }
+  }
+}
+
+export function mergeOnScreenTextsCaches(
+  base: Record<string, ProductOnScreenTextsMap>,
+  incoming: Record<string, ProductOnScreenTextsMap>
+): Record<string, ProductOnScreenTextsMap> {
+  const merged: Record<string, ProductOnScreenTextsMap> = { ...base };
+  for (const [productId, incomingStyles] of Object.entries(incoming)) {
+    const existingStyles = merged[productId] ?? {};
+    const nextStyles: ProductOnScreenTextsMap = { ...existingStyles };
+    for (const [styleId, incomingEntry] of Object.entries(incomingStyles)) {
+      const mergedEntry = mergeOnScreenTextEntries(existingStyles[styleId], incomingEntry);
+      if (mergedEntry) {
+        nextStyles[styleId] = mergedEntry;
+      }
+    }
+    if (Object.keys(nextStyles).length > 0) {
+      merged[productId] = nextStyles;
+    }
+  }
+  return merged;
+}
+
+export function getOnScreenTextsForProduct(productId: string): ProductOnScreenTextsMap {
+  if (!productId) return {};
+  const cache = loadOnScreenTextsCache();
+  return cache[productId] ?? {};
+}
+
+export function saveOnScreenTextForProduct(
+  productId: string,
+  styleId: string,
+  entry: SavedOnScreenTextEntry
+): ProductOnScreenTextsMap {
+  if (!productId || !styleId) return {};
+  const cache = loadOnScreenTextsCache();
+  const currentForProduct = cache[productId] ?? {};
+  const mergedEntry = mergeOnScreenTextEntries(currentForProduct[styleId], entry) ?? entry;
+  const nextForProduct: ProductOnScreenTextsMap = {
+    ...currentForProduct,
+    [styleId]: mergedEntry,
+  };
+  cache[productId] = nextForProduct;
+  persistOnScreenTextsCache(cache);
+  return nextForProduct;
+}
+
+export function deleteOnScreenTextVersionForProduct(
+  productId: string,
+  styleId: string,
+  versionId: string
+): ProductOnScreenTextsMap {
+  if (!productId || !styleId) return {};
+  const cache = loadOnScreenTextsCache();
+  const currentForProduct = { ...(cache[productId] ?? {}) };
+  const existing = currentForProduct[styleId];
+  if (!existing) return currentForProduct;
+  const remaining = getOnScreenTextVersions(existing).filter((v) => v.id !== versionId);
+  const rebuilt = buildOnScreenTextEntryFromVersions(remaining);
+  if (rebuilt) {
+    currentForProduct[styleId] = rebuilt;
+  } else {
+    delete currentForProduct[styleId];
+  }
+  if (Object.keys(currentForProduct).length > 0) {
+    cache[productId] = currentForProduct;
+  } else {
+    delete cache[productId];
+  }
+  persistOnScreenTextsCache(cache);
+  return currentForProduct;
+}
+
+export interface PersistedOnScreenTextUiState {
+  selectedStyleId?: string;
+  lineCount?: 'lines_4' | 'lines_5' | 'lines_6';
+  animationMode?: 'stack_down' | 'replace_in_place';
+  customNote?: string;
+}
+
+export function loadOnScreenTextUiState(productId: string): PersistedOnScreenTextUiState | null {
+  if (!productId) return null;
+  try {
+    const raw = localStorage.getItem(ON_SCREEN_TEXT_UI_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, PersistedOnScreenTextUiState>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const entry = parsed[productId];
+    return entry && typeof entry === 'object' ? entry : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveOnScreenTextUiState(
+  productId: string,
+  state: PersistedOnScreenTextUiState
+): void {
+  if (!productId) return;
+  try {
+    const raw = localStorage.getItem(ON_SCREEN_TEXT_UI_KEY);
+    const current: Record<string, PersistedOnScreenTextUiState> =
+      raw && typeof JSON.parse(raw) === 'object' ? JSON.parse(raw) : {};
+    current[productId] = state;
+    const entries = Object.entries(current).slice(-80);
+    localStorage.setItem(ON_SCREEN_TEXT_UI_KEY, JSON.stringify(Object.fromEntries(entries)));
   } catch {
     // Ignore gracefully
   }

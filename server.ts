@@ -56,6 +56,12 @@ import {
   isValidVoiceoverStyleId,
 } from './server/voiceoverScriptService.ts';
 import {
+  generateOnScreenTextWithAi,
+  isValidOnScreenTextAnimationMode,
+  isValidOnScreenTextLineCountId,
+  isValidOnScreenTextStyleId,
+} from './server/onScreenTextService.ts';
+import {
   generateCustomStylePromptWithAi,
   isValidPromptStyleId,
 } from './server/stylePromptService.ts';
@@ -2426,6 +2432,76 @@ export function createApiApp(): express.Express {
         previousScript,
         patternId,
         stageId,
+      });
+
+      res.json(result);
+    } catch (err) {
+      const mapped = mapApiError(err);
+      res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
+    }
+  });
+
+  // AI Stealth UGC + Story-Driven On-Screen Typing Text sequence generator (0 Kalodata credits)
+  app.post('/api/products/on-screen-text', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const product = body?.product as ProductItem | undefined;
+      const rawStyleId = body?.styleId;
+      const lineCount = body?.lineCount ?? 'lines_5';
+      const animationMode = body?.animationMode ?? 'stack_down';
+      const customNote =
+        typeof body?.customNote === 'string' ? body.customNote.trim().slice(0, 1200) : undefined;
+      const previousLines = Array.isArray(body?.previousLines)
+        ? body.previousLines
+            .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+            .map((item) => item.trim().slice(0, 180))
+            .slice(0, 6)
+        : undefined;
+      const previousStyleIds = Array.isArray(body?.previousStyleIds)
+        ? body.previousStyleIds
+            .filter((item) => isValidOnScreenTextStyleId(item))
+            .slice(0, 10)
+        : undefined;
+
+      if (
+        !product ||
+        typeof product !== 'object' ||
+        typeof product.thaiTitle !== 'string' ||
+        !product.thaiTitle.trim()
+      ) {
+        res.status(400).json({ error: 'Valid product details are required.' });
+        return;
+      }
+
+      const resolvedStyleId =
+        rawStyleId === undefined || rawStyleId === null || rawStyleId === '' || rawStyleId === 'auto'
+          ? 'auto'
+          : rawStyleId;
+
+      if (resolvedStyleId !== 'auto' && !isValidOnScreenTextStyleId(resolvedStyleId)) {
+        res.status(400).json({ error: 'Valid on-screen text style ID is required.' });
+        return;
+      }
+
+      if (!isValidOnScreenTextLineCountId(lineCount)) {
+        res.status(400).json({ error: 'Valid on-screen text line count is required.' });
+        return;
+      }
+
+      if (!isValidOnScreenTextAnimationMode(animationMode)) {
+        res.status(400).json({ error: 'Valid typing animation mode is required.' });
+        return;
+      }
+
+      const safeProduct = sanitizeProductPayloadForAi(product, { forVideoPlan: true });
+      const result = await generateOnScreenTextWithAi({
+        product: safeProduct,
+        styleId: resolvedStyleId,
+        lineCount,
+        animationMode,
+        customNote,
+        previousLines,
+        previousStyleIds,
       });
 
       res.json(result);
