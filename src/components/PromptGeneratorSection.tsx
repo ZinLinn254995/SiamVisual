@@ -139,7 +139,7 @@ export function PromptGeneratorSection({
         mergeStylePromptMaps(getStylePromptsForProduct(product.id), savedStylePrompts) as ProductStylePromptsMap,
       ) ??
       productSuggestions[0]?.style.id ??
-      'cinematic_luxury_reveal'
+      'rph_handheld_bed_daylight_clip'
     );
   });
   const [selectedAiVersionId, setSelectedAiVersionId] = useState<string | null>(null);
@@ -209,7 +209,7 @@ export function PromptGeneratorSection({
         resolveValidStyleId(savedUi?.selectedStyleId) ??
         pickLatestSavedStyleId(mergedForProduct as ProductStylePromptsMap) ??
         productSuggestions[0]?.style.id ??
-        'cinematic_luxury_reveal',
+        'rph_handheld_bed_daylight_clip',
     );
   }, [product.id, savedStylePrompts, externalSelectedStyleId, productSuggestions, patternPromptSuite.recommendedPatternId]);
 
@@ -338,11 +338,10 @@ export function PromptGeneratorSection({
 
   const categoryCounts = useMemo(() => {
     const counts: Record<PromptStyleCategoryId, number> = {
-      scroll_stop_hooks: 0,
+      natural_phone_hooks: 0,
       raw_phone_ugc: 0,
       first_person_pov: 0,
       two_hand_demo: 0,
-      aesthetic_closeup: 0,
       apparel_tryon: 0,
     };
     for (const style of basePoolStyles) {
@@ -961,7 +960,7 @@ export function PromptGeneratorSection({
                   onChange={(e) => setCustomNote(e.target.value)}
                   maxLength={240}
                   disabled={isGeneratingAi}
-                  placeholder="Optional note (e.g. sunset glow, marble desk, slow pan)"
+                  placeholder="Optional note (e.g. morning window light, wooden desk, holding in hand)"
                   aria-label="Optional custom direction for AI prompt generation"
                   className="flex-1 min-w-0 px-3 py-2 rounded-lg text-xs bg-slate-50 dark:bg-[#0D131A] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-teal-500 dark:focus:border-teal-400"
                 />

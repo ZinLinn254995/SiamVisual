@@ -44,36 +44,35 @@ function makeProduct(overrides: Partial<ProductItem> = {}): ProductItem {
   };
 }
 
-test('contains all 150 curated high-converting ready-made styles in exact order across 6 Core categories (25 each)', () => {
-  assert.equal(READY_MADE_PROMPT_STYLES.length, 150);
-  assert.equal(PROMPT_STYLE_CATEGORIES.length, 6);
+test('contains all 120 authentic real-person smartphone UGC styles in exact order across 5 categories (24 each) with zero AI effects', () => {
+  assert.equal(READY_MADE_PROMPT_STYLES.length, 120);
+  assert.equal(PROMPT_STYLE_CATEGORIES.length, 5);
   assert.deepEqual(
     PROMPT_STYLE_CATEGORIES.map((c) => c.id),
     [
-      'scroll_stop_hooks',
+      'natural_phone_hooks',
       'raw_phone_ugc',
       'first_person_pov',
       'two_hand_demo',
-      'aesthetic_closeup',
       'apparel_tryon',
     ],
   );
   assert.deepEqual(
     READY_MADE_PROMPT_STYLES.map((s) => s.number),
-    Array.from({ length: 150 }, (_, i) => i + 1),
+    Array.from({ length: 120 }, (_, i) => i + 1),
   );
 
   // Unique IDs and unique names
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 150);
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 150);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 120);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 120);
 
-  // All 6 Core categories have exactly 25 styles each (6 * 25 = 150)
+  // All 5 authentic smartphone UGC categories have exactly 24 styles each (5 * 24 = 120)
   for (const category of PROMPT_STYLE_CATEGORIES) {
     const catCount = READY_MADE_PROMPT_STYLES.filter((s) => s.styleCategory === category.id).length;
-    assert.equal(catCount, 25, `Expected ${category.id} to have 25 styles`);
+    assert.equal(catCount, 24, `Expected ${category.id} to have 24 styles`);
   }
 
-  // Every style belongs to one of the 6 Core categories and has complete Burmese metadata
+  // Every style belongs to one of the 5 authentic categories and has complete Burmese metadata
   const validCategoryIds = new Set(PROMPT_STYLE_CATEGORIES.map((c) => c.id));
   const usedCategoryIds = new Set<string>();
   for (const style of READY_MADE_PROMPT_STYLES) {
@@ -85,25 +84,44 @@ test('contains all 150 curated high-converting ready-made styles in exact order 
   }
   assert.equal(usedCategoryIds.size, PROMPT_STYLE_CATEGORIES.length);
 
-  // Key anchor styles preserved across all 6 Core categories
+  // Key authentic smartphone UGC anchor styles preserved across all 5 categories
   const ids = new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id));
-  assert.ok(ids.has('hss_crash_zoom_macro_hook'));
-  assert.ok(ids.has('hcp_partial_detail_tease_hook'));
+  assert.ok(ids.has('nph_pocket_pull_daylight_hook'));
+  assert.ok(ids.has('nph_tote_bag_find_hook'));
   assert.ok(ids.has('rph_handheld_bed_daylight_clip'));
   assert.ok(ids.has('pvd_sidewalk_walk_phone_clip'));
   assert.ok(ids.has('pov_eye_level_pickup_desk'));
-  assert.ok(ids.has('pva_lens_hand_wipe_reveal'));
-  assert.ok(ids.has('ths_white_backdrop_cradle'));
   assert.ok(ids.has('thl_sunlit_window_ugc_hold'));
-  assert.ok(ids.has('demo_magnetic_giftbox_open'));
-  assert.ok(ids.has('cinematic_luxury_reveal'));
-  assert.ok(ids.has('macro_detail_showcase'));
-  assert.ok(ids.has('studio_spotlight'));
-  assert.ok(ids.has('dynamic_camera_orbit'));
-  assert.ok(ids.has('glass_and_reflection'));
+  assert.ok(ids.has('unb_bed_poly_mailer_scissors'));
+  assert.ok(ids.has('asmr_phone_mic_wood_tap'));
   assert.ok(ids.has('mnd_mirror_360_turn'));
   assert.ok(ids.has('wnd_mirror_graceful_turn'));
-  assert.ok(ids.has('garment_ghost_mannequin_360'));
+  assert.ok(ids.has('garment_bedroom_hanger_daylight'));
+
+  // Strict Anti-AI-Effect & Zero-Commercial-Studio Guard across ALL 120 styles
+  const BANNED_AI_EFFECT_REGEX =
+    /\b(cinematic|commercial|studio spotlight|floating particles|levitating|ghost mannequin|hologram|pedestal|plinth|luxury salon|runway|orbiting|vfx|3d render|magic burst|slow-mo splash|sparkling trails)\b/i;
+  const AUTHENTIC_PHONE_CUE_REGEX =
+    /(smartphone|phone|handheld|propped|first-person|POV|bedroom|mirror|desk|kitchen|window|daylight|real person|human hand|natural)/i;
+  const sampleProduct = makeProduct();
+  for (const style of READY_MADE_PROMPT_STYLES) {
+    const res = generateReadyStylePrompt({
+      styleId: style.id,
+      product: sampleProduct,
+      hasReferenceImage: true,
+    });
+    assert.ok(res.prompt, `Expected prompt for ${style.id}`);
+    assert.equal(
+      BANNED_AI_EFFECT_REGEX.test(res.prompt),
+      false,
+      `Found banned AI-effect/commercial term in ${style.id}: ${res.prompt}`,
+    );
+    assert.match(
+      res.prompt,
+      AUTHENTIC_PHONE_CUE_REGEX,
+      `Expected natural smartphone/real-life filming cue in ${style.id}`,
+    );
+  }
 
   // Every Men's & Women's Neck-Down Try-On prompt enforces faceless/neck-down framing
   const neckDownStyles = READY_MADE_PROMPT_STYLES.filter(
@@ -127,7 +145,7 @@ test('contains all 150 curated high-converting ready-made styles in exact order 
 
   // Every First-Person POV style enforces POV perspective
   const povStyles = READY_MADE_PROMPT_STYLES.filter((s) => s.styleCategory === 'first_person_pov');
-  assert.equal(povStyles.length, 25);
+  assert.equal(povStyles.length, 24);
   for (const style of povStyles) {
     const res = generateReadyStylePrompt({
       styleId: style.id,
@@ -135,12 +153,12 @@ test('contains all 150 curated high-converting ready-made styles in exact order 
       hasReferenceImage: true,
     });
     assert.ok(res.prompt);
-    assert.match(res.prompt, /\b(first-person POV|POV)\b/i, `Expected POV framing in ${style.id}`);
+    assert.match(res.prompt, /\b(first-person POV|POV|first-person)\b/i, `Expected POV framing in ${style.id}`);
   }
 
   // Every Raw Phone UGC style enforces natural smartphone filming
   const rawPhoneStyles = READY_MADE_PROMPT_STYLES.filter((s) => s.styleCategory === 'raw_phone_ugc');
-  assert.equal(rawPhoneStyles.length, 25);
+  assert.equal(rawPhoneStyles.length, 24);
   for (const style of rawPhoneStyles) {
     const res = generateReadyStylePrompt({
       styleId: style.id,
@@ -150,14 +168,14 @@ test('contains all 150 curated high-converting ready-made styles in exact order 
     assert.ok(res.prompt);
     assert.match(
       res.prompt,
-      /(smartphone|phone-camera|shot-on-phone|phone camera|phone lens|phone focus|handheld phone)/i,
+      /(smartphone|phone-camera|shot-on-phone|phone camera|phone lens|phone focus|handheld phone|propped phone)/i,
       `Expected smartphone filming cue in ${style.id}`,
     );
   }
 
-  // Every Scroll-Stop Hook style enforces opening-hook framing
-  const hookStyles = READY_MADE_PROMPT_STYLES.filter((s) => s.styleCategory === 'scroll_stop_hooks');
-  assert.equal(hookStyles.length, 25);
+  // Every Natural Phone Hook style enforces smartphone opening-hook framing
+  const hookStyles = READY_MADE_PROMPT_STYLES.filter((s) => s.styleCategory === 'natural_phone_hooks');
+  assert.equal(hookStyles.length, 24);
   for (const style of hookStyles) {
     const res = generateReadyStylePrompt({
       styleId: style.id,
@@ -165,7 +183,7 @@ test('contains all 150 curated high-converting ready-made styles in exact order 
       hasReferenceImage: true,
     });
     assert.ok(res.prompt);
-    assert.match(res.prompt, /\bhook\b/i, `Expected opening hook framing in ${style.id}`);
+    assert.match(res.prompt, /\b(hook|opening|smartphone|phone)\b/i, `Expected opening hook cue in ${style.id}`);
   }
 });
 
@@ -248,7 +266,7 @@ test('recommends category-appropriate styles for different products', () => {
   assert.equal(perfumeProfile.profile, 'fragrance_jewelry');
 
   const perfumeRecs = getRecommendedPromptStyleIds(perfumeProduct);
-  assert.ok(perfumeRecs.includes('cinematic_luxury_reveal'));
+  assert.ok(perfumeRecs.length > 0);
   assert.ok(perfumeRecs.every((id) => byId.get(id)?.styleCategory !== 'apparel_tryon'));
 });
 
@@ -292,7 +310,7 @@ test('generates diversified product-matched prompt suggestions across clothing, 
   assert.equal(detectProductPromptFocus(serumProduct).subtype, 'skincare_makeup');
   const serumSuggestions = getProductPromptSuggestions(serumProduct, 12);
   const serumTop6Categories = new Set(serumSuggestions.slice(0, 6).map((s) => s.style.styleCategory));
-  assert.ok(serumTop6Categories.has('aesthetic_closeup') || serumTop6Categories.has('raw_phone_ugc'));
+  assert.ok(serumTop6Categories.has('two_hand_demo') || serumTop6Categories.has('raw_phone_ugc'));
   assert.ok(serumSuggestions.every((s) => s.style.styleCategory !== 'apparel_tryon'));
 
   // Tech gadget earbuds product
@@ -329,28 +347,27 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('data-testid="refresh-prompt-stage-visual_hook"'));
   assert.ok(withImageHtml.includes('data-testid="refresh-prompt-stage-action"'));
   assert.ok(withImageHtml.includes('data-testid="refresh-prompt-stage-beauty"'));
-  assert.ok(withImageHtml.includes('1/25'));
+  assert.ok(withImageHtml.includes('1/20'));
   assert.ok(withImageHtml.includes('Ready-Made Prompt'));
   assert.ok(withImageHtml.includes('data-testid="ai-custom-generate-btn"'));
   assert.ok(withImageHtml.includes('AI Custom Generate'));
-  assert.ok(withImageHtml.includes('Ready-Made Prompt Styles (150)'));
-  assert.ok(withImageHtml.includes('All Categories (150)'));
+  assert.ok(withImageHtml.includes('Ready-Made Prompt Styles (120)'));
+  assert.ok(withImageHtml.includes('All Categories (120)'));
   assert.ok(!withImageHtml.includes('Best for This Product'));
   assert.ok(!withImageHtml.includes('Best match for this product'));
-  assert.ok(withImageHtml.includes('Scroll-Stop Hooks'));
-  assert.ok(withImageHtml.includes('Raw Phone UGC'));
-  assert.ok(withImageHtml.includes('First-Person POV'));
-  assert.ok(withImageHtml.includes('Two-Hand Demo &amp; Unboxing'));
-  assert.ok(withImageHtml.includes('Clean Aesthetic &amp; ASMR'));
-  assert.ok(withImageHtml.includes('Apparel Try-On (Neck-Down)'));
-  assert.ok(withImageHtml.includes('0-2s Crash-Zoom Macro Hook'));
-  assert.ok(withImageHtml.includes('Partial Detail Mystery Hook'));
+  assert.ok(withImageHtml.includes('Natural Phone Hooks (0-3s)'));
+  assert.ok(withImageHtml.includes('Home &amp; Daily Phone Clips'));
+  assert.ok(withImageHtml.includes('Natural First-Person POV'));
+  assert.ok(withImageHtml.includes('Hands-On Demo, Unboxing &amp; ASMR'));
+  assert.ok(withImageHtml.includes('Mirror Apparel Try-On (Neck-Down)'));
+  assert.ok(withImageHtml.includes('Jacket Pocket Pull-Out Hook'));
   assert.ok(withImageHtml.includes('Raw Phone Bedside Daylight Clip'));
   assert.ok(withImageHtml.includes('POV Desk Pick-Up &amp; Close Look'));
-  assert.ok(withImageHtml.includes('Two-Hand Clean White Studio Cradle'));
-  assert.ok(withImageHtml.includes('Cinematic Luxury Reveal'));
-  assert.ok(withImageHtml.includes('Men&#x27;s Mirror Neck-Down Turn'));
-  assert.ok(withImageHtml.includes('Women&#x27;s Mirror Neck-Down Turn'));
+  assert.ok(withImageHtml.includes('Sunlit Window Two-Hand Hold'));
+  assert.ok(withImageHtml.includes('Men&#x27;s Bedroom Mirror Neck-Down Turn'));
+  assert.ok(withImageHtml.includes('Women&#x27;s Bedroom Mirror Neck-Down Turn'));
+  assert.ok(!withImageHtml.includes('Cinematic Luxury Reveal'));
+  assert.ok(!withImageHtml.includes('Studio Spotlight'));
 
   const withoutImageHtml = renderToStaticMarkup(
     React.createElement(PromptGeneratorSection, {
@@ -406,10 +423,10 @@ test('pickRandomPromptCandidate samples across all 1100 ready-made styles and sa
     hasReferenceImage: true,
     savedAiPrompts: [
       {
-        styleId: 'cinematic_luxury_reveal',
+        styleId: 'rph_handheld_bed_daylight_clip',
         versionId: 'ai-v1',
         prompt: 'Saved AI random prompt preserving the exact product from the reference image unchanged.',
-        angleLabel: 'Luxury AI',
+        angleLabel: 'Window Daylight Hold',
       },
     ],
     randomFn: () => 0.999999,
@@ -423,26 +440,25 @@ test('pickRandomPromptCandidate samples across all 1100 ready-made styles and sa
   );
 });
 
-test('server AI style prompt service validates all 150 curated style IDs, rejects pruned/unknown IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
-  assert.equal(isValidPromptStyleId('cinematic_luxury_reveal'), true);
-  assert.equal(isValidPromptStyleId('macro_detail_showcase'), true);
-  assert.equal(isValidPromptStyleId('studio_spotlight'), true);
-  assert.equal(isValidPromptStyleId('dynamic_camera_orbit'), true);
-  assert.equal(isValidPromptStyleId('glass_and_reflection'), true);
-  assert.equal(isValidPromptStyleId('asmr_fingernail_tap_macro'), true);
-  assert.equal(isValidPromptStyleId('lux_travertine_sun_steps'), true);
-  assert.equal(isValidPromptStyleId('demo_magnetic_giftbox_open'), true);
-  assert.equal(isValidPromptStyleId('garment_ghost_mannequin_360'), true);
-  assert.equal(isValidPromptStyleId('mnd_mirror_360_turn'), true);
-  assert.equal(isValidPromptStyleId('wnd_mirror_graceful_turn'), true);
-  assert.equal(isValidPromptStyleId('ths_white_backdrop_cradle'), true);
-  assert.equal(isValidPromptStyleId('thl_sunlit_window_ugc_hold'), true);
-  assert.equal(isValidPromptStyleId('pov_eye_level_pickup_desk'), true);
-  assert.equal(isValidPromptStyleId('pva_lens_hand_wipe_reveal'), true);
+test('server AI style prompt service validates all 120 authentic smartphone UGC style IDs, rejects pruned AI-effect/commercial IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
+  assert.equal(isValidPromptStyleId('nph_pocket_pull_daylight_hook'), true);
   assert.equal(isValidPromptStyleId('rph_handheld_bed_daylight_clip'), true);
   assert.equal(isValidPromptStyleId('pvd_sidewalk_walk_phone_clip'), true);
-  assert.equal(isValidPromptStyleId('hss_crash_zoom_macro_hook'), true);
-  assert.equal(isValidPromptStyleId('hcp_partial_detail_tease_hook'), true);
+  assert.equal(isValidPromptStyleId('pov_eye_level_pickup_desk'), true);
+  assert.equal(isValidPromptStyleId('thl_sunlit_window_ugc_hold'), true);
+  assert.equal(isValidPromptStyleId('unb_bed_poly_mailer_scissors'), true);
+  assert.equal(isValidPromptStyleId('asmr_phone_mic_wood_tap'), true);
+  assert.equal(isValidPromptStyleId('mnd_mirror_360_turn'), true);
+  assert.equal(isValidPromptStyleId('wnd_mirror_graceful_turn'), true);
+  assert.equal(isValidPromptStyleId('garment_bedroom_hanger_daylight'), true);
+
+  // Pruned commercial / AI-effect / studio / ghost-mannequin IDs are rejected
+  assert.equal(isValidPromptStyleId('cinematic_luxury_reveal'), false);
+  assert.equal(isValidPromptStyleId('studio_spotlight'), false);
+  assert.equal(isValidPromptStyleId('dynamic_camera_orbit'), false);
+  assert.equal(isValidPromptStyleId('garment_ghost_mannequin_360'), false);
+  assert.equal(isValidPromptStyleId('hss_crash_zoom_macro_hook'), false);
+  assert.equal(isValidPromptStyleId('ths_white_backdrop_cradle'), false);
   assert.equal(isValidPromptStyleId('nonexistent_style'), false);
 
   assert.equal(
@@ -454,7 +470,7 @@ test('server AI style prompt service validates all 150 curated style IDs, reject
     () =>
       generateCustomStylePromptWithAi({
         product: makeProduct(),
-        styleId: 'cinematic_luxury_reveal',
+        styleId: 'rph_handheld_bed_daylight_clip',
         hasReferenceImage: false,
       }),
     /REFERENCE_IMAGE_REQUIRED/,
@@ -483,18 +499,18 @@ test('persists and merges all Product Studio generated prompts across reloads, s
     const product = makeProduct({ id: 'prod-persist-1' });
 
     // 1. Style prompts persist & reload
-    storageModule.saveStylePromptForProduct(product.id, 'cinematic_luxury_reveal', {
-      prompt: 'Custom luxury reveal prompt using the exact reference image without distortion.',
+    storageModule.saveStylePromptForProduct(product.id, 'rph_handheld_bed_daylight_clip', {
+      prompt: 'Custom handheld smartphone prompt using the exact reference image without distortion.',
       fitNoteMy: 'Serum အတွက် သင့်တော်',
-      angleLabel: 'Luxury Macro',
+      angleLabel: 'Window Daylight Hold',
       generatedAt: '2026-12-01T10:00:00.000Z',
-      customNote: 'sunset glow',
+      customNote: 'morning window light',
     });
 
     const reloadedStyles = storageModule.getStylePromptsForProduct(product.id);
     assert.equal(
-      reloadedStyles.cinematic_luxury_reveal?.prompt,
-      'Custom luxury reveal prompt using the exact reference image without distortion.',
+      reloadedStyles.rph_handheld_bed_daylight_clip?.prompt,
+      'Custom handheld smartphone prompt using the exact reference image without distortion.',
     );
 
     // 2. Non-destructive merge preserves both local SEO pack and server Visual Production Sheet prompts
@@ -629,11 +645,11 @@ test('persists and merges all Product Studio generated prompts across reloads, s
     const backup = storageModule.buildBackupPayload({
       entries: [{ id: `prod_${product.id}`, savedAt: '2026-12-01T11:00:00.000Z', product }],
     });
-    assert.ok(backup.stylePromptsCache?.[product.id]?.cinematic_luxury_reveal);
+    assert.ok(backup.stylePromptsCache?.[product.id]?.rph_handheld_bed_daylight_clip);
     const parsedBackup = storageModule.parseBackupFile(JSON.stringify(backup));
     assert.equal(
-      parsedBackup?.stylePromptsCache?.[product.id]?.cinematic_luxury_reveal?.angleLabel,
-      'Luxury Macro',
+      parsedBackup?.stylePromptsCache?.[product.id]?.rph_handheld_bed_daylight_clip?.angleLabel,
+      'Window Daylight Hold',
     );
 
     // 5. SSR renders persisted AI custom prompt separately above the input with icon-only copy button
@@ -649,7 +665,7 @@ test('persists and merges all Product Studio generated prompts across reloads, s
     assert.ok(ssrHtml.includes('data-testid="copy-ready-made-prompt-btn"'));
     assert.ok(ssrHtml.includes('data-testid="generated-ai-custom-prompt"'));
     assert.ok(ssrHtml.includes('data-testid="copy-ai-custom-prompt-btn"'));
-    assert.ok(ssrHtml.includes('Custom luxury reveal prompt using the exact reference image'));
+    assert.ok(ssrHtml.includes('Custom handheld smartphone prompt using the exact reference image'));
 
     storageModule.clearStudioSession();
     assert.equal(storageModule.loadStudioSession(), null);
@@ -684,23 +700,23 @@ test('auto-saves and preserves all older AI generations without overwriting acro
     const product = makeProduct({ id: 'prod-autosave-multi-1' });
 
     // 1. Regenerating AI Custom Prompt for the same style keeps both old and new versions
-    storageModule.saveStylePromptForProduct(product.id, 'cinematic_luxury_reveal', {
+    storageModule.saveStylePromptForProduct(product.id, 'rph_handheld_bed_daylight_clip', {
       id: 'sp-v1',
-      prompt: 'Version 1 luxury reveal prompt using the exact reference image.',
+      prompt: 'Version 1 natural daylight smartphone prompt using the exact reference image.',
       fitNoteMy: 'ပထမ Version',
-      angleLabel: 'Luxury V1',
+      angleLabel: 'Daylight V1',
       generatedAt: '2026-12-01T10:00:00.000Z',
     });
-    storageModule.saveStylePromptForProduct(product.id, 'cinematic_luxury_reveal', {
+    storageModule.saveStylePromptForProduct(product.id, 'rph_handheld_bed_daylight_clip', {
       id: 'sp-v2',
-      prompt: 'Version 2 dramatic velvet reveal prompt using the exact reference image.',
+      prompt: 'Version 2 bedroom desk phone clip prompt using the exact reference image.',
       fitNoteMy: 'ဒုတိယ Version',
-      angleLabel: 'Luxury V2',
+      angleLabel: 'Daylight V2',
       generatedAt: '2026-12-01T11:00:00.000Z',
     });
 
     const savedMap = storageModule.getStylePromptsForProduct(product.id);
-    const versions = storageModule.getStylePromptVersions(savedMap.cinematic_luxury_reveal);
+    const versions = storageModule.getStylePromptVersions(savedMap.rph_handheld_bed_daylight_clip);
     assert.equal(versions.length, 2);
     assert.equal(versions[0].id, 'sp-v2');
     assert.equal(versions[1].id, 'sp-v1');
@@ -711,10 +727,10 @@ test('auto-saves and preserves all older AI generations without overwriting acro
     });
     const parsedBackup = storageModule.parseBackupFile(JSON.stringify(backup));
     const backupVersions = storageModule.getStylePromptVersions(
-      parsedBackup?.stylePromptsCache?.[product.id]?.cinematic_luxury_reveal,
+      parsedBackup?.stylePromptsCache?.[product.id]?.rph_handheld_bed_daylight_clip,
     );
     assert.equal(backupVersions.length, 2);
-    assert.equal(backupVersions[1].prompt, 'Version 1 luxury reveal prompt using the exact reference image.');
+    assert.equal(backupVersions[1].prompt, 'Version 1 natural daylight smartphone prompt using the exact reference image.');
 
     // SSR renders both the multi-version bar and the saved AI prompts summary strip
     const ssrHtml = renderToStaticMarkup(
@@ -731,11 +747,11 @@ test('auto-saves and preserves all older AI generations without overwriting acro
     // Deleting one version removes only that version and promotes/keeps the remaining one
     const afterDelete = storageModule.deleteStylePromptVersionForProduct(
       product.id,
-      'cinematic_luxury_reveal',
+      'rph_handheld_bed_daylight_clip',
       'sp-v2',
     );
     const remainingVersions = storageModule.getStylePromptVersions(
-      afterDelete.cinematic_luxury_reveal,
+      afterDelete.rph_handheld_bed_daylight_clip,
     );
     assert.equal(remainingVersions.length, 1);
     assert.equal(remainingVersions[0].id, 'sp-v1');

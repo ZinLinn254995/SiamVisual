@@ -172,23 +172,23 @@ test('full-library mode ranks all suitable prompt and voiceover styles per stage
     visualTags: ['men', 'shirt', 'cotton'],
   });
 
-  // 1. Prompt Generator full pool (150 Core 6 styles)
+  // 1. Prompt Generator full pool (120 authentic smartphone UGC styles across 5 categories)
   const bagPromptSuite = getProductPatternPromptSuite(backpack, 'all');
   for (const plan of bagPromptSuite.patterns) {
     const leadSeenAcrossStages = new Set<string>();
     for (const stagePlan of plan.stages) {
-      // Non-apparel excludes apparel_tryon (25 styles) -> 125 domain-safe styles per step
-      assert.equal(stagePlan.suggestions.length, 125);
+      // Non-apparel excludes apparel_tryon (24 styles) -> 96 domain-safe styles per step
+      assert.equal(stagePlan.suggestions.length, 96);
       assert.equal(
         new Set(stagePlan.suggestions.map((s) => s.style.id)).size,
         stagePlan.suggestions.length,
         `Stage ${stagePlan.stage.id} must have zero duplicate prompt styles`,
       );
-      // Page 1 (first 5) should be category-diversified across all 5 non-apparel categories
+      // Page 1 (first 5) should be category-diversified across all 4 non-apparel categories
       const page1Categories = new Set(
         stagePlan.suggestions.slice(0, 5).map((s) => s.style.styleCategory),
       );
-      assert.equal(page1Categories.size, 5, `Expected 5 distinct categories on Page 1 of ${stagePlan.stage.id}`);
+      assert.equal(page1Categories.size, 4, `Expected 4 distinct categories on Page 1 of ${stagePlan.stage.id}`);
       // First 15 items (first 3 Refresh pages) must not overlap across Steps 1, 2, 3
       for (const item of stagePlan.suggestions.slice(0, 15)) {
         assert.equal(
@@ -201,11 +201,11 @@ test('full-library mode ranks all suitable prompt and voiceover styles per stage
     }
   }
 
-  // Menswear full pool includes men's & display styles (140 styles) and strictly excludes women's neck-down (10 wnd_*)
+  // Menswear full pool includes men's & display styles (110 styles) and strictly excludes women's neck-down (10 wnd_*)
   const menPromptSuite = getProductPatternPromptSuite(mensShirt, 'all');
   for (const plan of menPromptSuite.patterns) {
     for (const stagePlan of plan.stages) {
-      assert.equal(stagePlan.suggestions.length, 140);
+      assert.equal(stagePlan.suggestions.length, 110);
       assert.equal(
         stagePlan.suggestions.some((s) => /^wnd_/i.test(s.style.id)),
         false,

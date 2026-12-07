@@ -220,7 +220,7 @@ export const STUDIO_VIDEO_PATTERNS: StudioPatternMeta[] = [
         labelMy: 'သိချင်စိတ်နှိုးဆွခြင်း',
         shortRoleMy: 'အစိတ်အပိုင်းတစ်ခု သို့မဟုတ် ထူးခြားချက်ကိုပဲ အရင်ပြပြီး ဘာလဲဆိုတာ သိချင်လာစေရန်',
         promptGoalEn:
-          'Stage 1 (Curiosity) of Curiosity → Reveal → Satisfaction: Do NOT spoil the full product immediately; open with an intriguing close-up detail, partial silhouette, tactile texture, or teaser angle that makes viewers wonder what the product is.',
+          'Stage 1 (Curiosity) of Curiosity → Reveal → Satisfaction: Filmed casually on a handheld smartphone without spoiling the full product immediately—open with a natural close-up detail, partial peek out of a bag or parcel, or tactile texture that makes viewers wonder what it is.',
         voiceoverGoalEn:
           'Lead the opening beat with genuine curiosity and intrigue about a standout detail or hidden charm, then smoothly transition into the full reveal and satisfying closing payoff.',
       },
@@ -231,7 +231,7 @@ export const STUDIO_VIDEO_PATTERNS: StudioPatternMeta[] = [
         labelMy: 'Product တစ်ခုလုံး ဖော်ပြခြင်း',
         shortRoleMy: 'Product တစ်ခုလုံးရဲ့ ပုံစံ၊ အတွင်းပိုင်းနဲ့ အဓိကထူးခြားချက်ကို ရှင်းရှင်းလင်းလင်း ဖော်ပြရန်',
         promptGoalEn:
-          'Stage 2 (Reveal) of Curiosity → Reveal → Satisfaction: Clearly unveil the complete product from the reference image—showing its full form, smart compartments/features, or clear 360/two-hand presentation that answers the viewer’s curiosity.',
+          'Stage 2 (Reveal) of Curiosity → Reveal → Satisfaction: Clearly unveil the complete product from the reference image in a natural smartphone clip—showing its full form, smart compartments/features, or clear two-hand turn that answers the viewer’s curiosity.',
         voiceoverGoalEn:
           'Deliver a crisp, fulfilling reveal beat in the middle of the Curiosity → Reveal → Satisfaction flow, clearly explaining what makes this product special before landing on a rewarding ending.',
       },
@@ -240,9 +240,9 @@ export const STUDIO_VIDEO_PATTERNS: StudioPatternMeta[] = [
         stepNumber: 3,
         labelEn: 'Satisfaction',
         labelMy: 'ကျေနပ်မှုနှင့် အလှအပ ပေးခြင်း',
-        shortRoleMy: 'အသေးစိတ်အလှအပနဲ့ ဝယ်ချင်စိတ်ဖြစ်စေမယ့် ကျေနပ်ဖွယ် Hero မြင်ကွင်းဖြင့် အဆုံးသတ်ရန်',
+        shortRoleMy: 'အသေးစိတ်အလှအပနဲ့ ဝယ်ချင်စိတ်ဖြစ်စေမယ့် သဘာဝနေရောင်ခြည် ဖုန်းရိုက်မြင်ကွင်းဖြင့် အဆုံးသတ်ရန်',
         promptGoalEn:
-          'Stage 3 (Satisfaction) of Curiosity → Reveal → Satisfaction: Deliver a gratifying, tactile finishing hero shot showcasing the complete beauty, smooth finish, and desirable atmosphere of the exact product in the reference image.',
+          'Stage 3 (Satisfaction) of Curiosity → Reveal → Satisfaction: Deliver a gratifying, natural daylight smartphone finishing shot showcasing the complete real-life texture, clean finish, and everyday appeal of the exact product in the reference image.',
         voiceoverGoalEn:
           'Build toward a deeply satisfying closing beat in the Curiosity → Reveal → Satisfaction flow—highlighting why it feels rewarding to own and ending with a warm, effortless TikTok Shop CTA.',
       },
@@ -309,7 +309,7 @@ export const STUDIO_VIDEO_PATTERNS: StudioPatternMeta[] = [
         labelMy: 'မျက်စိဖမ်းစားမည့် မြင်ကွင်း',
         shortRoleMy: 'ပထမ ၂ စက္ကန့်အတွင်း Scroll ချက်ချင်းရပ်သွားစေမယ့် Impact/Texture/Motion မြင်ကွင်းဖြင့် စရန်',
         promptGoalEn:
-          'Stage 1 (Visual Hook) of Visual Hook → Action → Beauty: Deliver an immediate, scroll-stopping visual entrance—crisp motion, striking light glint, macro texture, or dynamic reveal—featuring the exact product in the reference image.',
+          'Stage 1 (Visual Hook) of Visual Hook → Action → Beauty: Deliver an immediate, natural real-life smartphone scroll-stopper—quick hand grab, bag pull, desk swap, or sunlit close-up—featuring the exact product in the reference image with zero artificial effects.',
         voiceoverGoalEn:
           'Start the Visual Hook → Action → Beauty script with a crisp, punchy visual-led opening line that complements an instant eye-catching shot, flowing smoothly into the action feel and beauty finish.',
       },
@@ -320,7 +320,7 @@ export const STUDIO_VIDEO_PATTERNS: StudioPatternMeta[] = [
         labelMy: 'လက်တွေ့ကိုင်တွယ်/အသုံးပြုပြခြင်း',
         shortRoleMy: 'လက်နဲ့ကိုင်တွယ်လှုပ်ရှားပုံ၊ ဝတ်ဆင်/လိမ်း/အသုံးပြုပြပုံကို သွက်သွက်လက်လက် ပြသရန်',
         promptGoalEn:
-          'Stage 2 (Action) of Visual Hook → Action → Beauty: Capture smooth, natural motion of the exact product in the reference image being held, applied, worn, poured, or moved in real life so viewers feel its tactile performance.',
+          'Stage 2 (Action) of Visual Hook → Action → Beauty: Capture smooth, natural handheld or propped smartphone motion of the exact product in the reference image being held, applied, worn, opened, or used in everyday life so viewers feel its real performance.',
         voiceoverGoalEn:
           'Center the Visual Hook → Action → Beauty voiceover on sensory, kinetic feel—how smoothly it applies, fits, moves, or handles in real life—before elevating to its final beauty payoff.',
       },
@@ -328,10 +328,10 @@ export const STUDIO_VIDEO_PATTERNS: StudioPatternMeta[] = [
         id: 'beauty',
         stepNumber: 3,
         labelEn: 'Beauty',
-        labelMy: 'Product အလှဆုံး Hero Shot',
-        shortRoleMy: 'Product ရဲ့ ဒီဇိုင်း၊ အရောင်နဲ့ အဆင့်အတန်းကို အလှဆုံးပေါ်လွင်စေမယ့် Hero Shot ဖြင့် ပိတ်ရန်',
+        labelMy: 'သဘာဝအလင်းရောင် အလှဆုံး Close-Up',
+        shortRoleMy: 'ပြတင်းပေါက်နေရောင်ခြည်နဲ့ သဘာဝအတိုင်း Product ရဲ့ အလှဆုံးအသေးစိတ်ကို ဖုန်းနဲ့ရိုက်ပိတ်ရန်',
         promptGoalEn:
-          'Stage 3 (Beauty) of Visual Hook → Action → Beauty: Finish on an iconic, elevated editorial beauty hero shot bathed in flattering light where the exact product in the reference image looks undeniably desirable.',
+          'Stage 3 (Beauty) of Visual Hook → Action → Beauty: Finish on a calm, flattering natural window-daylight smartphone close-up where the exact product in the reference image looks genuinely appealing in real everyday surroundings.',
         voiceoverGoalEn:
           'Bring the Visual Hook → Action → Beauty arc to an aspirational, aesthetically pleasing close—celebrating the finished look/vibe and inviting viewers naturally to the yellow basket.',
       },
@@ -577,15 +577,15 @@ function buildProductStageTipMy(
     case 'visual_hook':
       switch (subtype) {
         case 'fragrance_jewelry':
-          return 'အလင်းတန်း၊ စပရေးမှုန် သို့မဟုတ် တောက်ပတဲ့အနီးကပ်လှုပ်ရှားမှုနဲ့ ချက်ချင်း မျက်စိဖမ်းစားပါ။';
+          return 'ပြတင်းပေါက်နေရောင်ခြည်အောက် လက်နဲ့ကိုင်လှည့်ပြပုံ သို့မဟုတ် အိတ်/ဗူးထဲကဆွဲထုတ်ပြပုံနဲ့ ချက်ချင်းမျက်စိဖမ်းစားပါ။';
         case 'skincare_makeup':
-          return 'Texture စီးဆင်းပုံ၊ ရေစက်လှုပ်ရှားမှု သို့မဟုတ် Macro Glow မြင်ကွင်းနဲ့ ချက်ချင်း Scroll ရပ်စေပါ။';
+          return 'မှန်တင်ခုံ/ပြတင်းပေါက်အလင်းမှာ ဖုန်းကင်မရာရှေ့ကပ်ပြပုံ သို့မဟုတ် အဖုံးဖွင့်စမ်းပြပုံနဲ့ ချက်ချင်း Scroll ရပ်စေပါ။';
         case 'clothing_apparel':
-          return 'အထည်သားလွင့်ခါပုံ၊ Transition သို့မဟုတ် ပြတ်သားတဲ့ Outfit Hook နဲ့ စစချင်း ဆွဲဆောင်ပါ။';
+          return 'အခန်းမှန်ရှေ့ အထည်သားကိုင်ပြပုံ သို့မဟုတ် လက်နဲ့ဆွဲယူဝတ်ပြတဲ့ သဘာဝ Hook နဲ့ စစချင်း ဆွဲဆောင်ပါ။';
         case 'food_beverage':
-          return 'လောင်းချလိုက်ပုံ၊ ကြွပ်ရွအနီးကပ် သို့မဟုတ် အရသာပေါ်လွင်တဲ့ Motion Hook နဲ့ ချက်ချင်းဖမ်းစားပါ။';
+          return 'ရေခဲသေတ္တာ/မီးဖိုချောင်ကနေ လက်နဲ့ဆွဲယူပြပုံ သို့မဟုတ် စားပွဲပေါ်တင်ဖွင့်ပြတဲ့ သဘာဝ Hook နဲ့ ချက်ချင်းဖမ်းစားပါ။';
         default:
-          return 'ပထမ ၂ စက္ကန့်မှာပဲ မျက်စိဖမ်းစားမယ့် ပြတ်သားတဲ့ Motion / Lighting / Macro Hook နဲ့ စပါ။';
+          return 'AI Effect မပါဘဲ ပထမ ၃ စက္ကန့်မှာ ကိုယ်တိုင်ဖုန်းနဲ့ရိုက်တဲ့ သဘာဝလက်လှုပ်ရှားမှု Hook နဲ့ စပါ။';
       }
 
     case 'action':
@@ -605,19 +605,19 @@ function buildProductStageTipMy(
     case 'beauty':
       switch (subtype) {
         case 'fragrance_jewelry':
-          return 'Luxury Editorial အလင်းအမှောင်နဲ့ ပုလင်း/လက်ဝတ်ရဲ့ အလှဆုံး Iconic Hero Shot ဖြင့် ပိတ်ပါ။';
+          return 'ပြတင်းပေါက်နေရောင်ခြည်နဲ့ မှန်တင်ခုံပေါ်မှာ ပုလင်း/လက်ဝတ်ရဲ့ အလှဆုံး သဘာဝဖုန်းရိုက် Close-Up ဖြင့် ပိတ်ပါ။';
         case 'skincare_makeup':
-          return 'သန့်ရှင်းတောက်ပတဲ့ Studio/Golden Light ထဲမှာ Product ရဲ့ အလှဆုံး Beauty Hero Shot ဖြင့် ပိတ်ပါ။';
+          return 'မနက်ခင်းပြတင်းပေါက်အလင်းရောင်အောက်မှာ Product ရဲ့ အရောင်အမှန်နဲ့ သပ်ရပ်လှပမှုကို ဖုန်း Close-Up ဖြင့် ပိတ်ပါ။';
         case 'clothing_apparel':
-          return 'အလင်းရောင်လှလှထဲမှာ အထည်သားနဲ့ ဒီဇိုင်းအလှဆုံးပေါ်လွင်မယ့် Lookbook Hero Shot ဖြင့် ပိတ်ပါ။';
+          return 'အခန်းနေရောင်ခြည်လှလှအောက် မှန်ရှေ့မှာ အထည်သားနဲ့ Fit အလှဆုံးပေါ်လွင်မယ့် Neck-Down Shot ဖြင့် ပိတ်ပါ။';
         default:
-          return 'Product ရဲ့ ဒီဇိုင်းနဲ့ အရည်အသွေးကို အလှဆုံးပေါ်လွင်စေမယ့် Premium Hero Shot ဖြင့် အဆုံးသတ်ပါ။';
+          return 'သဘာဝနေရောင်ခြည်နဲ့ နေ့စဉ်အိမ်တွင်းမြင်ကွင်းမှာ Product ရဲ့ အလှဆုံးအသေးစိတ်ကို ဖုန်းနဲ့ရိုက်ပြီး အဆုံးသတ်ပါ။';
       }
   }
 }
 
 // ============================================================================
-// PROMPT STYLE STAGE SCORING (from curated 150 Core 6 styles)
+// PROMPT STYLE STAGE SCORING (from 120 authentic smartphone UGC styles)
 // ============================================================================
 
 const APPAREL_ONLY_PROMPT_CATEGORIES: ReadonlySet<PromptStyleCategoryId> = new Set([
@@ -633,14 +633,13 @@ interface StagePromptRule {
 const STAGE_PROMPT_RULES: Record<StudioPatternStageId, StagePromptRule> = {
   curiosity: {
     preferredCategories: [
-      'scroll_stop_hooks',
-      'aesthetic_closeup',
+      'natural_phone_hooks',
       'first_person_pov',
       'two_hand_demo',
       'raw_phone_ugc',
     ],
     keywordPattern:
-      /\b(macro|close.?up|detail|teaser|silhouette|shadow|zipper|stitch|mystery|peek|focus|zoom|hook|scroll|texture|glint|edge|unveil|partial|whisper|tactile|dramatic|reveal|curiosity|opener)\b/i,
+      /\b(peek|close.?up|detail|teaser|shadow|zipper|stitch|parcel|pouch|pull|hook|drawer|pocket|tote|texture|turn|unveil|back|tactile|tap|curiosity|opener)\b/i,
   },
   reveal: {
     preferredCategories: [
@@ -648,31 +647,30 @@ const STAGE_PROMPT_RULES: Record<StudioPatternStageId, StagePromptRule> = {
       'first_person_pov',
       'apparel_tryon',
       'raw_phone_ugc',
-      'aesthetic_closeup',
+      'natural_phone_hooks',
     ],
     keywordPattern:
-      /\b(reveal|unbox|open|pull|full|orbit|360|turn|present|display|showcase|hero|hold|show|parcel|box|front|angle|inside|compartment|unfold|try.?on)\b/i,
+      /\b(reveal|unbox|open|pull|full|360|turn|present|show|hold|parcel|box|front|angle|inside|unwrap|unfold|try.?on|scale|haul|mailer|tape)\b/i,
   },
   satisfaction: {
     preferredCategories: [
-      'aesthetic_closeup',
-      'raw_phone_ugc',
       'two_hand_demo',
+      'raw_phone_ugc',
       'apparel_tryon',
       'first_person_pov',
     ],
     keywordPattern:
-      /\b(glow|beauty|aesthetic|satisfying|golden|warm|cozy|luxury|smooth|finish|editorial|calm|sunlight|drape|radiant|silk|velvet|serene|clean|soft|elegant|polished)\b/i,
+      /\b(sunlit|window|daylight|asmr|calm|cozy|warm|morning|smooth|linen|quiet|soft|tidy|tactile|drape|mirror|vanity|wood|natural|clean|balcony|closeup)\b/i,
   },
   problem: {
     preferredCategories: [
-      'scroll_stop_hooks',
+      'natural_phone_hooks',
       'raw_phone_ugc',
       'first_person_pov',
       'two_hand_demo',
     ],
     keywordPattern:
-      /\b(raw|phone|handheld|daily|morning|mess|busy|real|relatable|commute|desk|home|routine|pov|ugc|quick|mirror|bed|kitchen|street|carry|everyday|authentic|candid|vlog|problem|opener|hook|clutter|rescue|struggle)\b/i,
+      /\b(raw|phone|handheld|daily|morning|rush|clutter|swap|real|relatable|commute|desk|home|routine|pov|ugc|quick|mirror|bed|kitchen|street|carry|everyday|candid|skeptic|problem|hook|tidy)\b/i,
   },
   solution: {
     preferredCategories: [
@@ -680,32 +678,29 @@ const STAGE_PROMPT_RULES: Record<StudioPatternStageId, StagePromptRule> = {
       'first_person_pov',
       'raw_phone_ugc',
       'apparel_tryon',
-      'aesthetic_closeup',
     ],
     keywordPattern:
-      /\b(demo|test|use|apply|action|hand|hands|how|fit|wear|pack|organize|pour|wipe|press|switch|check|feature|proof|try|hold|practical|closeup|detail|work)\b/i,
+      /\b(demo|test|use|apply|action|hand|hands|how|fit|wear|pack|tidy|open|close|check|click|zip|peel|weight|feature|proof|try|hold|practical|closeup|detail|work)\b/i,
   },
   result: {
     preferredCategories: [
       'raw_phone_ugc',
-      'aesthetic_closeup',
       'two_hand_demo',
       'apparel_tryon',
       'first_person_pov',
     ],
     keywordPattern:
-      /\b(result|clean|calm|organized|glow|confident|comfort|ready|polished|smooth|happy|effortless|fresh|outdoor|cafe|morning|sunlit|walk|daily|lifestyle|cozy|relaxed)\b/i,
+      /\b(result|clean|calm|tidy|comfort|ready|smooth|effortless|fresh|outdoor|cafe|morning|sunlit|walk|daily|lifestyle|cozy|relaxed|balcony|shelf|mirror|daylight)\b/i,
   },
   visual_hook: {
     preferredCategories: [
-      'scroll_stop_hooks',
+      'natural_phone_hooks',
       'first_person_pov',
-      'aesthetic_closeup',
       'two_hand_demo',
       'raw_phone_ugc',
     ],
     keywordPattern:
-      /\b(hook|impact|splash|drop|macro|whip|transition|flash|spark|dramatic|kinetic|fast|snap|freeze|burst|stop|dynamic|pulse|sweep|explosion|glint|bold|scroll|opener)\b/i,
+      /\b(hook|grab|pull|slide|wipe|tap|turn|peek|swap|reach|drop|unzip|double|take|spot|pick|closeup|opener|pocket|tote|drawer|fridge|parcel)\b/i,
   },
   action: {
     preferredCategories: [
@@ -713,20 +708,20 @@ const STAGE_PROMPT_RULES: Record<StudioPatternStageId, StagePromptRule> = {
       'two_hand_demo',
       'raw_phone_ugc',
       'apparel_tryon',
-      'scroll_stop_hooks',
+      'natural_phone_hooks',
     ],
     keywordPattern:
-      /\b(action|motion|walk|move|spin|apply|pour|hold|use|try|wear|glide|sweep|dynamic|hand|hands|pov|active|grab|lift|turn|stride|routine|demo)\b/i,
+      /\b(action|walk|move|turn|apply|hold|use|try|wear|glide|hand|hands|pov|grab|lift|roll|tuck|step|routine|demo|scissors|peel|twist|pump|zip)\b/i,
   },
   beauty: {
     preferredCategories: [
-      'aesthetic_closeup',
-      'apparel_tryon',
       'two_hand_demo',
       'raw_phone_ugc',
+      'apparel_tryon',
+      'first_person_pov',
     ],
     keywordPattern:
-      /\b(luxury|beauty|editorial|golden|velvet|silk|marble|sunlight|botanical|hero|iconic|sculpture|minimal|radiant|glamour|portrait|museum|gallery|champagne|crystal|dreamy)\b/i,
+      /\b(sunlit|window|daylight|morning|calm|quiet|linen|mirror|vanity|asmr|tactile|drape|stitch|weave|closeup|soft|cozy|balcony|dresser|warm|natural)\b/i,
   },
 };
 
@@ -815,9 +810,9 @@ function scorePromptStyleForProduct(
     }
   } else if (focus.subtype === 'skincare_makeup' || focus.subtype === 'fragrance_jewelry') {
     if (
-      style.styleCategory === 'aesthetic_closeup' ||
       style.styleCategory === 'two_hand_demo' ||
-      style.styleCategory === 'raw_phone_ugc'
+      style.styleCategory === 'raw_phone_ugc' ||
+      style.styleCategory === 'natural_phone_hooks'
     ) {
       score += 16;
     }
@@ -834,15 +829,15 @@ function scorePromptStyleForProduct(
       style.styleCategory === 'two_hand_demo' ||
       style.styleCategory === 'first_person_pov' ||
       style.styleCategory === 'raw_phone_ugc' ||
-      style.styleCategory === 'scroll_stop_hooks'
+      style.styleCategory === 'natural_phone_hooks'
     ) {
       score += 16;
     }
   } else if (focus.subtype === 'food_beverage') {
     if (
-      style.styleCategory === 'aesthetic_closeup' ||
       style.styleCategory === 'first_person_pov' ||
-      style.styleCategory === 'raw_phone_ugc'
+      style.styleCategory === 'raw_phone_ugc' ||
+      style.styleCategory === 'two_hand_demo'
     ) {
       score += 16;
     }
@@ -888,7 +883,7 @@ function buildStagePromptReasonMy(
     case 'action':
       return `Step 2 (Action) · ${categoryMeta.labelEn} ဖြင့် လက်တွေ့အသုံးပြုပုံ ပြရန်`;
     case 'beauty':
-      return `Step 3 (Beauty) · ${categoryMeta.labelEn} ဖြင့် အလှဆုံး Hero Shot ပိတ်ရန်`;
+      return `Step 3 (Beauty) · ${categoryMeta.labelEn} ဖြင့် သဘာဝအလင်းရောင် အလှဆုံး Close-Up ပိတ်ရန်`;
   }
 }
 
@@ -911,7 +906,7 @@ export function getProductPatternPromptSuite(
     ),
   );
 
-  // Pre-score base product relevance once across all 1,600 styles
+  // Pre-score base product relevance once across all 120 authentic smartphone UGC styles
   const baseScored = READY_MADE_PROMPT_STYLES.map((style) => ({
     style,
     baseScore: scorePromptStyleForProduct(

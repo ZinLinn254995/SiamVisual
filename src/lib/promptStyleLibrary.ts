@@ -1,70 +1,21 @@
 import { mergeProductImageUrlLists } from './storage';
 import type { CategoryKey, ProductItem } from '../types';
 import {
-  ASMR_TOPUP_READY_MADE_PROMPT_STYLES,
-  type AsmrTopupPromptStyleId,
-} from './promptStyleAsmrTopup';
+  AUTHENTIC_UGC_PART1_STYLES,
+  type AuthenticUgcPart1StyleId,
+} from './promptStyleAuthenticUgcPart1';
 import {
-  LUXURY_TOPUP_READY_MADE_PROMPT_STYLES,
-  type LuxuryTopupPromptStyleId,
-} from './promptStyleLuxuryTopup';
-import {
-  UNBOXING_DEMO_READY_MADE_PROMPT_STYLES,
-  type UnboxingDemoPromptStyleId,
-} from './promptStyleUnboxingDemo';
-import {
-  APPAREL_DISPLAY_READY_MADE_PROMPT_STYLES,
-  type ApparelDisplayPromptStyleId,
-} from './promptStyleApparelDisplay';
-import {
-  MENS_NECKDOWN_READY_MADE_PROMPT_STYLES,
-  type MensNeckdownPromptStyleId,
-} from './promptStyleMensNeckdown';
-import {
-  WOMENS_NECKDOWN_READY_MADE_PROMPT_STYLES,
-  type WomensNeckdownPromptStyleId,
-} from './promptStyleWomensNeckdown';
-import {
-  TWO_HAND_STUDIO_READY_MADE_PROMPT_STYLES,
-  type TwoHandStudioPromptStyleId,
-} from './promptStyleTwoHandStudio';
-import {
-  TWO_HAND_LIFESTYLE_READY_MADE_PROMPT_STYLES,
-  type TwoHandLifestylePromptStyleId,
-} from './promptStyleTwoHandLifestyle';
-import {
-  POV_VIEW_READY_MADE_PROMPT_STYLES,
-  type PovViewPromptStyleId,
-} from './promptStylePovView';
-import {
-  POV_ACTION_READY_MADE_PROMPT_STYLES,
-  type PovActionPromptStyleId,
-} from './promptStylePovAction';
-import {
-  RAW_PHONE_HOME_READY_MADE_PROMPT_STYLES,
-  type RawPhoneHomePromptStyleId,
-} from './promptStyleRawPhoneHome';
-import {
-  RAW_PHONE_OUTDOOR_READY_MADE_PROMPT_STYLES,
-  type RawPhoneOutdoorPromptStyleId,
-} from './promptStyleRawPhoneOutdoor';
-import {
-  HOOK_SCROLL_STOP_READY_MADE_PROMPT_STYLES,
-  type HookScrollStopPromptStyleId,
-} from './promptStyleHookScrollStop';
-import {
-  HOOK_CURIOSITY_PROBLEM_READY_MADE_PROMPT_STYLES,
-  type HookCuriosityProblemPromptStyleId,
-} from './promptStyleHookCuriosityProblem';
+  AUTHENTIC_UGC_PART2_STYLES,
+  type AuthenticUgcPart2StyleId,
+} from './promptStyleAuthenticUgcPart2';
 
 export type ProductCategoryKey = Exclude<CategoryKey, 'all'>;
 
 export type PromptStyleCategoryId =
-  | 'scroll_stop_hooks'
+  | 'natural_phone_hooks'
   | 'raw_phone_ugc'
   | 'first_person_pov'
   | 'two_hand_demo'
-  | 'aesthetic_closeup'
   | 'apparel_tryon';
 
 export interface PromptStyleCategoryMeta {
@@ -75,34 +26,29 @@ export interface PromptStyleCategoryMeta {
 
 export const PROMPT_STYLE_CATEGORIES: PromptStyleCategoryMeta[] = [
   {
-    id: 'scroll_stop_hooks',
-    labelEn: 'Scroll-Stop Hooks',
-    labelMy: 'ပထမ ၂ စက္ကန့် Scroll ရပ်စေမည့် Hook များ',
+    id: 'natural_phone_hooks',
+    labelEn: 'Natural Phone Hooks (0-3s)',
+    labelMy: 'သဘာဝ ဖုန်းရိုက် Hook အဖွင့်များ (0-3s)',
   },
   {
     id: 'raw_phone_ugc',
-    labelEn: 'Raw Phone UGC',
-    labelMy: 'ကိုယ်တိုင်ဖုန်းနဲ့ရိုက် သဘာဝ UGC',
+    labelEn: 'Home & Daily Phone Clips',
+    labelMy: 'အိမ်တွင်း/အပြင် ကိုယ်တိုင်ဖုန်းနဲ့ရိုက် Clips',
   },
   {
     id: 'first_person_pov',
-    labelEn: 'First-Person POV',
+    labelEn: 'Natural First-Person POV',
     labelMy: 'ကိုယ်တိုင်ကိုင်သုံးနေသလို POV မြင်ကွင်း',
   },
   {
     id: 'two_hand_demo',
-    labelEn: 'Two-Hand Demo & Unboxing',
-    labelMy: 'လက်နှစ်ဖက်ဖြင့် ကိုင်ပြ/စမ်းပြ/Unboxing',
-  },
-  {
-    id: 'aesthetic_closeup',
-    labelEn: 'Clean Aesthetic & ASMR',
-    labelMy: 'ASMR အနီးကပ် Texture နှင့် အလှ Hero Shot',
+    labelEn: 'Hands-On Demo, Unboxing & ASMR',
+    labelMy: 'လက်နှစ်ဖက် ကိုင်ပြ/ဖောက်ပြ/သဘာဝ ASMR',
   },
   {
     id: 'apparel_tryon',
-    labelEn: 'Apparel Try-On (Neck-Down)',
-    labelMy: 'အဝတ်အထည် Neck-Down ဝတ်ပြမှု',
+    labelEn: 'Mirror Apparel Try-On (Neck-Down)',
+    labelMy: 'အခန်းမှန်ရှေ့ အဝတ်အထည် Neck-Down ဝတ်ပြမှု',
   },
 ];
 
@@ -126,29 +72,7 @@ export type PromptProductProfile =
   | 'pet_care'
   | 'general';
 
-export type BasePromptStyleId =
-  | 'cinematic_luxury_reveal'
-  | 'macro_detail_showcase'
-  | 'studio_spotlight'
-  | 'dynamic_camera_orbit'
-  | 'glass_and_reflection';
-
-export type PromptStyleId =
-  | BasePromptStyleId
-  | AsmrTopupPromptStyleId
-  | LuxuryTopupPromptStyleId
-  | UnboxingDemoPromptStyleId
-  | ApparelDisplayPromptStyleId
-  | MensNeckdownPromptStyleId
-  | WomensNeckdownPromptStyleId
-  | TwoHandStudioPromptStyleId
-  | TwoHandLifestylePromptStyleId
-  | PovViewPromptStyleId
-  | PovActionPromptStyleId
-  | RawPhoneHomePromptStyleId
-  | RawPhoneOutdoorPromptStyleId
-  | HookScrollStopPromptStyleId
-  | HookCuriosityProblemPromptStyleId;
+export type PromptStyleId = AuthenticUgcPart1StyleId | AuthenticUgcPart2StyleId;
 
 export interface ReadyMadePromptStyle {
   id: PromptStyleId;
@@ -166,7 +90,7 @@ export interface ReadyMadePromptStyle {
 export interface PromptGenerationContext {
   profile: PromptProductProfile;
   category: ProductCategoryKey;
-  /** Short natural surface/setting accent tuned to the product type, always universal-safe. */
+  /** Short natural everyday home/room/daylight setting tuned to the product type, always real-life UGC safe. */
   atmosphereCue: string;
 }
 
@@ -192,55 +116,55 @@ const PROFILE_META: Record<PromptProductProfile, ProductProfileMeta> = {
     profile: 'skincare_beauty',
     labelMy: 'အလှကုန်နှင့် အသားအရေထိန်းသိမ်းမှု',
     labelEn: 'Beauty & Skincare',
-    atmosphereCue: 'clean beauty-commercial studio ambiance',
+    atmosphereCue: 'natural window-lit vanity mirror and everyday bathroom setting',
   },
   fragrance_jewelry: {
     profile: 'fragrance_jewelry',
-    labelMy: 'ရေမွှေး၊ လက်ဝတ်ရတနာနှင့် ဇိမ်ခံပစ္စည်း',
-    labelEn: 'Fragrance, Jewelry & Luxury',
-    atmosphereCue: 'refined luxury boutique studio ambiance',
+    labelMy: 'ရေမွှေး၊ လက်ဝတ်ရတနာနှင့် အသုံးအဆောင်',
+    labelEn: 'Fragrance, Jewelry & Accessories',
+    atmosphereCue: 'soft morning window light on a tidy wooden dresser',
   },
   beverage_food: {
     profile: 'beverage_food',
     labelMy: 'အစားအသောက်နှင့် အဖျော်ယမကာ',
     labelEn: 'Food & Beverage',
-    atmosphereCue: 'fresh high-speed commercial studio ambiance',
+    atmosphereCue: 'casual sunlit home kitchen counter and dining table setting',
   },
   electronics_gadget: {
     profile: 'electronics_gadget',
     labelMy: 'နည်းပညာနှင့် အီလက်ထရောနစ်ပစ္စည်း',
     labelEn: 'Tech & Gadgets',
-    atmosphereCue: 'sleek modern flagship tech commercial ambiance',
+    atmosphereCue: 'everyday home study desk with soft natural room light',
   },
   home_kitchen: {
     profile: 'home_kitchen',
     labelMy: 'အိမ်သုံးနှင့် မီးဖိုချောင်ပစ္စည်း',
     labelEn: 'Home & Kitchen',
-    atmosphereCue: 'polished lifestyle commercial studio ambiance',
+    atmosphereCue: 'lived-in cozy home counter and sunlit living room setting',
   },
   fashion_apparel: {
     profile: 'fashion_apparel',
     labelMy: 'ဖက်ရှင်၊ အဝတ်အထည်နှင့် အသုံးအဆောင်',
     labelEn: 'Fashion & Accessories',
-    atmosphereCue: 'high-fashion editorial studio ambiance',
+    atmosphereCue: 'bright natural daylight bedroom mirror and everyday closet setting',
   },
   wellness_supplement: {
     profile: 'wellness_supplement',
     labelMy: 'ကျန်းမာရေးနှင့် ဖြည့်စွက်အာဟာရ',
     labelEn: 'Wellness & Supplements',
-    atmosphereCue: 'clean natural wellness commercial ambiance',
+    atmosphereCue: 'calm sunlit morning kitchen counter and bedside table setting',
   },
   pet_care: {
     profile: 'pet_care',
     labelMy: 'အိမ်မွေးတိရစ္ဆာန် အသုံးအဆောင်',
     labelEn: 'Pet Care & Supplies',
-    atmosphereCue: 'warm playful commercial studio ambiance',
+    atmosphereCue: 'cozy sunlit living room floor and everyday home corner',
   },
   general: {
     profile: 'general',
     labelMy: 'အထွေထွေ Product',
     labelEn: 'General Product',
-    atmosphereCue: 'premium commercial studio ambiance',
+    atmosphereCue: 'casual everyday home table with soft natural window daylight',
   },
 };
 
@@ -400,172 +324,21 @@ export function getValidProductReferenceImages(product: ProductItem): string[] {
   });
 }
 
-type BaseStyleDefinition = Omit<ReadyMadePromptStyle, 'id' | 'styleCategory' | 'number'> & {
-  id: BasePromptStyleId;
-};
-
-const CORE_BASE_COMMERCIAL_STYLES: BaseStyleDefinition[] = [
-  {
-    id: 'cinematic_luxury_reveal',
-    name: 'Cinematic Luxury Reveal',
-    descMy: 'ဇိမ်ခံဆန်သော အလင်းရောင်နှင့် Product Reveal',
-    bestForCategories: ['beauty', 'fashion', 'gadget'],
-    bestForProfiles: ['fragrance_jewelry', 'skincare_beauty', 'fashion_apparel', 'electronics_gadget'],
-    bestForLabelMy: 'ရေမွှေး၊ လက်ဝတ်ရတနာ၊ နာရီ၊ အလှကုန်နှင့် Premium Product များ',
-    bestForLabelEn: 'Perfume, Jewelry, Watches, Skincare & Premium Goods',
-    buildPrompt: ({ atmosphereCue }) =>
-      `Create a cinematic luxury product reveal using the exact reference image, with dramatic golden light sweeping across the product, a slow elegant camera push-in, subtle floating golden particles, and ${atmosphereCue}, preserving the original product design, logo, colors, and packaging perfectly.`,
-  },
-  {
-    id: 'macro_detail_showcase',
-    name: 'Macro Detail Showcase',
-    descMy: 'Product အသေးစိတ်ကို အနီးကပ်ပြသသောပုံစံ',
-    bestForCategories: ['fashion', 'beauty', 'gadget', 'home'],
-    bestForProfiles: ['fragrance_jewelry', 'electronics_gadget', 'fashion_apparel', 'skincare_beauty', 'home_kitchen'],
-    bestForLabelMy: 'လက်ဝတ်ရတနာ၊ နာရီ၊ သားရေအိတ်၊ Skincare Texture နှင့် အရည်အသွေးမြင့် Gadget များ',
-    bestForLabelEn: 'Jewelry, Watches, Leather Goods, Skincare Packaging & Precision Tech',
-    buildPrompt: ({ atmosphereCue }) =>
-      `Capture an ultra-clean macro product showcase of the exact product in the reference image, with a silky slow close-up camera glide highlighting its crisp edges, refined texture, and craftsmanship in a ${atmosphereCue}, preserving every original detail, logo, color, and proportion faithfully.`,
-  },
-  {
-    id: 'studio_spotlight',
-    name: 'Studio Spotlight',
-    descMy: 'Professional Studio မီးအလင်းရောင်ဖြင့် ပြသခြင်း',
-    bestForCategories: ['home', 'gadget', 'fashion', 'beauty', 'wellness', 'pet'],
-    bestForProfiles: [
-      'home_kitchen',
-      'electronics_gadget',
-      'fashion_apparel',
-      'skincare_beauty',
-      'wellness_supplement',
-      'pet_care',
-      'beverage_food',
-      'fragrance_jewelry',
-      'general',
-    ],
-    bestForLabelMy: 'Product အမျိုးအစားအားလုံး (Clean Commercial & E-commerce Hero Shot)',
-    bestForLabelEn: 'All Product Categories (Clean E-Commerce Hero Commercial)',
-    buildPrompt: () =>
-      `Showcase the exact product in the reference image on a clean minimalist pedestal under a sculpted professional studio spotlight with soft crisp rim lighting and gentle shadows, using a steady cinematic camera push-in that preserves the original product design, logo, colors, and packaging with total accuracy.`,
-  },
-  {
-    id: 'dynamic_camera_orbit',
-    name: 'Dynamic Camera Orbit',
-    descMy: 'Product ပတ်လည် ကင်မရာလှည့်ပတ်ရိုက်ကူးသောပုံစံ',
-    bestForCategories: ['gadget', 'fashion', 'home', 'beauty', 'pet', 'wellness'],
-    bestForProfiles: [
-      'electronics_gadget',
-      'fashion_apparel',
-      'home_kitchen',
-      'skincare_beauty',
-      'fragrance_jewelry',
-      'beverage_food',
-      'wellness_supplement',
-      'pet_care',
-      'general',
-    ],
-    bestForLabelMy: '360° ပုံစံပြသလိုသော Product အားလုံး (Gadget၊ ဖိနပ်၊ အိတ်၊ အိမ်သုံးနှင့် အလှကုန်)',
-    bestForLabelEn: 'All Products Needing a 360° Hero Showcase (Tech, Bags, Home & Beauty)',
-    buildPrompt: ({ atmosphereCue }) =>
-      `Create a smooth dynamic commercial shot where the camera performs an energetic yet silky 360-degree orbit around the exact product in the reference image inside a ${atmosphereCue}, keeping sharp focus on the product while preserving its original shape, design, logo, colors, and packaging perfectly.`,
-  },
-  {
-    id: 'glass_and_reflection',
-    name: 'Glass & Reflection',
-    descMy: 'မှန်သားနှင့် အလင်းပြန်ဟပ်မှု Effects',
-    bestForCategories: ['beauty', 'gadget', 'home', 'fashion'],
-    bestForProfiles: ['fragrance_jewelry', 'skincare_beauty', 'electronics_gadget', 'home_kitchen'],
-    bestForLabelMy: 'ဖန်ပုလင်း Skincare/ရေမွှေး၊ မျက်မှန်၊ နာရီ၊ ဖုန်းနှင့် မှန်သားပစ္စည်းများ',
-    bestForLabelEn: 'Glass Bottles, Eyewear, Watches, Smartphones & Glassware',
-    buildPrompt: () =>
-      `Showcase the exact product in the reference image resting on a crystal-clear reflective glass surface with soft prism light caustics and mirror-like reflections gliding across the studio, using a slow refined camera pan while keeping the original product design, logo, colors, and packaging perfectly intact.`,
-  },
-];
-
-type RawSourceStyle = Omit<ReadyMadePromptStyle, 'styleCategory' | 'number'> & {
-  styleCategory?: string;
-  number?: number;
-};
-
-function mapCuratedCategory(
-  items: RawSourceStyle[],
-  styleCategory: PromptStyleCategoryId,
-): Omit<ReadyMadePromptStyle, 'number'>[] {
-  return items.map((style) => ({
-    ...style,
-    styleCategory,
-  }));
-}
-
 /**
- * Curated Core 6 TikTok Shop Affiliate Video Prompt Library:
- * 6 high-converting categories × 25 styles each = 150 focused styles.
+ * 100% Authentic Real-Person Smartphone UGC Video Prompt Library:
+ * 5 everyday smartphone-filmed categories × 24 styles each = 120 styles.
+ * Zero AI effects, zero studio spotlights, zero commercial VFX or levitation.
  */
-const CURATED_PROMPT_STYLE_POOL: Omit<ReadyMadePromptStyle, 'number'>[] = [
-  // 1. Scroll-Stop Hooks (25): 13 visual hooks + 12 curiosity/problem openers
-  ...mapCuratedCategory(
-    [
-      ...HOOK_SCROLL_STOP_READY_MADE_PROMPT_STYLES.slice(0, 13),
-      ...HOOK_CURIOSITY_PROBLEM_READY_MADE_PROMPT_STYLES.slice(0, 12),
-    ],
-    'scroll_stop_hooks',
-  ),
-
-  // 2. Raw Phone UGC (25): 13 home filming + 12 outdoor daily vlogs
-  ...mapCuratedCategory(
-    [
-      ...RAW_PHONE_HOME_READY_MADE_PROMPT_STYLES.slice(0, 13),
-      ...RAW_PHONE_OUTDOOR_READY_MADE_PROMPT_STYLES.slice(0, 12),
-    ],
-    'raw_phone_ugc',
-  ),
-
-  // 3. First-Person POV (25): 15 POV showcases + 10 POV action hooks
-  ...mapCuratedCategory(
-    [
-      ...POV_VIEW_READY_MADE_PROMPT_STYLES.slice(0, 15),
-      ...POV_ACTION_READY_MADE_PROMPT_STYLES.slice(0, 10),
-    ],
-    'first_person_pov',
-  ),
-
-  // 4. Two-Hand Demo & Unboxing (25): 10 studio + 10 lifestyle + 5 unboxing demo
-  ...mapCuratedCategory(
-    [
-      ...TWO_HAND_STUDIO_READY_MADE_PROMPT_STYLES.slice(0, 10),
-      ...TWO_HAND_LIFESTYLE_READY_MADE_PROMPT_STYLES.slice(0, 10),
-      ...UNBOXING_DEMO_READY_MADE_PROMPT_STYLES.slice(0, 5),
-    ],
-    'two_hand_demo',
-  ),
-
-  // 5. Clean Aesthetic & ASMR (25): 5 core commercial + 10 ASMR + 10 luxury editorial
-  ...mapCuratedCategory(
-    [
-      ...CORE_BASE_COMMERCIAL_STYLES,
-      ...ASMR_TOPUP_READY_MADE_PROMPT_STYLES.slice(0, 10),
-      ...LUXURY_TOPUP_READY_MADE_PROMPT_STYLES.slice(0, 10),
-    ],
-    'aesthetic_closeup',
-  ),
-
-  // 6. Apparel Try-On (Neck-Down) (25): 10 men's + 10 women's + 5 garment fabric display
-  ...mapCuratedCategory(
-    [
-      ...MENS_NECKDOWN_READY_MADE_PROMPT_STYLES.slice(0, 10),
-      ...WOMENS_NECKDOWN_READY_MADE_PROMPT_STYLES.slice(0, 10),
-      ...APPAREL_DISPLAY_READY_MADE_PROMPT_STYLES.slice(0, 5),
-    ],
-    'apparel_tryon',
-  ),
+const AUTHENTIC_UGC_PROMPT_STYLE_POOL: Omit<ReadyMadePromptStyle, 'number'>[] = [
+  ...AUTHENTIC_UGC_PART1_STYLES,
+  ...AUTHENTIC_UGC_PART2_STYLES,
 ];
 
-export const READY_MADE_PROMPT_STYLES: ReadyMadePromptStyle[] = CURATED_PROMPT_STYLE_POOL.map(
-  (style, index) => ({
+export const READY_MADE_PROMPT_STYLES: ReadyMadePromptStyle[] =
+  AUTHENTIC_UGC_PROMPT_STYLE_POOL.map((style, index) => ({
     ...style,
     number: index + 1,
-  }),
-);
+  }));
 
 export function getReadyStyleById(styleId: PromptStyleId): ReadyMadePromptStyle {
   return (
@@ -707,10 +480,9 @@ const SUBTYPE_RULES: SubtypeRule[] = [
     preferredCategories: [
       'apparel_tryon',
       'raw_phone_ugc',
-      'scroll_stop_hooks',
+      'natural_phone_hooks',
       'two_hand_demo',
       'first_person_pov',
-      'aesthetic_closeup',
     ],
     styleKeywords: [
       'outfit',
@@ -726,19 +498,20 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'wardrobe',
       'try-on',
       'mirror',
-      'flatlay',
+      'bedroom',
       'stitch',
       'fold',
-      'ootd',
+      'fit',
       'fashion',
-      'knit',
+      'sleeve',
       'neck-down',
     ],
     maxPerCategory: {
-      apparel_tryon: 5,
+      apparel_tryon: 6,
       raw_phone_ugc: 4,
-      scroll_stop_hooks: 3,
+      natural_phone_hooks: 3,
       two_hand_demo: 3,
+      first_person_pov: 2,
     },
   },
   {
@@ -763,11 +536,10 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'ဖိနပ်',
     ],
     preferredCategories: [
-      'scroll_stop_hooks',
+      'natural_phone_hooks',
       'first_person_pov',
       'raw_phone_ugc',
       'two_hand_demo',
-      'aesthetic_closeup',
     ],
     styleKeywords: [
       'shoe',
@@ -779,14 +551,15 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'box',
       'pov',
       'hand',
-      'action',
+      'sidewalk',
       'outdoor',
+      'phone',
     ],
     maxPerCategory: {
-      scroll_stop_hooks: 4,
-      first_person_pov: 4,
+      natural_phone_hooks: 5,
+      first_person_pov: 5,
       raw_phone_ugc: 4,
-      two_hand_demo: 3,
+      two_hand_demo: 4,
     },
   },
   {
@@ -819,10 +592,9 @@ const SUBTYPE_RULES: SubtypeRule[] = [
     ],
     preferredCategories: [
       'two_hand_demo',
-      'scroll_stop_hooks',
+      'natural_phone_hooks',
       'raw_phone_ugc',
       'first_person_pov',
-      'aesthetic_closeup',
     ],
     styleKeywords: [
       'bag',
@@ -832,19 +604,19 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'street',
       'cafe',
       'travel',
-      'boutique',
+      'mirror',
       'unbox',
-      'flatlay',
+      'pouch',
       'leather',
       'accessory',
       'packing',
       'zipper',
     ],
     maxPerCategory: {
-      two_hand_demo: 4,
-      scroll_stop_hooks: 4,
+      two_hand_demo: 5,
+      natural_phone_hooks: 5,
       raw_phone_ugc: 4,
-      first_person_pov: 3,
+      first_person_pov: 4,
     },
   },
   {
@@ -875,34 +647,33 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'နာရီ',
     ],
     preferredCategories: [
-      'aesthetic_closeup',
-      'scroll_stop_hooks',
       'two_hand_demo',
+      'natural_phone_hooks',
       'first_person_pov',
       'raw_phone_ugc',
     ],
     styleKeywords: [
       'perfume',
       'fragrance',
-      'gold',
-      'golden',
-      'crystal',
+      'window',
+      'daylight',
+      'sunlit',
       'glass',
       'mirror',
-      'velvet',
-      'marble',
+      'dresser',
+      'vanity',
       'jewelry',
       'watch',
-      'luxury',
-      'spotlight',
-      'mist',
-      'silk',
+      'asmr',
+      'closeup',
+      'unbox',
+      'detail',
     ],
     maxPerCategory: {
-      aesthetic_closeup: 5,
-      scroll_stop_hooks: 4,
-      two_hand_demo: 3,
-      first_person_pov: 3,
+      two_hand_demo: 5,
+      natural_phone_hooks: 5,
+      first_person_pov: 4,
+      raw_phone_ugc: 4,
     },
   },
   {
@@ -963,23 +734,22 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'မိတ်ကပ်',
     ],
     preferredCategories: [
-      'aesthetic_closeup',
       'raw_phone_ugc',
       'two_hand_demo',
-      'scroll_stop_hooks',
+      'natural_phone_hooks',
       'first_person_pov',
     ],
     styleKeywords: [
       'serum',
-      'drop',
-      'glow',
+      'bathroom',
+      'daylight',
       'skin',
       'beauty',
       'mirror',
       'vanity',
-      'spa',
-      'glass',
-      'macro',
+      'window',
+      'asmr',
+      'cap',
       'texture',
       'tap',
       'unbox',
@@ -989,10 +759,10 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'makeup',
     ],
     maxPerCategory: {
-      aesthetic_closeup: 5,
-      raw_phone_ugc: 4,
-      two_hand_demo: 3,
-      scroll_stop_hooks: 3,
+      raw_phone_ugc: 5,
+      two_hand_demo: 5,
+      natural_phone_hooks: 4,
+      first_person_pov: 4,
     },
   },
   {
@@ -1050,28 +820,27 @@ const SUBTYPE_RULES: SubtypeRule[] = [
     preferredCategories: [
       'two_hand_demo',
       'first_person_pov',
-      'scroll_stop_hooks',
+      'natural_phone_hooks',
       'raw_phone_ugc',
-      'aesthetic_closeup',
     ],
     styleKeywords: [
       'tech',
       'desk',
       'unbox',
       'demo',
-      'macro',
-      'orbit',
-      'snap',
+      'laptop',
+      'click',
+      'peel',
       'gadget',
-      'bluetooth',
+      'cable',
       'pov',
       'hand',
     ],
     maxPerCategory: {
-      two_hand_demo: 4,
-      first_person_pov: 4,
-      scroll_stop_hooks: 4,
-      raw_phone_ugc: 3,
+      two_hand_demo: 5,
+      first_person_pov: 5,
+      natural_phone_hooks: 4,
+      raw_phone_ugc: 4,
     },
   },
   {
@@ -1122,33 +891,30 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'အစားအစာ',
     ],
     preferredCategories: [
-      'aesthetic_closeup',
       'raw_phone_ugc',
       'first_person_pov',
-      'scroll_stop_hooks',
+      'natural_phone_hooks',
       'two_hand_demo',
     ],
     styleKeywords: [
-      'pour',
-      'steam',
+      'fridge',
       'cafe',
       'kitchen',
-      'fresh',
-      'crisp',
-      'crunch',
+      'counter',
+      'crinkle',
       'table',
       'morning',
       'coffee',
       'drink',
       'food',
-      'macro',
+      'unbox',
       'asmr',
     ],
     maxPerCategory: {
-      aesthetic_closeup: 4,
-      raw_phone_ugc: 4,
-      first_person_pov: 4,
-      scroll_stop_hooks: 3,
+      raw_phone_ugc: 5,
+      first_person_pov: 5,
+      natural_phone_hooks: 4,
+      two_hand_demo: 4,
     },
   },
   {
@@ -1211,8 +977,7 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'raw_phone_ugc',
       'two_hand_demo',
       'first_person_pov',
-      'scroll_stop_hooks',
-      'aesthetic_closeup',
+      'natural_phone_hooks',
     ],
     styleKeywords: [
       'home',
@@ -1221,19 +986,19 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'living',
       'sunlit',
       'cozy',
-      'clean',
+      'tidy',
       'demo',
-      'organize',
-      'flatlay',
+      'shelf',
+      'counter',
       'table',
       'morning',
-      'minimal',
+      'drawer',
     ],
     maxPerCategory: {
-      raw_phone_ugc: 4,
-      two_hand_demo: 4,
+      raw_phone_ugc: 5,
+      two_hand_demo: 5,
       first_person_pov: 4,
-      scroll_stop_hooks: 3,
+      natural_phone_hooks: 4,
     },
   },
   {
@@ -1277,25 +1042,24 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'raw_phone_ugc',
       'first_person_pov',
       'two_hand_demo',
-      'scroll_stop_hooks',
-      'aesthetic_closeup',
+      'natural_phone_hooks',
     ],
     styleKeywords: [
-      'fresh',
       'morning',
       'gym',
       'fitness',
-      'sunlight',
+      'window',
+      'daylight',
       'wellness',
-      'clean',
+      'bedside',
       'routine',
       'hand',
     ],
     maxPerCategory: {
-      raw_phone_ugc: 4,
-      first_person_pov: 4,
+      raw_phone_ugc: 5,
+      first_person_pov: 5,
       two_hand_demo: 4,
-      scroll_stop_hooks: 3,
+      natural_phone_hooks: 4,
     },
   },
   {
@@ -1330,15 +1094,14 @@ const SUBTYPE_RULES: SubtypeRule[] = [
       'raw_phone_ugc',
       'two_hand_demo',
       'first_person_pov',
-      'scroll_stop_hooks',
-      'aesthetic_closeup',
+      'natural_phone_hooks',
     ],
-    styleKeywords: ['pet', 'cozy', 'home', 'unbox', 'warm', 'daily', 'hand', 'pov'],
+    styleKeywords: ['pet', 'cozy', 'home', 'unbox', 'living', 'daily', 'hand', 'pov'],
     maxPerCategory: {
       raw_phone_ugc: 5,
-      two_hand_demo: 4,
-      first_person_pov: 3,
-      scroll_stop_hooks: 3,
+      two_hand_demo: 5,
+      first_person_pov: 4,
+      natural_phone_hooks: 4,
     },
   },
 ];
@@ -1349,19 +1112,17 @@ const GENERAL_SUBTYPE_RULE: SubtypeRule = {
   labelEn: 'General Product',
   detectKeywords: [],
   preferredCategories: [
-    'scroll_stop_hooks',
+    'natural_phone_hooks',
     'raw_phone_ugc',
     'two_hand_demo',
     'first_person_pov',
-    'aesthetic_closeup',
   ],
-  styleKeywords: ['product', 'unbox', 'demo', 'spotlight', 'orbit', 'hook', 'phone', 'pov', 'hand'],
+  styleKeywords: ['product', 'unbox', 'demo', 'window', 'daylight', 'hook', 'phone', 'pov', 'hand'],
   maxPerCategory: {
-    scroll_stop_hooks: 4,
-    raw_phone_ugc: 4,
+    natural_phone_hooks: 5,
+    raw_phone_ugc: 5,
     two_hand_demo: 4,
-    first_person_pov: 3,
-    aesthetic_closeup: 3,
+    first_person_pov: 4,
   },
 };
 
@@ -1468,27 +1229,25 @@ function buildSuggestionReasonMy(
   categoryId: PromptStyleCategoryId,
 ): string {
   if (subtype === 'clothing_apparel' && categoryId === 'apparel_tryon') {
-    return 'မျက်နှာမပါဘဲ Neck-Down ဝတ်ပြ/အထည်သားပြပြီး Fit နှင့် Quality ယုံကြည်မှုတိုးစေရန်';
+    return 'အခန်းမှန်ရှေ့ မျက်နှာမပါဘဲ Neck-Down ဝတ်ပြ/အထည်သားပြပြီး Fit နှင့် Quality ယုံကြည်မှုတိုးစေရန်';
   }
   switch (categoryId) {
-    case 'scroll_stop_hooks':
-      return 'ပထမ ၂ စက္ကန့်အတွင်း မျက်စိဖမ်းစားပြီး Scroll ချက်ချင်းရပ်သွားစေမည့် Hook';
+    case 'natural_phone_hooks':
+      return 'AI Effect မပါဘဲ ပထမ ၃ စက္ကန့်အတွင်း ကိုယ်တိုင်ဖုန်းရိုက် သဘာဝလှုပ်ရှားမှုဖြင့် Scroll ရပ်စေရန်';
     case 'raw_phone_ugc':
-      return 'ကြော်ငြာမဆန်ဘဲ ကိုယ်တိုင်ဖုန်းနဲ့ရိုက်ထားသလို ယုံကြည်မှုအမြင့်ဆုံး UGC';
+      return 'ကြော်ငြာမဆန်ဘဲ အိမ်တွင်း/အပြင် ကိုယ်တိုင်ဖုန်းနဲ့ရိုက်ထားသလို ယုံကြည်မှုအမြင့်ဆုံး UGC';
     case 'first_person_pov':
-      return 'ကိုယ်တိုင်မျက်လုံးဖြင့် ကိုင်သုံးနေသလို First-Person POV ရှုထောင့်';
+      return 'ကိုယ်တိုင်မျက်လုံးဖြင့် ကိုင်သုံးနေသလို သဘာဝ First-Person POV ရှုထောင့်';
     case 'two_hand_demo':
-      return 'လက်နှစ်ဖက်ဖြင့် ကိုင်ပြ/စမ်းပြ/Unboxing ရှင်းရှင်းလင်းလင်း ပြရန်';
-    case 'aesthetic_closeup':
-      return 'ASMR အနီးကပ် Texture နှင့် အလှဆုံး Hero Shot ဖန်တီးရန်';
+      return 'လက်နှစ်ဖက်ဖြင့် ကိုင်ပြ/ဖောက်ပြ/ဖုန်းမိုက်ခ် ASMR ရှင်းရှင်းလင်းလင်း ပြရန်';
     case 'apparel_tryon':
-      return 'အဝတ်အထည် Fit နှင့် အထည်သားကို Neck-Down ဝတ်ပြရန်';
+      return 'အခန်းမှန်ရှေ့ အဝတ်အထည် Fit နှင့် အထည်သားကို Neck-Down ဝတ်ပြရန်';
   }
 }
 
 /**
  * Returns a smart, category-diversified list of product-matched prompt style suggestions
- * drawn from the curated 150-style Core 6 library.
+ * drawn from the 120-style Authentic Real-Person Smartphone UGC library.
  */
 export function getProductPromptSuggestions(
   product: ProductItem,
