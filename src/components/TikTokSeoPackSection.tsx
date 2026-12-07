@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Translations } from '../i18n';
+import { formatShortTime } from '../lib/formatters';
 import type { BilingualText, ProductTikTokSeoPack, SeoLanguagePreference } from '../types';
 
 function normalizeSeoBilingual(val?: BilingualText | null): {
@@ -140,13 +141,6 @@ export function buildTikTokSeoFullCopyText(
     ...formatSeoBilingualLines(pack.algorithmSignals.postingTip, `${st.postingTipLabel}: `),
   ];
   return lines.join('\n').trim();
-}
-
-function formatShortSeoTime(iso?: string): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 interface TikTokSeoPackSectionProps {
@@ -448,7 +442,7 @@ export function TikTokSeoPackSection({
                 pack.chosenLanguageLabel?.en?.trim() ||
                 pack.chosenLanguageLabel?.my?.trim() ||
                 pack.requestedLanguage.toUpperCase();
-              const timeStr = formatShortSeoTime(pack.generatedAt);
+              const timeStr = formatShortTime(pack.generatedAt);
               return (
                 <div
                   key={pack.id}

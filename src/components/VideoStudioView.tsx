@@ -16,6 +16,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import type { Translations } from '../i18n';
 import { copyTextToClipboard } from '../lib/clipboard';
+import { searchGradeSymbol } from '../lib/formatters';
 import { getKalodataProductUrl, getTikTokShopProductUrl } from '../lib/tiktokLink';
 import type {
   DeepVideoIdeaBlueprint,
@@ -131,23 +132,6 @@ const SINGLE_COMMENTS_COST = 1.0;
 function formatGrowthRate(rate: number): string {
   const pct = Math.round(rate * 10) / 10;
   return `${pct > 0 ? '▲ +' : pct < 0 ? '▼ ' : '• '}${pct}%`;
-}
-
-function searchGradeSymbol(grade: SearchScoreGrade): string {
-  switch (grade) {
-    case 'TOP':
-      return '★';
-    case 'STRONG':
-      return '◆';
-    case 'MODERATE':
-      return '●';
-    case 'WEAK':
-      return '▾';
-    case 'NOT_MONETIZABLE':
-      return '✕';
-    default:
-      return '◌';
-  }
 }
 
 export function VideoStudioView({

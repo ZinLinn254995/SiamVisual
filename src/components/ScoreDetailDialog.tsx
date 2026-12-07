@@ -6,6 +6,7 @@ import {
   evaluateSearchOpportunityScore,
   type SearchScoreGrade,
 } from '../lib/searchScoreEngine.ts';
+import { searchGradeSymbol } from '../lib/formatters';
 import type {
   Language,
   ProductItem,
@@ -55,24 +56,6 @@ function searchGradeToTextClass(grade: SearchScoreGrade): string {
     case 'INSUFFICIENT':
     default:
       return 'text-slate-600 dark:text-slate-400';
-  }
-}
-
-function searchGradeSymbol(grade: SearchScoreGrade): string {
-  switch (grade) {
-    case 'TOP':
-      return '★';
-    case 'STRONG':
-      return '◆';
-    case 'MODERATE':
-      return '●';
-    case 'WEAK':
-      return '▾';
-    case 'NOT_MONETIZABLE':
-      return '✕';
-    case 'INSUFFICIENT':
-    default:
-      return '◌';
   }
 }
 

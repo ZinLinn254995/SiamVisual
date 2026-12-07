@@ -27,6 +27,7 @@ import {
   parseFlexibleThbInput,
   resolveCreatorExactRank,
 } from '../lib/creatorRankAnalytics';
+import { formatCompactCount, formatCompactThb, getSafeHttpUrl } from '../lib/formatters';
 import type {
   CreatorRankBoardSnapshot,
   KalodataStatus,
@@ -57,36 +58,6 @@ interface CreatorRankBoardSectionProps {
   onLocateCreatorRank?: (creator: RankBoardCreatorItem, maxPages?: number) => void;
   onSearchLiveCreators: (query: string, targetRange?: SearchDateRange) => void;
   onClearLiveSearch: () => void;
-}
-
-function getSafeHttpUrl(raw?: string): string | null {
-  if (!raw || typeof raw !== 'string') return null;
-  try {
-    const parsed = new URL(raw.trim());
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      return parsed.toString();
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function formatCompactThb(amount: number | null | undefined): string {
-  if (amount === null || amount === undefined || !Number.isFinite(amount)) return '—';
-  const abs = Math.abs(amount);
-  if (abs >= 1_000_000_000) return `฿${(amount / 1_000_000_000).toFixed(2)}B`;
-  if (abs >= 1_000_000) return `฿${(amount / 1_000_000).toFixed(1)}M`;
-  if (abs >= 10_000) return `฿${(amount / 1_000).toFixed(1)}K`;
-  return `฿${Math.round(amount).toLocaleString()}`;
-}
-
-function formatCompactCount(count: number | null | undefined): string {
-  if (count === null || count === undefined || !Number.isFinite(count)) return '—';
-  const abs = Math.abs(count);
-  if (abs >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
-  if (abs >= 10_000) return `${(count / 1_000).toFixed(1)}K`;
-  return Math.round(count).toLocaleString();
 }
 
 function getRankBadgeClass(rank: number): string {

@@ -30,6 +30,8 @@ import {
   saveOnScreenTextForProduct,
   saveOnScreenTextUiState,
 } from '../lib/storage';
+import { formatShortTime } from '../lib/formatters';
+import { parseIsoMs } from '../lib/studioCacheMerge';
 import type {
   ProductItem,
   ProductOnScreenTextsMap,
@@ -47,19 +49,6 @@ export interface OnScreenTextSectionProps {
 interface UnifiedOnScreenTextItem {
   ownerStyleId: string;
   version: SavedOnScreenTextVersion;
-}
-
-function formatShortTime(iso?: string): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
-
-function parseIsoMs(iso?: string): number {
-  if (!iso) return 0;
-  const ms = Date.parse(iso);
-  return Number.isNaN(ms) ? 0 : ms;
 }
 
 function flattenSavedOnScreenTexts(map: ProductOnScreenTextsMap): UnifiedOnScreenTextItem[] {

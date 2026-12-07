@@ -42,6 +42,7 @@ import {
   savePromptGeneratorUiState,
   saveStylePromptForProduct,
 } from '../lib/storage';
+import { formatShortTime } from '../lib/formatters';
 import type {
   ProductItem,
   ProductStylePromptsMap,
@@ -113,13 +114,6 @@ function mergeCategoryPromptMaps(
     }
   }
   return result;
-}
-
-function formatShortPromptTime(iso?: string): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 function pickLatestSavedStyleId(
@@ -1109,7 +1103,7 @@ export function PromptGeneratorSection({
                           {activeAiVersions.map((ver, idx) => {
                             const isSelectedVer = activeAiVersion.id === ver.id;
                             const num = String(idx + 1).padStart(2, '0');
-                            const timeStr = formatShortPromptTime(ver.generatedAt);
+                            const timeStr = formatShortTime(ver.generatedAt);
                             return (
                               <div
                                 key={ver.id}
@@ -1788,7 +1782,7 @@ export function PromptGeneratorSection({
                             {activeCategoryAiVersions.map((ver, idx) => {
                               const isSelectedVer = activeCategoryAiVersion.id === ver.id;
                               const num = String(idx + 1).padStart(2, '0');
-                              const timeStr = formatShortPromptTime(ver.generatedAt);
+                              const timeStr = formatShortTime(ver.generatedAt);
                               return (
                                 <div
                                   key={ver.id}

@@ -41,6 +41,7 @@ import {
   saveVoiceoverScriptForProduct,
   saveVoiceoverUiState,
 } from '../lib/storage';
+import { formatShortTime } from '../lib/formatters';
 import type {
   ProductItem,
   ProductVoiceoverScriptsMap,
@@ -73,13 +74,6 @@ function mergeVoiceoverMaps(
     }
   }
   return result;
-}
-
-function formatShortVoiceoverTime(iso?: string): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 function pickLatestSavedVoiceoverStyleId(
@@ -626,7 +620,7 @@ export function VoiceoverSection({
                         {activeVersions.map((ver, idx) => {
                           const isSelectedVer = activeVersion.id === ver.id;
                           const num = String(idx + 1).padStart(2, '0');
-                          const timeStr = formatShortVoiceoverTime(ver.generatedAt);
+                          const timeStr = formatShortTime(ver.generatedAt);
                           return (
                             <div
                               key={ver.id}

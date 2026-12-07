@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { Translations } from '../i18n';
 import { getTikTokShopTotalMarketGmvThb } from '../lib/creatorRankAnalytics';
+import { formatCompactCount, formatCompactThb } from '../lib/formatters';
 import { getStudioFallbackImage } from '../lib/media';
 import { CreatorRankBoardSection } from './CreatorRankBoardSection';
 import { CustomSelect } from './CustomSelect';
@@ -96,23 +97,6 @@ interface ProductRankBoardViewProps {
   onOpenConnectPanel: () => void;
   onSelectProduct: (product: ProductItem) => void;
   onToggleSaveProduct: (product: ProductItem) => void;
-}
-
-function formatCompactThb(amount: number | null | undefined): string {
-  if (amount === null || amount === undefined || !Number.isFinite(amount)) return '—';
-  const abs = Math.abs(amount);
-  if (abs >= 1_000_000_000) return `฿${(amount / 1_000_000_000).toFixed(2)}B`;
-  if (abs >= 1_000_000) return `฿${(amount / 1_000_000).toFixed(1)}M`;
-  if (abs >= 10_000) return `฿${(amount / 1_000).toFixed(1)}K`;
-  return `฿${Math.round(amount).toLocaleString()}`;
-}
-
-function formatCompactCount(count: number | null | undefined): string {
-  if (count === null || count === undefined || !Number.isFinite(count)) return '—';
-  const abs = Math.abs(count);
-  if (abs >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
-  if (abs >= 10_000) return `${(count / 1_000).toFixed(1)}K`;
-  return Math.round(count).toLocaleString();
 }
 
 // Piecewise X-axis mapping for Price (THB) so ฿0–฿600 (Sweet Spot zone) gets 56% of horizontal width
