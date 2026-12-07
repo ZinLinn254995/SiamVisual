@@ -53,13 +53,24 @@ export interface PromptGeneratorSectionProps {
   copiedKey: string | null;
   onCopyText: (key: string, text: string) => void;
   savedStylePrompts?: ProductStylePromptsMap;
-  onSaveStylePrompt?: (styleId: PromptStyleId, entry: SavedStylePromptEntry) => void;
-  onDeleteStylePromptVersion?: (styleId: PromptStyleId, versionId: string) => void;
+  onSaveStylePrompt?: (styleId: string, entry: SavedStylePromptEntry) => void;
+  onDeleteStylePromptVersion?: (styleId: string, versionId: string) => void;
   externalSelectedStyleId?: PromptStyleId | null;
 }
 
 const VALID_STYLE_ID_SET = new Set<string>(READY_MADE_PROMPT_STYLES.map((s) => s.id));
+const VALID_CATEGORY_ID_SET = new Set<string>(PROMPT_STYLE_CATEGORIES.map((c) => c.id));
 const STYLE_BY_ID_MAP = new Map(READY_MADE_PROMPT_STYLES.map((s) => [s.id, s]));
+
+export function makeCategoryPromptKey(categoryId: PromptStyleCategoryId): string {
+  return `cat:${categoryId}`;
+}
+
+export function resolveCategoryPromptId(candidate?: string | null): PromptStyleCategoryId | null {
+  if (!candidate || typeof candidate !== 'string' || !candidate.startsWith('cat:')) return null;
+  const raw = candidate.slice(4);
+  return VALID_CATEGORY_ID_SET.has(raw) ? (raw as PromptStyleCategoryId) : null;
+}
 
 function resolveValidStyleId(candidate?: string | null): PromptStyleId | null {
   if (!candidate || typeof candidate !== 'string') return null;
@@ -79,6 +90,25 @@ function mergeStylePromptMaps(
       const merged = mergeStylePromptEntries(result[validId], entry);
       if (merged) {
         result[validId] = merged;
+      }
+    }
+  }
+  return result;
+}
+
+function mergeCategoryPromptMaps(
+  base?: ProductStylePromptsMap | null,
+  incoming?: ProductStylePromptsMap | null,
+): Partial<Record<PromptStyleCategoryId, SavedStylePromptEntry>> {
+  const result: Partial<Record<PromptStyleCategoryId, SavedStylePromptEntry>> = {};
+  for (const source of [base, incoming]) {
+    if (!source) continue;
+    for (const [key, entry] of Object.entries(source)) {
+      const validCatId = resolveCategoryPromptId(key);
+      if (!validCatId || !entry) continue;
+      const merged = mergeStylePromptEntries(result[validCatId], entry);
+      if (merged) {
+        result[validCatId] = merged;
       }
     }
   }
@@ -105,6 +135,24 @@ function pickLatestSavedStyleId(
     if (ms >= bestMs) {
       bestMs = ms;
       bestId = validId;
+    }
+  }
+  return bestId;
+}
+
+function pickLatestSavedCategoryId(
+  map?: ProductStylePromptsMap | null,
+): PromptStyleCategoryId | null {
+  if (!map) return null;
+  let bestId: PromptStyleCategoryId | null = null;
+  let bestMs = -1;
+  for (const [key, entry] of Object.entries(map)) {
+    const validCatId = resolveCategoryPromptId(key);
+    if (!validCatId || !entry) continue;
+    const ms = Date.parse(entry.generatedAt) || 0;
+    if (ms >= bestMs) {
+      bestMs = ms;
+      bestId = validCatId;
     }
   }
   return bestId;
@@ -143,7 +191,7 @@ export function PromptGeneratorSection({
     );
   });
   const [selectedAiVersionId, setSelectedAiVersionId] = useState<string | null>(null);
-  const [pickerTab, setPickerTab] = useState<'patterns' | 'catalog'>('patterns');
+  const [pickerTab, setPickerTab] = useState<'patterns' | 'catalog' | 'category_ai'>('patterns');
   const [stagePages, setStagePages] = useState<Partial<Record<StudioPatternStageId, number>>>({});
   const [activePatternId, setActivePatternId] = useState<StudioPatternId>(
     () => patternPromptSuite.recommendedPatternId,
@@ -164,6 +212,36 @@ export function PromptGeneratorSection({
   );
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+
+  // Category-based AI Freestyle Random Prompt state (independent of any Ready-Made Style)
+  const [categoryAiPromptsById, setCategoryAiPromptsById] = useState<
+    Partial<Record<PromptStyleCategoryId, SavedStylePromptEntry>>
+  >(() => mergeCategoryPromptMaps(getStylePromptsForProduct(product.id), savedStylePrompts));
+  const [activeAiCategoryId, setActiveAiCategoryId] = useState<PromptStyleCategoryId>(() => {
+    const hydrated = mergeCategoryPromptMaps(
+      getStylePromptsForProduct(product.id),
+      savedStylePrompts,
+    );
+    return (
+      pickLatestSavedCategoryId(
+        Object.fromEntries(
+          Object.entries(hydrated).map(([catId, entry]) => [
+            makeCategoryPromptKey(catId as PromptStyleCategoryId),
+            entry,
+          ]),
+        ) as ProductStylePromptsMap,
+      ) ?? PROMPT_STYLE_CATEGORIES[0].id
+    );
+  });
+  const [selectedCategoryAiVersionId, setSelectedCategoryAiVersionId] = useState<string | null>(
+    null,
+  );
+  const [categoryCustomNote, setCategoryCustomNote] = useState('');
+  const [generatingCategoryId, setGeneratingCategoryId] = useState<PromptStyleCategoryId | null>(
+    null,
+  );
+  const [categoryAiError, setCategoryAiError] = useState<string | null>(null);
+
   const [lastRandomCopied, setLastRandomCopied] = useState<{
     key: string;
     styleId: PromptStyleId;
@@ -175,7 +253,9 @@ export function PromptGeneratorSection({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const outputRef = useRef<HTMLDivElement | null>(null);
+  const categoryOutputRef = useRef<HTMLDivElement | null>(null);
   const aiRequestSeqRef = useRef(0);
+  const categoryAiRequestSeqRef = useRef(0);
   const lastProductIdRef = useRef(product.id);
   const pendingRandomAiVersionRef = useRef<string | null>(null);
 
@@ -184,9 +264,12 @@ export function PromptGeneratorSection({
     if (lastProductIdRef.current === product.id) return;
     lastProductIdRef.current = product.id;
     aiRequestSeqRef.current += 1;
+    categoryAiRequestSeqRef.current += 1;
     const savedUi = loadPromptGeneratorUiState(product.id);
-    const mergedForProduct = mergeStylePromptMaps(
-      getStylePromptsForProduct(product.id),
+    const localPromptsForProduct = getStylePromptsForProduct(product.id);
+    const mergedForProduct = mergeStylePromptMaps(localPromptsForProduct, savedStylePrompts);
+    const mergedCategoriesForProduct = mergeCategoryPromptMaps(
+      localPromptsForProduct,
       savedStylePrompts,
     );
     setSelectedProductImageIdx(savedUi?.selectedProductImageIdx ?? 0);
@@ -195,15 +278,30 @@ export function PromptGeneratorSection({
     setIsImageCleared(false);
     setUploadNotice(null);
     setAiPromptsByStyle(mergedForProduct);
+    setCategoryAiPromptsById(mergedCategoriesForProduct);
     setSelectedAiVersionId(null);
+    setSelectedCategoryAiVersionId(null);
     setCustomNote(savedUi?.customNote ?? '');
+    setCategoryCustomNote('');
     setIsGeneratingAi(false);
+    setGeneratingCategoryId(null);
     setAiError(null);
+    setCategoryAiError(null);
     setLastRandomCopied(null);
     pendingRandomAiVersionRef.current = null;
     setStagePages({});
     setActivePatternId(patternPromptSuite.recommendedPatternId);
     setSelectedPatternContext(null);
+    setActiveAiCategoryId(
+      pickLatestSavedCategoryId(
+        Object.fromEntries(
+          Object.entries(mergedCategoriesForProduct).map(([catId, entry]) => [
+            makeCategoryPromptKey(catId as PromptStyleCategoryId),
+            entry,
+          ]),
+        ) as ProductStylePromptsMap,
+      ) ?? PROMPT_STYLE_CATEGORIES[0].id,
+    );
     setSelectedStyleId(
       resolveValidStyleId(externalSelectedStyleId) ??
         resolveValidStyleId(savedUi?.selectedStyleId) ??
@@ -235,6 +333,21 @@ export function PromptGeneratorSection({
         const merged = mergeStylePromptEntries(existing, entry);
         if (merged && JSON.stringify(merged) !== JSON.stringify(existing)) {
           next[validId] = merged;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+    setCategoryAiPromptsById((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const [styleKey, entry] of Object.entries(savedStylePrompts)) {
+        const validCatId = resolveCategoryPromptId(styleKey);
+        if (!validCatId || !entry) continue;
+        const existing = next[validCatId];
+        const merged = mergeStylePromptEntries(existing, entry);
+        if (merged && JSON.stringify(merged) !== JSON.stringify(existing)) {
+          next[validCatId] = merged;
           changed = true;
         }
       }
@@ -301,6 +414,39 @@ export function PromptGeneratorSection({
     activeAiVersions[0] ??
     null;
 
+  const activeAiCategoryMeta = useMemo(
+    () => getPromptStyleCategoryMeta(activeAiCategoryId),
+    [activeAiCategoryId],
+  );
+  const categoryAiEntryForActive = hasReferenceImage
+    ? (categoryAiPromptsById[activeAiCategoryId] ?? null)
+    : null;
+  const activeCategoryAiVersions = useMemo(
+    () => getStylePromptVersions(categoryAiEntryForActive),
+    [categoryAiEntryForActive],
+  );
+  const latestCategoryAiVersionId = activeCategoryAiVersions[0]?.id ?? null;
+
+  useEffect(() => {
+    setSelectedCategoryAiVersionId(null);
+  }, [activeAiCategoryId, latestCategoryAiVersionId]);
+
+  const activeCategoryAiVersion =
+    (selectedCategoryAiVersionId
+      ? activeCategoryAiVersions.find((item) => item.id === selectedCategoryAiVersionId)
+      : null) ??
+    activeCategoryAiVersions[0] ??
+    null;
+
+  const totalSavedCategoryAiVersions = useMemo(() => {
+    let total = 0;
+    for (const entry of Object.values(categoryAiPromptsById)) {
+      if (!entry) continue;
+      total += getStylePromptVersions(entry).length;
+    }
+    return total;
+  }, [categoryAiPromptsById]);
+
   const savedAiStylesSummary = useMemo(() => {
     const items: Array<{
       styleId: PromptStyleId;
@@ -343,6 +489,12 @@ export function PromptGeneratorSection({
       first_person_pov: 0,
       two_hand_demo: 0,
       apparel_tryon: 0,
+      psych_zeigarnik_loop: 0,
+      psych_pattern_interrupt: 0,
+      psych_dopamine_reward: 0,
+      psych_motion_parallax: 0,
+      psych_sensory_resonance: 0,
+      psych_micro_story: 0,
     };
     for (const style of basePoolStyles) {
       counts[style.styleCategory] += 1;
@@ -509,20 +661,121 @@ export function PromptGeneratorSection({
 
   const handleDeleteAiVersion = (styleId: PromptStyleId, versionId: string) => {
     const nextForProduct = deleteStylePromptVersionForProduct(product.id, styleId, versionId);
-    setAiPromptsByStyle(
-      nextForProduct as Partial<Record<PromptStyleId, SavedStylePromptEntry>>,
-    );
+    setAiPromptsByStyle(mergeStylePromptMaps(nextForProduct));
     if (selectedAiVersionId === versionId) {
       setSelectedAiVersionId(null);
     }
     onDeleteStylePromptVersion?.(styleId, versionId);
   };
 
+  const handleGenerateCategoryRandomPrompt = async (
+    targetCategoryId: PromptStyleCategoryId = activeAiCategoryId,
+  ) => {
+    if (!hasReferenceImage || generatingCategoryId) return;
+
+    const requestId = ++categoryAiRequestSeqRef.current;
+    const categoryKey = makeCategoryPromptKey(targetCategoryId);
+    const existingEntry = categoryAiPromptsById[targetCategoryId];
+    const previousPrompts = getStylePromptVersions(existingEntry)
+      .map((item) => item.prompt)
+      .filter((item) => item.trim().length > 0)
+      .slice(0, 6);
+
+    setActiveAiCategoryId(targetCategoryId);
+    setGeneratingCategoryId(targetCategoryId);
+    setCategoryAiError(null);
+
+    if (categoryOutputRef.current && typeof window !== 'undefined') {
+      const rect = categoryOutputRef.current.getBoundingClientRect();
+      if (rect.top < 72 || rect.bottom > window.innerHeight) {
+        categoryOutputRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    try {
+      const response = await fetch('/api/products/category-prompt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          product,
+          categoryId: targetCategoryId,
+          hasReferenceImage: true,
+          customNote: categoryCustomNote.trim() || undefined,
+          previousPrompts: previousPrompts.length > 0 ? previousPrompts : undefined,
+        }),
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        prompt?: string;
+        fitNoteMy?: string;
+        angleLabel?: string;
+        generatedAt?: string;
+        error?: string;
+      };
+
+      if (categoryAiRequestSeqRef.current !== requestId) return;
+
+      if (!response.ok || !payload.prompt) {
+        throw new Error(
+          payload.error || 'AI မှ Category Random Prompt ဖန်တီးမရဖြစ်နေပါသည်။ ခဏနေမှ ပြန်စမ်းကြည့်ပါ။',
+        );
+      }
+
+      const categoryMeta = getPromptStyleCategoryMeta(targetCategoryId);
+      const savedEntry: SavedStylePromptEntry = {
+        id: `cp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        prompt: payload.prompt,
+        fitNoteMy:
+          payload.fitNoteMy ||
+          `${categoryMeta.labelEn} Category ပေါ်မူတည်၍ AI မှ Random ဖန်တီးပေးထားသော Prompt ဖြစ်ပါသည်။`,
+        angleLabel: payload.angleLabel || 'AI Random Concept',
+        generatedAt: payload.generatedAt || new Date().toISOString(),
+        ...(categoryCustomNote.trim() ? { customNote: categoryCustomNote.trim() } : {}),
+      };
+
+      const nextForProduct = saveStylePromptForProduct(product.id, categoryKey, savedEntry);
+      const mergedEntry = nextForProduct[categoryKey] ?? savedEntry;
+      onSaveStylePrompt?.(categoryKey, mergedEntry);
+
+      setCategoryAiPromptsById((prev) => ({
+        ...prev,
+        [targetCategoryId]: mergedEntry,
+      }));
+      setSelectedCategoryAiVersionId(null);
+    } catch (err) {
+      if (categoryAiRequestSeqRef.current !== requestId) return;
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'AI မှ Category Random Prompt ဖန်တီးရာတွင် အမှားဖြစ်ပွားပါသည်။';
+      setCategoryAiError(msg);
+    } finally {
+      if (categoryAiRequestSeqRef.current === requestId) {
+        setGeneratingCategoryId(null);
+      }
+    }
+  };
+
+  const handleDeleteCategoryAiVersion = (
+    categoryId: PromptStyleCategoryId,
+    versionId: string,
+  ) => {
+    const categoryKey = makeCategoryPromptKey(categoryId);
+    const nextForProduct = deleteStylePromptVersionForProduct(product.id, categoryKey, versionId);
+    setCategoryAiPromptsById(mergeCategoryPromptMaps(nextForProduct));
+    if (selectedCategoryAiVersionId === versionId) {
+      setSelectedCategoryAiVersionId(null);
+    }
+    onDeleteStylePromptVersion?.(categoryKey, versionId);
+  };
+
   const readyCopyKey = `prompt-gen-${readyResult.style.id}-ready`;
   const aiCopyKey = `prompt-gen-${readyResult.style.id}-ai-${activeAiVersion?.id ?? 'latest'}`;
+  const categoryAiCopyKey = `prompt-gen-cat-${activeAiCategoryId}-${activeCategoryAiVersion?.id ?? 'latest'}`;
   const randomCopyKey = `prompt-gen-${product.id}-random`;
   const isReadyCopied = copiedKey === readyCopyKey;
   const isAiCopied = copiedKey === aiCopyKey;
+  const isCategoryAiCopied = copiedKey === categoryAiCopyKey;
   const isRandomCopied = copiedKey === randomCopyKey;
   const formattedNumber = String(readyResult.style.number).padStart(2, '0');
 
@@ -1071,14 +1324,14 @@ export function PromptGeneratorSection({
           <div
             role="tablist"
             aria-label="Prompt style picker view"
-            className="inline-flex items-center rounded-lg border border-slate-200/90 dark:border-slate-800 bg-slate-50 dark:bg-[#0D131A] p-0.5 self-start"
+            className="inline-flex items-center rounded-lg border border-slate-200/90 dark:border-slate-800 bg-slate-50 dark:bg-[#0D131A] p-0.5 self-start max-w-full overflow-x-auto no-scrollbar"
           >
             <button
               type="button"
               role="tab"
               aria-selected={pickerTab === 'patterns'}
               onClick={() => setPickerTab('patterns')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 pickerTab === 'patterns'
                   ? 'bg-white dark:bg-[#19232F] text-slate-900 dark:text-white shadow-xs border border-slate-200/80 dark:border-slate-700/80'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
@@ -1091,13 +1344,28 @@ export function PromptGeneratorSection({
               role="tab"
               aria-selected={pickerTab === 'catalog'}
               onClick={() => setPickerTab('catalog')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 tabular-nums cursor-pointer ${
                 pickerTab === 'catalog'
                   ? 'bg-white dark:bg-[#19232F] text-slate-900 dark:text-white shadow-xs border border-slate-200/80 dark:border-slate-700/80'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
               }`}
             >
               Ready-Made Prompt Styles ({READY_MADE_PROMPT_STYLES.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="picker-tab-category-ai"
+              aria-selected={pickerTab === 'category_ai'}
+              onClick={() => setPickerTab('category_ai')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 tabular-nums cursor-pointer ${
+                pickerTab === 'category_ai'
+                  ? 'bg-white dark:bg-[#19232F] text-teal-800 dark:text-teal-200 shadow-xs border border-teal-500/50 dark:border-teal-500/40'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              <Wand2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+              <span>AI Random by Category ({PROMPT_STYLE_CATEGORIES.length})</span>
             </button>
           </div>
 
@@ -1109,6 +1377,19 @@ export function PromptGeneratorSection({
               {suitablePoolCount > 0 && (
                 <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500 whitespace-nowrap">
                   · {suitablePoolCount.toLocaleString()} styles
+                </span>
+              )}
+            </div>
+          )}
+
+          {pickerTab === 'category_ai' && (
+            <div className="flex items-center gap-2 shrink-0 text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              <span className="font-medium text-teal-700 dark:text-teal-400">
+                Style မရွေးဘဲ Category အလိုက် AI Random
+              </span>
+              {totalSavedCategoryAiVersions > 0 && (
+                <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                  · Saved {totalSavedCategoryAiVersions}
                 </span>
               )}
             </div>
@@ -1455,6 +1736,331 @@ export function PromptGeneratorSection({
               })}
             </div>
           )}
+        </div>
+
+        {/* Tab Panel 3: AI Freestyle Random Generator by Category (NOT tied to Ready-Made Styles) */}
+        <div
+          role="tabpanel"
+          hidden={pickerTab !== 'category_ai'}
+          data-testid="category-ai-random-panel"
+        >
+          {/* Active Category Random Output & Composer */}
+          <div
+            ref={categoryOutputRef}
+            className="p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-[#0D131A]/40 space-y-3.5"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="font-mono text-xs font-semibold tabular-nums text-teal-600 dark:text-teal-400">
+                    {String(
+                      PROMPT_STYLE_CATEGORIES.findIndex((c) => c.id === activeAiCategoryId) + 1,
+                    ).padStart(2, '0')}
+                  </span>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                    {activeAiCategoryMeta.labelEn}
+                  </h3>
+                  <span className="text-xs text-slate-400 dark:text-slate-500 truncate">
+                    · {activeAiCategoryMeta.labelMy}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11.5px] text-slate-500 dark:text-slate-400">
+                  Ready-Made Style တွေကို မသုံးဘဲ ဒီ Category ပေါ်မူတည်ပြီး AI ကိုယ်တိုင် စိတ်ကြိုက် Random Smartphone UGC Prompt အသစ် ဖန်တီးပေးပါမည်။
+                </p>
+              </div>
+            </div>
+
+            {hasReferenceImage ? (
+              <>
+                {activeCategoryAiVersion ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span className="text-xs font-semibold text-teal-700 dark:text-teal-300">
+                          AI Random · {activeCategoryAiVersion.angleLabel}
+                        </span>
+
+                        {activeCategoryAiVersions.length > 0 && (
+                          <div
+                            data-testid="category-ai-prompt-versions-bar"
+                            className="flex items-center gap-1 overflow-x-auto no-scrollbar"
+                          >
+                            {activeCategoryAiVersions.map((ver, idx) => {
+                              const isSelectedVer = activeCategoryAiVersion.id === ver.id;
+                              const num = String(idx + 1).padStart(2, '0');
+                              const timeStr = formatShortPromptTime(ver.generatedAt);
+                              return (
+                                <div
+                                  key={ver.id}
+                                  className={`h-6 pl-2 pr-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                                    isSelectedVer
+                                      ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
+                                      : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedCategoryAiVersionId(ver.id)}
+                                    className="inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <span className="font-mono tabular-nums">#{num}</span>
+                                    {timeStr && (
+                                      <span className="font-mono tabular-nums opacity-75">
+                                        {timeStr}
+                                      </span>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={`Delete saved category AI prompt version ${num}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDeleteCategoryAiVersion(activeAiCategoryId, ver.id);
+                                    }}
+                                    className={`w-4 h-4 rounded inline-flex items-center justify-center cursor-pointer transition-colors ${
+                                      isSelectedVer
+                                        ? 'hover:bg-white/20 text-white dark:text-slate-950'
+                                        : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-rose-500'
+                                    }`}
+                                  >
+                                    <Trash2 className="w-2.5 h-2.5" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        data-testid="copy-category-ai-prompt-btn"
+                        onClick={() => onCopyText(categoryAiCopyKey, activeCategoryAiVersion.prompt)}
+                        aria-label={
+                          isCategoryAiCopied
+                            ? 'Copied AI Category Random Prompt'
+                            : 'Copy AI Category Random Prompt'
+                        }
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                          isCategoryAiCopied
+                            ? 'bg-emerald-600 text-white'
+                            : 'text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-900/60'
+                        }`}
+                      >
+                        {isCategoryAiCopied ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="rounded-lg bg-teal-50/45 dark:bg-teal-950/20 border border-teal-200/80 dark:border-teal-800/60 px-3.5 py-3 space-y-1.5">
+                      <p
+                        data-testid="generated-category-ai-prompt"
+                        className="text-[13.5px] leading-[1.65] text-slate-900 dark:text-slate-100 select-all"
+                      >
+                        {activeCategoryAiVersion.prompt}
+                      </p>
+                      {activeCategoryAiVersion.fitNoteMy && (
+                        <p className="text-[11.5px] text-slate-600 dark:text-slate-400">
+                          {activeCategoryAiVersion.fitNoteMy}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-dashed border-slate-300/90 dark:border-slate-700/80 bg-white/70 dark:bg-[#131B24]/70 px-3.5 py-3 text-xs text-slate-600 dark:text-slate-300">
+                    အောက်ပါ <span className="font-semibold text-slate-900 dark:text-white">AI Random Generate</span> ခလုတ်ကိုနှိပ်လိုက်လျှင်{' '}
+                    <span className="font-semibold text-teal-700 dark:text-teal-300">
+                      {activeAiCategoryMeta.labelEn}
+                    </span>{' '}
+                    Category အတွက် AI စိတ်ကြိုက် Smartphone UGC Prompt အသစ်တစ်ကြောင်း ဖန်တီးပေးပါမည်။ ထပ်နှိပ်တိုင်း မထပ်အောင် Idea အသစ် Random ထုတ်ပေးပါသည်။
+                  </div>
+                )}
+
+                {categoryAiError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-rose-200 dark:border-rose-900/70 bg-rose-50/70 dark:bg-rose-950/25 px-3 py-2 text-xs text-rose-700 dark:text-rose-300"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                    <span>{categoryAiError}</span>
+                  </div>
+                )}
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleGenerateCategoryRandomPrompt(activeAiCategoryId);
+                  }}
+                  className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={categoryCustomNote}
+                    onChange={(e) => setCategoryCustomNote(e.target.value)}
+                    maxLength={240}
+                    disabled={Boolean(generatingCategoryId)}
+                    placeholder="Optional hint (e.g. outdoor sunlight, kitchen table, evening bedroom)"
+                    aria-label="Optional direction hint for AI category random prompt"
+                    className="flex-1 min-w-0 px-3 py-2 rounded-lg text-xs bg-white dark:bg-[#131B24] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-teal-500 dark:focus:border-teal-400"
+                  />
+
+                  <button
+                    type="submit"
+                    data-testid="category-ai-generate-btn"
+                    disabled={Boolean(generatingCategoryId)}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {generatingCategoryId === activeAiCategoryId ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        <span>Generating...</span>
+                      </>
+                    ) : activeCategoryAiVersion ? (
+                      <>
+                        <Shuffle className="w-3.5 h-3.5 shrink-0" />
+                        <span>AI Random Generate Again</span>
+                      </>
+                    ) : (
+                      <>
+                        <Wand2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>AI Random Generate</span>
+                      </>
+                    )}
+                  </button>
+                </form>
+              </>
+            ) : (
+              <div className="rounded-lg border border-dashed border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-amber-950/15 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2 text-xs text-slate-800 dark:text-slate-200">
+                  <ImageOff className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <span>Reference Product Image ထည့်မှသာ Category AI Random Prompt ဖန်တီးနိုင်ပါမည်။</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleOpenUpload}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  <span>Upload Image</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* All 11 Categories Grid with 1-Click AI Random Generate */}
+          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 divide-slate-200/70 dark:divide-slate-800/80">
+            {PROMPT_STYLE_CATEGORIES.map((category, index) => {
+              const isSelectedCat = category.id === activeAiCategoryId;
+              const isThisGenerating = generatingCategoryId === category.id;
+              const savedVersionsCount = getStylePromptVersions(
+                categoryAiPromptsById[category.id],
+              ).length;
+              const num = String(index + 1).padStart(2, '0');
+              const isRightCol = index % 2 === 1;
+              const hasBottomBorder =
+                index <
+                PROMPT_STYLE_CATEGORIES.length -
+                  (PROMPT_STYLE_CATEGORIES.length % 2 === 0 ? 2 : 1);
+
+              return (
+                <div
+                  key={category.id}
+                  data-testid={`category-ai-row-${category.id}`}
+                  className={`flex items-center justify-between gap-2 transition-colors ${
+                    isRightCol
+                      ? 'md:border-l md:border-slate-200/70 md:dark:border-slate-800/80'
+                      : ''
+                  } ${
+                    hasBottomBorder
+                      ? 'md:border-b md:border-slate-200/70 md:dark:border-slate-800/80'
+                      : ''
+                  } ${
+                    isSelectedCat
+                      ? 'bg-teal-50/75 dark:bg-teal-950/30'
+                      : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/35'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveAiCategoryId(category.id);
+                      setCategoryAiError(null);
+                    }}
+                    aria-pressed={isSelectedCat}
+                    className="flex-1 min-w-0 text-left px-4 py-3 flex flex-col gap-0.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500"
+                  >
+                    <div className="flex items-baseline gap-2 min-w-0">
+                      <span
+                        className={`font-mono text-[11px] font-semibold tabular-nums shrink-0 ${
+                          isSelectedCat
+                            ? 'text-teal-700 dark:text-teal-400'
+                            : 'text-slate-400 dark:text-slate-500'
+                        }`}
+                      >
+                        {num}
+                      </span>
+                      <span
+                        className={`text-[13px] font-semibold truncate ${
+                          isSelectedCat
+                            ? 'text-teal-900 dark:text-teal-200'
+                            : 'text-slate-900 dark:text-slate-100'
+                        }`}
+                      >
+                        {category.labelEn}
+                      </span>
+                      {savedVersionsCount > 0 && (
+                        <span className="font-mono text-[11px] font-medium tabular-nums text-teal-700 dark:text-teal-400 shrink-0 whitespace-nowrap">
+                          · {savedVersionsCount} saved
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate pl-6">
+                      {category.labelMy}
+                    </p>
+                  </button>
+
+                  <div className="pr-3 shrink-0">
+                    <button
+                      type="button"
+                      data-testid={`category-quick-generate-${category.id}`}
+                      disabled={!hasReferenceImage || Boolean(generatingCategoryId)}
+                      onClick={() => {
+                        void handleGenerateCategoryRandomPrompt(category.id);
+                      }}
+                      title={`Generate AI Random prompt for ${category.labelEn}`}
+                      aria-label={`Generate AI Random prompt for ${category.labelEn}`}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 ${
+                        isSelectedCat
+                          ? 'border-teal-600/70 dark:border-teal-500/60 bg-white dark:bg-[#19232F] text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/50'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#19232F] text-slate-700 dark:text-slate-200 hover:border-teal-500/70 hover:text-teal-700 dark:hover:text-teal-300'
+                      }`}
+                    >
+                      {isThisGenerating ? (
+                        <>
+                          <Loader2 className="w-3 h-3 animate-spin text-teal-600 dark:text-teal-400 shrink-0" />
+                          <span>Generating...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Shuffle className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
+                          <span>Random AI</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     </section>

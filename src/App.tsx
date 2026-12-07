@@ -3645,7 +3645,7 @@ export default function App() {
     }));
   }
 
-  function handleSaveStylePrompt(styleId: PromptStyleId, entry: SavedStylePromptEntry) {
+  function handleSaveStylePrompt(styleId: string, entry: SavedStylePromptEntry) {
     const targetProductId = selectedProductIdRef.current;
     if (!targetProductId) return;
     const nextForProduct = saveStylePromptForProduct(targetProductId, styleId, entry);
@@ -3660,7 +3660,7 @@ export default function App() {
     });
   }
 
-  function handleDeleteStylePromptVersion(styleId: PromptStyleId, versionId: string) {
+  function handleDeleteStylePromptVersion(styleId: string, versionId: string) {
     const targetProductId = selectedProductIdRef.current;
     if (!targetProductId) return;
     const nextForProduct = deleteStylePromptVersionForProduct(targetProductId, styleId, versionId);

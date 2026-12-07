@@ -62,7 +62,9 @@ import {
   isValidOnScreenTextStyleId,
 } from './server/onScreenTextService.ts';
 import {
+  generateCategoryRandomPromptWithAi,
   generateCustomStylePromptWithAi,
+  isValidPromptStyleCategoryId,
   isValidPromptStyleId,
 } from './server/stylePromptService.ts';
 import {
@@ -2369,6 +2371,85 @@ export function createApiApp(): express.Express {
             stylePromptsCache: {
               [product.id.trim()]: {
                 [styleId]: savedEntry,
+              },
+            },
+          });
+          await writeServerStudioPromptsCache(merged);
+        } catch {
+          // Non-fatal: client also persists to localStorage & IndexedDB
+        }
+      }
+
+      res.json(result);
+    } catch (err) {
+      const mapped = mapApiError(err);
+      res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
+    }
+  });
+
+  // AI Freestyle Random One-Line Category Prompt generator (category-driven, NOT tied to any ready-made style)
+  app.post('/api/products/category-prompt', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const product = body?.product as ProductItem | undefined;
+      const categoryId = body?.categoryId;
+      const hasReferenceImage = body?.hasReferenceImage === true;
+      const customNote =
+        typeof body?.customNote === 'string' ? body.customNote.trim().slice(0, 240) : undefined;
+      const previousPrompts = Array.isArray(body?.previousPrompts)
+        ? body.previousPrompts
+            .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+            .map((item) => item.trim().slice(0, 600))
+            .slice(0, 6)
+        : undefined;
+
+      if (!hasReferenceImage) {
+        res.status(400).json({
+          error: 'Reference product image is required before generating a prompt.',
+          code: 'REFERENCE_IMAGE_REQUIRED',
+        });
+        return;
+      }
+
+      if (
+        !product ||
+        typeof product !== 'object' ||
+        typeof product.thaiTitle !== 'string' ||
+        !product.thaiTitle.trim()
+      ) {
+        res.status(400).json({ error: 'Valid product details are required.' });
+        return;
+      }
+
+      if (!isValidPromptStyleCategoryId(categoryId)) {
+        res.status(400).json({ error: 'Valid prompt category ID is required.' });
+        return;
+      }
+
+      const safeProduct = sanitizeProductPayloadForAi(product, { forVideoPlan: false });
+      const result = await generateCategoryRandomPromptWithAi({
+        product: safeProduct,
+        categoryId,
+        hasReferenceImage: true,
+        customNote,
+        previousPrompts,
+      });
+
+      // Immediately persist generated AI Category Random Prompt to server disk cache under cat:<categoryId>
+      if (typeof product.id === 'string' && product.id.trim()) {
+        try {
+          const current = await readServerStudioPromptsCache();
+          const savedEntry: SavedStylePromptEntry = {
+            prompt: result.prompt,
+            fitNoteMy: result.fitNoteMy,
+            angleLabel: result.angleLabel,
+            generatedAt: result.generatedAt,
+            ...(customNote ? { customNote } : {}),
+          };
+          const merged = mergeServerStudioPromptsData(current, {
+            stylePromptsCache: {
+              [product.id.trim()]: {
+                [`cat:${categoryId}`]: savedEntry,
               },
             },
           });

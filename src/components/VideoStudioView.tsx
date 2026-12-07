@@ -100,8 +100,8 @@ interface VideoStudioViewProps {
   t: Translations;
   onBack: () => void;
   onSubpageChange?: (subpage: StudioSubpage) => void;
-  onSaveStylePrompt?: (styleId: PromptStyleId, entry: SavedStylePromptEntry) => void;
-  onDeleteStylePromptVersion?: (styleId: PromptStyleId, versionId: string) => void;
+  onSaveStylePrompt?: (styleId: string, entry: SavedStylePromptEntry) => void;
+  onDeleteStylePromptVersion?: (styleId: string, versionId: string) => void;
   onSaveVoiceoverScript?: (styleId: string, entry: SavedVoiceoverScriptEntry) => void;
   onDeleteVoiceoverScriptVersion?: (styleId: string, versionId: string) => void;
   onToggleSave: (product: ProductItem) => void;

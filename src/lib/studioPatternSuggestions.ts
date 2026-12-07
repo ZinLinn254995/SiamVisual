@@ -617,7 +617,7 @@ function buildProductStageTipMy(
 }
 
 // ============================================================================
-// PROMPT STYLE STAGE SCORING (from 120 authentic smartphone UGC styles)
+// PROMPT STYLE STAGE SCORING (from 180 authentic smartphone UGC & psychology styles)
 // ============================================================================
 
 const APPAREL_ONLY_PROMPT_CATEGORIES: ReadonlySet<PromptStyleCategoryId> = new Set([
@@ -633,95 +633,111 @@ interface StagePromptRule {
 const STAGE_PROMPT_RULES: Record<StudioPatternStageId, StagePromptRule> = {
   curiosity: {
     preferredCategories: [
+      'psych_zeigarnik_loop',
+      'psych_pattern_interrupt',
       'natural_phone_hooks',
       'first_person_pov',
       'two_hand_demo',
       'raw_phone_ugc',
     ],
     keywordPattern:
-      /\b(peek|close.?up|detail|teaser|shadow|zipper|stitch|parcel|pouch|pull|hook|drawer|pocket|tote|texture|turn|unveil|back|tactile|tap|curiosity|opener)\b/i,
+      /\b(open loop|zeigarnik|suspense|half|peek|close.?up|detail|teaser|shadow|zipper|stitch|parcel|pouch|pull|hook|drawer|pocket|tote|texture|turn|unveil|back|tactile|tap|curiosity|opener)\b/i,
   },
   reveal: {
     preferredCategories: [
+      'psych_micro_story',
+      'psych_motion_parallax',
       'two_hand_demo',
       'first_person_pov',
       'apparel_tryon',
       'raw_phone_ugc',
-      'natural_phone_hooks',
     ],
     keywordPattern:
-      /\b(reveal|unbox|open|pull|full|360|turn|present|show|hold|parcel|box|front|angle|inside|unwrap|unfold|try.?on|scale|haul|mailer|tape)\b/i,
+      /\b(reveal|unbox|open|pull|full|360|turn|present|show|hold|parcel|box|front|angle|inside|unwrap|unfold|try.?on|scale|haul|mailer|tape|parallax|depth|cause|effect)\b/i,
   },
   satisfaction: {
     preferredCategories: [
+      'psych_sensory_resonance',
+      'psych_dopamine_reward',
       'two_hand_demo',
       'raw_phone_ugc',
       'apparel_tryon',
-      'first_person_pov',
+      'psych_motion_parallax',
     ],
     keywordPattern:
-      /\b(sunlit|window|daylight|asmr|calm|cozy|warm|morning|smooth|linen|quiet|soft|tidy|tactile|drape|mirror|vanity|wood|natural|clean|balcony|closeup)\b/i,
+      /\b(sensory|resonance|dopamine|payoff|reward|sunlit|window|daylight|asmr|calm|cozy|warm|morning|smooth|linen|quiet|soft|tidy|tactile|drape|mirror|vanity|wood|natural|clean|balcony|closeup)\b/i,
   },
   problem: {
     preferredCategories: [
+      'psych_pattern_interrupt',
+      'psych_micro_story',
       'natural_phone_hooks',
       'raw_phone_ugc',
       'first_person_pov',
       'two_hand_demo',
     ],
     keywordPattern:
-      /\b(raw|phone|handheld|daily|morning|rush|clutter|swap|real|relatable|commute|desk|home|routine|pov|ugc|quick|mirror|bed|kitchen|street|carry|everyday|candid|skeptic|problem|hook|tidy)\b/i,
+      /\b(interrupt|raw|phone|handheld|daily|morning|rush|clutter|messy|swap|real|relatable|commute|desk|home|routine|pov|ugc|quick|mirror|bed|kitchen|street|carry|everyday|candid|skeptic|problem|hook|tidy)\b/i,
   },
   solution: {
     preferredCategories: [
+      'psych_micro_story',
       'two_hand_demo',
       'first_person_pov',
       'raw_phone_ugc',
       'apparel_tryon',
+      'psych_dopamine_reward',
     ],
     keywordPattern:
-      /\b(demo|test|use|apply|action|hand|hands|how|fit|wear|pack|tidy|open|close|check|click|zip|peel|weight|feature|proof|try|hold|practical|closeup|detail|work)\b/i,
+      /\b(cause|effect|story|demo|test|use|apply|action|hand|hands|how|fit|wear|pack|tidy|open|close|check|click|zip|peel|weight|feature|proof|try|hold|practical|closeup|detail|work)\b/i,
   },
   result: {
     preferredCategories: [
+      'psych_dopamine_reward',
+      'psych_sensory_resonance',
       'raw_phone_ugc',
       'two_hand_demo',
       'apparel_tryon',
-      'first_person_pov',
+      'psych_motion_parallax',
     ],
     keywordPattern:
-      /\b(result|clean|calm|tidy|comfort|ready|smooth|effortless|fresh|outdoor|cafe|morning|sunlit|walk|daily|lifestyle|cozy|relaxed|balcony|shelf|mirror|daylight)\b/i,
+      /\b(dopamine|payoff|reward|result|upgrade|clean|calm|tidy|comfort|ready|smooth|effortless|fresh|outdoor|cafe|morning|sunlit|walk|daily|lifestyle|cozy|relaxed|balcony|shelf|mirror|daylight)\b/i,
   },
   visual_hook: {
     preferredCategories: [
+      'psych_pattern_interrupt',
+      'psych_zeigarnik_loop',
       'natural_phone_hooks',
+      'psych_motion_parallax',
       'first_person_pov',
       'two_hand_demo',
-      'raw_phone_ugc',
     ],
     keywordPattern:
-      /\b(hook|grab|pull|slide|wipe|tap|turn|peek|swap|reach|drop|unzip|double|take|spot|pick|closeup|opener|pocket|tote|drawer|fridge|parcel)\b/i,
+      /\b(interrupt|snap|focus|hook|grab|pull|slide|wipe|tap|turn|peek|swap|reach|drop|unzip|double|take|spot|pick|closeup|opener|pocket|tote|drawer|fridge|parcel|parallax)\b/i,
   },
   action: {
     preferredCategories: [
+      'psych_micro_story',
+      'psych_motion_parallax',
       'first_person_pov',
       'two_hand_demo',
       'raw_phone_ugc',
       'apparel_tryon',
-      'natural_phone_hooks',
     ],
     keywordPattern:
-      /\b(action|walk|move|turn|apply|hold|use|try|wear|glide|hand|hands|pov|grab|lift|roll|tuck|step|routine|demo|scissors|peel|twist|pump|zip)\b/i,
+      /\b(cause|effect|parallax|glide|action|walk|move|turn|apply|hold|use|try|wear|hand|hands|pov|grab|lift|roll|tuck|step|routine|demo|scissors|peel|twist|pump|zip)\b/i,
   },
   beauty: {
     preferredCategories: [
+      'psych_sensory_resonance',
+      'psych_dopamine_reward',
+      'psych_motion_parallax',
       'two_hand_demo',
       'raw_phone_ugc',
       'apparel_tryon',
-      'first_person_pov',
     ],
     keywordPattern:
-      /\b(sunlit|window|daylight|morning|calm|quiet|linen|mirror|vanity|asmr|tactile|drape|stitch|weave|closeup|soft|cozy|balcony|dresser|warm|natural)\b/i,
+      /\b(sensory|resonance|parallax|depth|sunlit|window|daylight|morning|calm|quiet|linen|mirror|vanity|asmr|tactile|drape|stitch|weave|closeup|soft|cozy|balcony|dresser|warm|natural)\b/i,
   },
 };
 
@@ -906,7 +922,7 @@ export function getProductPatternPromptSuite(
     ),
   );
 
-  // Pre-score base product relevance once across all 120 authentic smartphone UGC styles
+  // Pre-score base product relevance once across all 180 authentic smartphone UGC & psychology styles
   const baseScored = READY_MADE_PROMPT_STYLES.map((style) => ({
     style,
     baseScore: scorePromptStyleForProduct(

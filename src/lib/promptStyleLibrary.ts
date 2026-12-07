@@ -8,6 +8,11 @@ import {
   AUTHENTIC_UGC_PART2_STYLES,
   type AuthenticUgcPart2StyleId,
 } from './promptStyleAuthenticUgcPart2';
+import {
+  PSYCHOLOGY_EFFECT_PROMPT_STYLES,
+  type PsychologyEffectCategoryId,
+  type PsychologyEffectStyleId,
+} from './promptStylePsychologyEffects';
 
 export type ProductCategoryKey = Exclude<CategoryKey, 'all'>;
 
@@ -16,7 +21,8 @@ export type PromptStyleCategoryId =
   | 'raw_phone_ugc'
   | 'first_person_pov'
   | 'two_hand_demo'
-  | 'apparel_tryon';
+  | 'apparel_tryon'
+  | PsychologyEffectCategoryId;
 
 export interface PromptStyleCategoryMeta {
   id: PromptStyleCategoryId;
@@ -50,6 +56,36 @@ export const PROMPT_STYLE_CATEGORIES: PromptStyleCategoryMeta[] = [
     labelEn: 'Mirror Apparel Try-On (Neck-Down)',
     labelMy: 'အခန်းမှန်ရှေ့ အဝတ်အထည် Neck-Down ဝတ်ပြမှု',
   },
+  {
+    id: 'psych_zeigarnik_loop',
+    labelEn: 'Zeigarnik Open-Loop',
+    labelMy: 'မပြီးပြတ်သေးတဲ့ Open Loop (Zeigarnik Effect)',
+  },
+  {
+    id: 'psych_pattern_interrupt',
+    labelEn: 'Pattern Interrupt',
+    labelMy: 'ပုံမှန်အမြင် ဖြတ်တောက်ခြင်း (Pattern Interrupt)',
+  },
+  {
+    id: 'psych_dopamine_reward',
+    labelEn: 'Dopamine Reward Reveal',
+    labelMy: 'ရလဒ်မျှော်လင့် စောင့်ကြည့်စေခြင်း (Dopamine Reward)',
+  },
+  {
+    id: 'psych_motion_parallax',
+    labelEn: 'Motion Parallax & Depth',
+    labelMy: 'မြင်ကွင်းအနက် ရွေ့လျားမှု (Motion Parallax)',
+  },
+  {
+    id: 'psych_sensory_resonance',
+    labelEn: 'Sensory & Calm Resonance',
+    labelMy: 'အာရုံခံစားမှု စိတ်ငြိမ်ကျေနပ်ခြင်း (Sensory Resonance)',
+  },
+  {
+    id: 'psych_micro_story',
+    labelEn: 'Micro-Story (Cause & Effect)',
+    labelMy: 'အကြောင်းနှင့်အကျိုး ဇာတ်လမ်းတို (Micro-Story)',
+  },
 ];
 
 export function getPromptStyleCategoryMeta(
@@ -72,7 +108,10 @@ export type PromptProductProfile =
   | 'pet_care'
   | 'general';
 
-export type PromptStyleId = AuthenticUgcPart1StyleId | AuthenticUgcPart2StyleId;
+export type PromptStyleId =
+  | AuthenticUgcPart1StyleId
+  | AuthenticUgcPart2StyleId
+  | PsychologyEffectStyleId;
 
 export interface ReadyMadePromptStyle {
   id: PromptStyleId;
@@ -326,12 +365,14 @@ export function getValidProductReferenceImages(product: ProductItem): string[] {
 
 /**
  * 100% Authentic Real-Person Smartphone UGC Video Prompt Library:
- * 5 everyday smartphone-filmed categories × 24 styles each = 120 styles.
+ * 5 everyday smartphone-filmed categories (120 styles) +
+ * 6 Psychological & Sensory Retention Effect categories (60 styles) = 180 styles.
  * Zero AI effects, zero studio spotlights, zero commercial VFX or levitation.
  */
 const AUTHENTIC_UGC_PROMPT_STYLE_POOL: Omit<ReadyMadePromptStyle, 'number'>[] = [
   ...AUTHENTIC_UGC_PART1_STYLES,
   ...AUTHENTIC_UGC_PART2_STYLES,
+  ...PSYCHOLOGY_EFFECT_PROMPT_STYLES,
 ];
 
 export const READY_MADE_PROMPT_STYLES: ReadyMadePromptStyle[] =
@@ -1242,12 +1283,24 @@ function buildSuggestionReasonMy(
       return 'လက်နှစ်ဖက်ဖြင့် ကိုင်ပြ/ဖောက်ပြ/ဖုန်းမိုက်ခ် ASMR ရှင်းရှင်းလင်းလင်း ပြရန်';
     case 'apparel_tryon':
       return 'အခန်းမှန်ရှေ့ အဝတ်အထည် Fit နှင့် အထည်သားကို Neck-Down ဝတ်ပြရန်';
+    case 'psych_zeigarnik_loop':
+      return 'Open Loop (တစ်ဝက်တစ်ပျက် မပြီးသေးတဲ့လှုပ်ရှားမှု) ဖြင့် အဆုံးထိဆက်ကြည့်ချင်စိတ် ဖြစ်စေရန်';
+    case 'psych_pattern_interrupt':
+      return 'မထင်မှတ်တဲ့ မြင်ကွင်း/အသံ ဖြတ်တောက်မှုဖြင့် TikTok Scroll ကို ချက်ချင်းရပ်စေရန်';
+    case 'psych_dopamine_reward':
+      return 'ကောင်းမွန်တဲ့လက်တွေ့ရလဒ်ကို မျှော်လင့်ပြီး အဆုံးထိစောင့်ကြည့်မိစေရန် (Dopamine Payoff)';
+    case 'psych_motion_parallax':
+      return 'ရှေ့နောက် အနက် Depth ရွေ့လျားမှုဖြင့် မျက်လုံးအလိုအလျောက် လိုက်ကြည့်မိစေရန်';
+    case 'psych_sensory_resonance':
+      return 'သဘာဝအလင်း၊ သန့်ရှင်းသော Frame နှင့် ASMR အသံဖြင့် စိတ်ငြိမ်ကျေနပ်မှုပေးရန်';
+    case 'psych_micro_story':
+      return 'အကြောင်းနှင့်အကျိုး (Cause & Effect) ကို မျက်မြင်သက်သေပြပြီး ယုံကြည်မှုတိုးစေရန်';
   }
 }
 
 /**
  * Returns a smart, category-diversified list of product-matched prompt style suggestions
- * drawn from the 120-style Authentic Real-Person Smartphone UGC library.
+ * drawn from the 180-style Authentic Real-Person Smartphone UGC & Psychology Effect library.
  */
 export function getProductPromptSuggestions(
   product: ProductItem,

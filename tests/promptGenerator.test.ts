@@ -13,9 +13,16 @@ import {
   getValidProductReferenceImages,
   pickRandomPromptCandidate,
 } from '../src/lib/promptStyleLibrary';
-import { PromptGeneratorSection } from '../src/components/PromptGeneratorSection';
 import {
+  PromptGeneratorSection,
+  makeCategoryPromptKey,
+  resolveCategoryPromptId,
+} from '../src/components/PromptGeneratorSection';
+import {
+  CATEGORY_DIRECTOR_GUIDANCE,
+  generateCategoryRandomPromptWithAi,
   generateCustomStylePromptWithAi,
+  isValidPromptStyleCategoryId,
   isValidPromptStyleId,
   normalizeOneLinePrompt,
 } from '../server/stylePromptService';
@@ -44,9 +51,9 @@ function makeProduct(overrides: Partial<ProductItem> = {}): ProductItem {
   };
 }
 
-test('contains all 120 authentic real-person smartphone UGC styles in exact order across 5 categories (24 each) with zero AI effects', () => {
-  assert.equal(READY_MADE_PROMPT_STYLES.length, 120);
-  assert.equal(PROMPT_STYLE_CATEGORIES.length, 5);
+test('contains all 180 authentic real-person smartphone UGC & psychology effect styles across 11 categories with zero AI effects', () => {
+  assert.equal(READY_MADE_PROMPT_STYLES.length, 180);
+  assert.equal(PROMPT_STYLE_CATEGORIES.length, 11);
   assert.deepEqual(
     PROMPT_STYLE_CATEGORIES.map((c) => c.id),
     [
@@ -55,24 +62,47 @@ test('contains all 120 authentic real-person smartphone UGC styles in exact orde
       'first_person_pov',
       'two_hand_demo',
       'apparel_tryon',
+      'psych_zeigarnik_loop',
+      'psych_pattern_interrupt',
+      'psych_dopamine_reward',
+      'psych_motion_parallax',
+      'psych_sensory_resonance',
+      'psych_micro_story',
     ],
   );
   assert.deepEqual(
     READY_MADE_PROMPT_STYLES.map((s) => s.number),
-    Array.from({ length: 120 }, (_, i) => i + 1),
+    Array.from({ length: 180 }, (_, i) => i + 1),
   );
 
   // Unique IDs and unique names
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 120);
-  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 120);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id)).size, 180);
+  assert.equal(new Set(READY_MADE_PROMPT_STYLES.map((s) => s.name)).size, 180);
 
-  // All 5 authentic smartphone UGC categories have exactly 24 styles each (5 * 24 = 120)
+  // 5 base categories have 24 each (120) + 6 psychology effect categories have 10 each (60) = 180
+  const expectedCounts: Record<string, number> = {
+    natural_phone_hooks: 24,
+    raw_phone_ugc: 24,
+    first_person_pov: 24,
+    two_hand_demo: 24,
+    apparel_tryon: 24,
+    psych_zeigarnik_loop: 10,
+    psych_pattern_interrupt: 10,
+    psych_dopamine_reward: 10,
+    psych_motion_parallax: 10,
+    psych_sensory_resonance: 10,
+    psych_micro_story: 10,
+  };
   for (const category of PROMPT_STYLE_CATEGORIES) {
     const catCount = READY_MADE_PROMPT_STYLES.filter((s) => s.styleCategory === category.id).length;
-    assert.equal(catCount, 24, `Expected ${category.id} to have 24 styles`);
+    assert.equal(
+      catCount,
+      expectedCounts[category.id],
+      `Expected ${category.id} to have ${expectedCounts[category.id]} styles`,
+    );
   }
 
-  // Every style belongs to one of the 5 authentic categories and has complete Burmese metadata
+  // Every style belongs to one of the 11 authentic categories and has complete Burmese metadata
   const validCategoryIds = new Set(PROMPT_STYLE_CATEGORIES.map((c) => c.id));
   const usedCategoryIds = new Set<string>();
   for (const style of READY_MADE_PROMPT_STYLES) {
@@ -84,7 +114,7 @@ test('contains all 120 authentic real-person smartphone UGC styles in exact orde
   }
   assert.equal(usedCategoryIds.size, PROMPT_STYLE_CATEGORIES.length);
 
-  // Key authentic smartphone UGC anchor styles preserved across all 5 categories
+  // Key authentic smartphone UGC & psychology effect anchor styles preserved across all 11 categories
   const ids = new Set(READY_MADE_PROMPT_STYLES.map((s) => s.id));
   assert.ok(ids.has('nph_pocket_pull_daylight_hook'));
   assert.ok(ids.has('nph_tote_bag_find_hook'));
@@ -97,6 +127,12 @@ test('contains all 120 authentic real-person smartphone UGC styles in exact orde
   assert.ok(ids.has('mnd_mirror_360_turn'));
   assert.ok(ids.has('wnd_mirror_graceful_turn'));
   assert.ok(ids.has('garment_bedroom_hanger_daylight'));
+  assert.ok(ids.has('zeig_shadow_to_window_emerge'));
+  assert.ok(ids.has('pint_blur_to_tap_focus_snap'));
+  assert.ok(ids.has('dopa_hand_back_smooth_payoff'));
+  assert.ok(ids.has('para_slow_pullback_past_mug'));
+  assert.ok(ids.has('sens_morning_curtain_linen_calm'));
+  assert.ok(ids.has('msto_sunlight_tilt_texture_show'));
 
   // Strict Anti-AI-Effect & Zero-Commercial-Studio Guard across ALL 120 styles
   const BANNED_AI_EFFECT_REGEX =
@@ -347,12 +383,12 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('data-testid="refresh-prompt-stage-visual_hook"'));
   assert.ok(withImageHtml.includes('data-testid="refresh-prompt-stage-action"'));
   assert.ok(withImageHtml.includes('data-testid="refresh-prompt-stage-beauty"'));
-  assert.ok(withImageHtml.includes('1/20'));
+  assert.ok(withImageHtml.includes('1/32'));
   assert.ok(withImageHtml.includes('Ready-Made Prompt'));
   assert.ok(withImageHtml.includes('data-testid="ai-custom-generate-btn"'));
   assert.ok(withImageHtml.includes('AI Custom Generate'));
-  assert.ok(withImageHtml.includes('Ready-Made Prompt Styles (120)'));
-  assert.ok(withImageHtml.includes('All Categories (120)'));
+  assert.ok(withImageHtml.includes('Ready-Made Prompt Styles (180)'));
+  assert.ok(withImageHtml.includes('All Categories (180)'));
   assert.ok(!withImageHtml.includes('Best for This Product'));
   assert.ok(!withImageHtml.includes('Best match for this product'));
   assert.ok(withImageHtml.includes('Natural Phone Hooks (0-3s)'));
@@ -360,12 +396,24 @@ test('SSR renders generated one-line prompt when product image exists, and block
   assert.ok(withImageHtml.includes('Natural First-Person POV'));
   assert.ok(withImageHtml.includes('Hands-On Demo, Unboxing &amp; ASMR'));
   assert.ok(withImageHtml.includes('Mirror Apparel Try-On (Neck-Down)'));
+  assert.ok(withImageHtml.includes('Zeigarnik Open-Loop'));
+  assert.ok(withImageHtml.includes('Pattern Interrupt'));
+  assert.ok(withImageHtml.includes('Dopamine Reward Reveal'));
+  assert.ok(withImageHtml.includes('Motion Parallax &amp; Depth'));
+  assert.ok(withImageHtml.includes('Sensory &amp; Calm Resonance'));
+  assert.ok(withImageHtml.includes('Micro-Story (Cause &amp; Effect)'));
   assert.ok(withImageHtml.includes('Jacket Pocket Pull-Out Hook'));
   assert.ok(withImageHtml.includes('Raw Phone Bedside Daylight Clip'));
   assert.ok(withImageHtml.includes('POV Desk Pick-Up &amp; Close Look'));
   assert.ok(withImageHtml.includes('Sunlit Window Two-Hand Hold'));
   assert.ok(withImageHtml.includes('Men&#x27;s Bedroom Mirror Neck-Down Turn'));
   assert.ok(withImageHtml.includes('Women&#x27;s Bedroom Mirror Neck-Down Turn'));
+  assert.ok(withImageHtml.includes('Shadow-to-Daylight Slow Emerge'));
+  assert.ok(withImageHtml.includes('Out-of-Focus Tap-to-Sharp Snap'));
+  assert.ok(withImageHtml.includes('Back-of-Hand Smooth Texture Payoff'));
+  assert.ok(withImageHtml.includes('Slow Pull-Back Past Morning Mug'));
+  assert.ok(withImageHtml.includes('Morning Sunlight on Clean Linen'));
+  assert.ok(withImageHtml.includes('Sunlight Tilt Reveals True Surface'));
   assert.ok(!withImageHtml.includes('Cinematic Luxury Reveal'));
   assert.ok(!withImageHtml.includes('Studio Spotlight'));
 
@@ -440,7 +488,7 @@ test('pickRandomPromptCandidate samples across all 1100 ready-made styles and sa
   );
 });
 
-test('server AI style prompt service validates all 120 authentic smartphone UGC style IDs, rejects pruned AI-effect/commercial IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
+test('server AI style prompt service validates all 180 authentic smartphone UGC & psychology style IDs, rejects pruned AI-effect/commercial IDs, normalizes one-line output, and strictly enforces reference image rule', async () => {
   assert.equal(isValidPromptStyleId('nph_pocket_pull_daylight_hook'), true);
   assert.equal(isValidPromptStyleId('rph_handheld_bed_daylight_clip'), true);
   assert.equal(isValidPromptStyleId('pvd_sidewalk_walk_phone_clip'), true);
@@ -451,6 +499,12 @@ test('server AI style prompt service validates all 120 authentic smartphone UGC 
   assert.equal(isValidPromptStyleId('mnd_mirror_360_turn'), true);
   assert.equal(isValidPromptStyleId('wnd_mirror_graceful_turn'), true);
   assert.equal(isValidPromptStyleId('garment_bedroom_hanger_daylight'), true);
+  assert.equal(isValidPromptStyleId('zeig_shadow_to_window_emerge'), true);
+  assert.equal(isValidPromptStyleId('pint_blur_to_tap_focus_snap'), true);
+  assert.equal(isValidPromptStyleId('dopa_hand_back_smooth_payoff'), true);
+  assert.equal(isValidPromptStyleId('para_slow_pullback_past_mug'), true);
+  assert.equal(isValidPromptStyleId('sens_morning_curtain_linen_calm'), true);
+  assert.equal(isValidPromptStyleId('msto_sunlight_tilt_texture_show'), true);
 
   // Pruned commercial / AI-effect / studio / ghost-mannequin IDs are rejected
   assert.equal(isValidPromptStyleId('cinematic_luxury_reveal'), false);
@@ -927,5 +981,182 @@ test('copyTextToClipboard succeeds via sync execCommand and async Clipboard API 
     }
   }
 });
+
+test('category AI random prompt validator & guidance cover all 11 categories and enforce reference image gate', async () => {
+  for (const cat of PROMPT_STYLE_CATEGORIES) {
+    assert.equal(isValidPromptStyleCategoryId(cat.id), true, `Expected ${cat.id} to be valid`);
+    assert.ok(
+      CATEGORY_DIRECTOR_GUIDANCE[cat.id]?.trim().length > 30,
+      `Expected non-empty director guidance for ${cat.id}`,
+    );
+    assert.equal(resolveCategoryPromptId(makeCategoryPromptKey(cat.id)), cat.id);
+  }
+
+  assert.match(
+    CATEGORY_DIRECTOR_GUIDANCE.apparel_tryon,
+    /(neck-down|below the chin|faceless)/i,
+  );
+  assert.equal(isValidPromptStyleCategoryId('invalid_cat'), false);
+  assert.equal(isValidPromptStyleCategoryId('rph_handheld_bed_daylight_clip'), false);
+  assert.equal(resolveCategoryPromptId('rph_handheld_bed_daylight_clip'), null);
+  assert.equal(resolveCategoryPromptId('cat:unknown_category'), null);
+
+  const product = makeProduct();
+  await assert.rejects(
+    () =>
+      generateCategoryRandomPromptWithAi({
+        product,
+        categoryId: 'psych_zeigarnik_loop',
+        hasReferenceImage: false,
+      }),
+    /REFERENCE_IMAGE_REQUIRED/,
+  );
+
+  await assert.rejects(
+    () =>
+      generateCategoryRandomPromptWithAi({
+        product,
+        categoryId: 'not_a_real_category' as never,
+        hasReferenceImage: true,
+      }),
+    /INVALID_PROMPT_CATEGORY/,
+  );
+});
+
+test('category AI random prompts persist multi-version history & survive backup round-trip cleanly alongside style prompts', async () => {
+  const store = new Map<string, string>();
+  const mockLocalStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      store.set(k, v);
+    },
+    removeItem: (k: string) => {
+      store.delete(k);
+    },
+    clear: () => {
+      store.clear();
+    },
+    key: (i: number) => Array.from(store.keys())[i] ?? null,
+    get length() {
+      return store.size;
+    },
+  };
+
+  const prevLocalStorage = (globalThis as Record<string, unknown>).localStorage;
+  (globalThis as Record<string, unknown>).localStorage = mockLocalStorage;
+
+  try {
+    const storageModule = await import('../src/lib/storage');
+    const productId = 'prod-cat-ai-1';
+    const catKey = makeCategoryPromptKey('psych_zeigarnik_loop');
+
+    storageModule.saveStylePromptForProduct(productId, catKey, {
+      id: 'cp-v1',
+      prompt:
+        'A casual handheld smartphone clip starting half-shadowed near a bedroom window as real hands slowly reveal the exact product from the reference image unchanged.',
+      fitNoteMy: 'Open-loop စတိုင်ဖြင့် ဆွဲဆောင်ပေးထားသည်။',
+      angleLabel: 'Shadow Window Loop',
+      generatedAt: '2026-12-07T08:00:00.000Z',
+    });
+
+    storageModule.saveStylePromptForProduct(productId, catKey, {
+      id: 'cp-v2',
+      prompt:
+        'A propped phone clip over a wooden desk where real fingers pause halfway while peeling open the package around the exact product from the reference image intact.',
+      fitNoteMy: 'ဘူးဖွင့်နေတုန်း Open-loop ဖန်တီးပေးထားသည်။',
+      angleLabel: 'Half-Open Desk Pause',
+      generatedAt: '2026-12-07T08:05:00.000Z',
+    });
+
+    const savedMap = storageModule.getStylePromptsForProduct(productId);
+    const versions = storageModule.getStylePromptVersions(savedMap[catKey]);
+    assert.deepEqual(
+      versions.map((v) => v.id),
+      ['cp-v2', 'cp-v1'],
+    );
+
+    // Backup payload includes category AI random prompts and parses back cleanly
+    const backup = storageModule.buildBackupPayload({
+      entries: [
+        {
+          id: `prod_${productId}`,
+          savedAt: '2026-12-07T08:05:00.000Z',
+          product: makeProduct({ id: productId }),
+        },
+      ],
+    });
+    assert.ok(backup.stylePromptsCache?.[productId]?.[catKey]);
+    const parsedBackup = storageModule.parseBackupFile(JSON.stringify(backup));
+    const restoredVersions = storageModule.getStylePromptVersions(
+      parsedBackup?.stylePromptsCache?.[productId]?.[catKey],
+    );
+    assert.deepEqual(
+      restoredVersions.map((v) => v.id),
+      ['cp-v2', 'cp-v1'],
+    );
+
+    // Deleting one version preserves the remaining version
+    storageModule.deleteStylePromptVersionForProduct(productId, catKey, 'cp-v2');
+    const afterDelete = storageModule.getStylePromptVersions(
+      storageModule.getStylePromptsForProduct(productId)[catKey],
+    );
+    assert.deepEqual(
+      afterDelete.map((v) => v.id),
+      ['cp-v1'],
+    );
+  } finally {
+    if (prevLocalStorage === undefined) {
+      delete (globalThis as Record<string, unknown>).localStorage;
+    } else {
+      (globalThis as Record<string, unknown>).localStorage = prevLocalStorage;
+    }
+  }
+});
+
+test('PromptGeneratorSection renders AI Random by Category tab, all 11 category triggers, and hydrated category random prompt output', () => {
+  const product = makeProduct();
+  const catKey = makeCategoryPromptKey('psych_pattern_interrupt');
+  const samplePrompt =
+    'A handheld smartphone clip opening slightly blurred before a quick real finger tap snaps focus onto the exact product from the reference image on a sunlit desk, keeping its design and packaging completely unchanged.';
+
+  const html = renderToStaticMarkup(
+    React.createElement(PromptGeneratorSection, {
+      product,
+      copiedKey: null,
+      onCopyText: () => {},
+      savedStylePrompts: {
+        [catKey]: {
+          id: 'cp-ssr-1',
+          prompt: samplePrompt,
+          fitNoteMy: 'Pattern Interrupt ဖြင့် scroll ရပ်စေမည့် prompt ဖြစ်သည်။',
+          angleLabel: 'Desk Tap Focus Snap',
+          generatedAt: '2026-12-07T09:00:00.000Z',
+        },
+      },
+    }),
+  );
+
+  assert.ok(html.includes('data-testid="picker-tab-category-ai"'));
+  assert.ok(html.includes(`AI Random by Category (${PROMPT_STYLE_CATEGORIES.length})`));
+  assert.ok(html.includes('data-testid="category-ai-random-panel"'));
+  assert.ok(html.includes('data-testid="category-ai-generate-btn"'));
+  assert.ok(html.includes('data-testid="generated-category-ai-prompt"'));
+  assert.ok(html.includes('data-testid="copy-category-ai-prompt-btn"'));
+  assert.ok(html.includes('data-testid="category-ai-prompt-versions-bar"'));
+  assert.ok(html.includes(samplePrompt));
+  assert.ok(html.includes('Desk Tap Focus Snap'));
+
+  for (const cat of PROMPT_STYLE_CATEGORIES) {
+    assert.ok(
+      html.includes(`data-testid="category-ai-row-${cat.id}"`),
+      `Missing category AI row for ${cat.id}`,
+    );
+    assert.ok(
+      html.includes(`data-testid="category-quick-generate-${cat.id}"`),
+      `Missing category quick generate button for ${cat.id}`,
+    );
+  }
+});
+
 
 
