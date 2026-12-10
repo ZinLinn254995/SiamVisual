@@ -4889,6 +4889,7 @@ export default function App() {
         }}
         onOpenNewSearch={() => setIsSearchDrawerOpen(true)}
         isSearching={isSearching}
+        language={uiLanguage}
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         searchHistoryCount={recentSearches.length + creatorSearchHistory.length}

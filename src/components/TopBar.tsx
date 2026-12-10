@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { Translations } from '../i18n';
 import type { KalodataLimitSettings, KalodataStatus, Language, Theme } from '../types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type ActiveTab = 'discover' | 'rank_board' | 'search_history' | 'studio' | 'history';
 
@@ -54,6 +55,7 @@ export function TopBar({
   onNavigate,
   onOpenNewSearch,
   isSearching = false,
+  language = 'my',
   theme,
   onToggleTheme,
   searchHistoryCount,
@@ -155,6 +157,8 @@ export function TopBar({
                 </>
               )}
             </button>
+
+            <PWAInstallButton language={language} />
 
             <button
               type="button"

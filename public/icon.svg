@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="sv-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#0B1117" />
+    </linearGradient>
+    <linearGradient id="sv-accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2DD4BF" />
+      <stop offset="55%" stop-color="#14B8A6" />
+      <stop offset="100%" stop-color="#0D9488" />
+    </linearGradient>
+    <linearGradient id="sv-glow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5EEAD4" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#0D9488" stop-opacity="0.02" />
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed rounded studio canvas -->
+  <rect width="512" height="512" rx="112" fill="url(#sv-bg)" />
+  <rect x="14" y="14" width="484" height="484" rx="100" fill="none" stroke="url(#sv-glow)" stroke-width="4" />
+
+  <!-- Subtle camera viewfinder corner brackets -->
+  <g stroke="#2DD4BF" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.92">
+    <path d="M116 184 L116 132 C116 123 123 116 132 116 L184 116" />
+    <path d="M328 116 L380 116 C389 116 396 123 396 132 L396 184" />
+    <path d="M396 328 L396 380 C396 389 389 396 380 396 L328 396" />
+    <path d="M184 396 L132 396 C123 396 116 389 116 380 L116 328" />
+  </g>
+
+  <!-- Central video studio play prism + spark dot -->
+  <path
+    d="M214 176 C214 166 225 160 234 165 L350 238 C358 243 358 255 350 260 L234 333 C225 338 214 332 214 322 Z"
+    fill="url(#sv-accent)"
+  />
+  <circle cx="176" cy="249" r="14" fill="#5EEAD4" />
+</svg>
